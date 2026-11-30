@@ -304,7 +304,7 @@ def test_run_training_job_uses_run_time_options_and_writes_unregistered_manifest
         classifier_config={"model_name": "LogisticRegression"},
         feature_names_in=["feature"],
         feature_names_out=["feature"],
-        threshold_data="training_validation",
+        threshold_data="validation split",
         threshold=0.42,
     )
     train_model_mock = MagicMock(return_value=training_result)
@@ -354,6 +354,13 @@ def test_run_training_job_uses_run_time_options_and_writes_unregistered_manifest
     monkeypatch.setattr(train.mlflow, "set_tags", MagicMock())
     monkeypatch.setattr(train.mlflow, "set_tag", MagicMock())
     monkeypatch.setattr(train.mlflow, "log_artifact", MagicMock())
+    monkeypatch.setattr(
+        train.mlflow,
+        "get_run",
+        lambda _: SimpleNamespace(
+            info=SimpleNamespace(start_time=1234567890, end_time=1234567891)
+        ),
+    )
 
     config_file = "lr.yaml"
     split_name = "temporal"
@@ -714,7 +721,7 @@ def test_registration_uses_derived_name_and_only_promotion_aliases(
         classifier_config={"model_name": "churn-risk"},
         feature_names_in=["feature_in_1", "feature_in_2"],
         feature_names_out=["feature_out_1", "feature_out_2"],
-        threshold_data="training_validation",
+        threshold_data="validation split",
         threshold=0.42,
     )
     registered_version = SimpleNamespace(version=7, run_id="training-run")
@@ -771,6 +778,13 @@ def test_registration_uses_derived_name_and_only_promotion_aliases(
     monkeypatch.setattr(train.mlflow, "set_tags", set_tags)
     set_tag = MagicMock()
     monkeypatch.setattr(train.mlflow, "set_tag", set_tag)
+    monkeypatch.setattr(
+        train.mlflow,
+        "get_run",
+        lambda _: SimpleNamespace(
+            info=SimpleNamespace(start_time=1234567890, end_time=1234567891)
+        ),
+    )
 
     result = train.run_training_job(
         use_case=use_case,

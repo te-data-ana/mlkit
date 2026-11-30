@@ -10,8 +10,8 @@ stages:
     deps:
     - path: data/churn/manifests/churn-lr-temporal-70-10-10-10.json
       hash: md5
-      md5: 8f8ef133f064226abe2eb7dceb3f16d0
-      size: 3960
+      md5: b1819dc5b5be82c6810dd1a9dc51964d
+      size: 4034
     - path: data/churn/raw/inference.csv
       hash: md5
       md5: 083d204f5fcd060fdf9aa10e84b01248
@@ -22,13 +22,13 @@ stages:
       size: 2309
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
+      md5: a53cbd9b44be5fa6e96596d18df26c52.dir
+      size: 311832
       nfiles: 51
     - path: use_cases/src/use_cases/churn
       hash: md5
-      md5: 054ad6c5ea638ea16852c30d896de79d.dir
-      size: 3776
+      md5: 203ef46dda410af9d6d46bff9497b39a.dir
+      size: 3915
       nfiles: 3
     - path: uv.lock
       hash: md5
@@ -45,8 +45,8 @@ stages:
     outs:
     - path: data/churn/api_logs
       hash: md5
-      md5: 799b4ad6ce68976bff92c68182361e92.dir
-      size: 518082
+      md5: 240b7751bf025c1e030d475b3f2c6359.dir
+      size: 1532038
       nfiles: 1
   ingest_prediction_logs:
     cmd: DATA_DIR=$PWD/data/churn LOGGING_DIR=$PWD/data/churn/api_logs uv run
@@ -55,8 +55,8 @@ stages:
     deps:
     - path: data/churn/api_logs
       hash: md5
-      md5: 799b4ad6ce68976bff92c68182361e92.dir
-      size: 518082
+      md5: 240b7751bf025c1e030d475b3f2c6359.dir
+      size: 1532038
       nfiles: 1
     - path: pyproject.toml
       hash: md5
@@ -64,13 +64,13 @@ stages:
       size: 2309
     - path: src/mlkit/data
       hash: md5
-      md5: 07000d51e61f1490df54209765917a12.dir
-      size: 46927
+      md5: 56fc6ce4ca3d917eb664c22e00fd1253.dir
+      size: 47255
       nfiles: 9
     - path: use_cases/src/use_cases/churn
       hash: md5
-      md5: 054ad6c5ea638ea16852c30d896de79d.dir
-      size: 3776
+      md5: 203ef46dda410af9d6d46bff9497b39a.dir
+      size: 3915
       nfiles: 3
     - path: uv.lock
       hash: md5
@@ -83,8 +83,8 @@ stages:
     outs:
     - path: data/churn/api_predictions
       hash: md5
-      md5: 9f78cdcdf3b1f761650f9bc96388095a.dir
-      size: 64766
+      md5: dd15eddba492319eac2de2bf68c0a4e3.dir
+      size: 149104
       nfiles: 1
   ingest_error_logs:
     cmd: DATA_DIR=$PWD/data/churn LOGGING_DIR=$PWD/data/churn/api_logs uv run
@@ -92,8 +92,8 @@ stages:
     deps:
     - path: data/churn/api_logs
       hash: md5
-      md5: 799b4ad6ce68976bff92c68182361e92.dir
-      size: 518082
+      md5: 240b7751bf025c1e030d475b3f2c6359.dir
+      size: 1532038
       nfiles: 1
     - path: pyproject.toml
       hash: md5
@@ -101,13 +101,13 @@ stages:
       size: 2309
     - path: src/mlkit/data
       hash: md5
-      md5: 07000d51e61f1490df54209765917a12.dir
-      size: 46927
+      md5: 56fc6ce4ca3d917eb664c22e00fd1253.dir
+      size: 47255
       nfiles: 9
     - path: use_cases/src/use_cases/churn
       hash: md5
-      md5: 054ad6c5ea638ea16852c30d896de79d.dir
-      size: 3776
+      md5: 203ef46dda410af9d6d46bff9497b39a.dir
+      size: 3915
       nfiles: 3
     - path: uv.lock
       hash: md5
@@ -140,17 +140,17 @@ stages:
       nfiles: 0
     - path: data/churn/api_predictions
       hash: md5
-      md5: 9f78cdcdf3b1f761650f9bc96388095a.dir
-      size: 64766
+      md5: dd15eddba492319eac2de2bf68c0a4e3.dir
+      size: 149104
       nfiles: 1
     - path: data/churn/manifests/churn-lr-temporal-70-10-10-10.json
       hash: md5
-      md5: 8f8ef133f064226abe2eb7dceb3f16d0
-      size: 3960
+      md5: b1819dc5b5be82c6810dd1a9dc51964d
+      size: 4034
     - path: data/churn/predictions/churn_lr_temporal-70-10-10-10
       hash: md5
-      md5: 80e257f0aea379636b55c956a07e5000.dir
-      size: 164702
+      md5: 259c156a2fd87a0b62db8178df15fd7e.dir
+      size: 164403
       nfiles: 1
     - path: pyproject.toml
       hash: md5
@@ -158,13 +158,13 @@ stages:
       size: 2309
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
+      md5: a53cbd9b44be5fa6e96596d18df26c52.dir
+      size: 311832
       nfiles: 51
     - path: use_cases/src/use_cases/churn
       hash: md5
-      md5: 054ad6c5ea638ea16852c30d896de79d.dir
-      size: 3776
+      md5: 203ef46dda410af9d6d46bff9497b39a.dir
+      size: 3915
       nfiles: 3
     - path: uv.lock
       hash: md5
@@ -185,6 +185,6 @@ stages:
     outs:
     - path: data/churn/monitoring/churn_lr_temporal-70-10-10-10
       hash: md5
-      md5: 9035cd4adab493dfd1de66f9341c3169.dir
+      md5: 4e1fbac532a28f9557f3e28ec6361410.dir
       size: 640
       nfiles: 1

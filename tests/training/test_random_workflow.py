@@ -86,7 +86,7 @@ def test_training_threshold_holdout_and_random_calibration(
     assert calls == [(set(fit_df.index), 23)]
     assert result.classifier_config["random_state"] == 31
     assert calls[0][0].isdisjoint(validation_df.index)
-    assert result.threshold_data == "training_validation"
+    assert result.threshold_data == "validation split"
     assert 0 <= result.threshold <= 1
 
 

@@ -1,19 +1,36 @@
-from dataclasses import dataclass
 from math import isfinite
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, Field
 
 from mlkit.tracking.registry import ModelRegistry
+
+
+def round_5(v: float) -> float:
+    return round(v, 5)
+
+
+RoundedFraction = Annotated[
+    float,
+    Field(
+        strict=True,
+        ge=-1,
+        le=1,
+        allow_inf_nan=False,
+    ),
+    AfterValidator(round_5),
+]
 
 _LOWER_IS_BETTER = {"brier_score", "calibration_error"}
 
 
-@dataclass(frozen=True)
-class PromotionDecision:
+class PromotionDecision(BaseModel):
     """Candidate comparison and promotion outcome details."""
 
-    candidate_score: float
-    champion_score: float | None
-    score_delta: float | None
-    min_delta: float
+    candidate_score: RoundedFraction
+    champion_score: RoundedFraction | None
+    score_delta: RoundedFraction | None
+    min_delta: RoundedFraction
     promote: bool
     reason: str
 

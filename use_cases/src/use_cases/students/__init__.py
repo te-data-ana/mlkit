@@ -7,6 +7,7 @@ from .schema import StudentsInputFeatures
 
 STUDENTS_USE_CASE = UseCase(
     name="students",
+    description="Three category classification task to predict whether at the end of the normal duration of the course a student will have droped out (class 0), be still enrolled (class 1) or have graduated (class 2).",
     target_column="target",
     time_column=None,
     split_strategy="stratified_random",

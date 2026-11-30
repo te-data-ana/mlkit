@@ -38,7 +38,7 @@ def test_build_model_card_from_training_manifest(
     assert f"| Classifier Name | {context.training.classifier_name} |" in markdown
     assert "| Calibration Method | none |" in markdown
     assert "| Class Selection Strategy | max_f1 |" in markdown
-    assert "| Threshold Selection Data | training_validation |" in markdown
+    assert "| Threshold Selection Data | validation split |" in markdown
     assert "| Fitting Cohort Records | 80 |" in markdown
     assert "| Threshold Cohort Records | 20 |" in markdown
     assert "| Time Column | reference_date |" in markdown
@@ -62,7 +62,7 @@ def test_build_multiclass_model_card(
             target_classes=(0, 1, 2),
             class_selection_strategy="argmax",
             threshold=None,
-            threshold_data="not_applicable",
+            threshold_data="N/A",
         ),
     )
     markdown = ModelCardBuilder().build(config=config_factory(), context=manifest)
@@ -164,7 +164,7 @@ def test_random_split_card_has_no_temporal_claims(
                 "split_monitoring_fraction": 0.1,
             },
         ),
-        training=replace(manifest.training, threshold_data="training_validation"),
+        training=replace(manifest.training, threshold_data="validation split"),
     )
     card = ModelCardBuilder().build(config=config_factory(), context=manifest)
     assert "Stratified random" in card

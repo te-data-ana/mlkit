@@ -272,4 +272,4 @@ def test_train_fits_once_and_selects_threshold_from_validation(
     fit_spy.assert_called_once()
     assert fit_spy.call_args.kwargs["train_df"].equals(train_df.iloc[:4])
     assert result.threshold == pytest.approx(expected_threshold)
-    assert result.threshold_data == "training_validation"
+    assert result.threshold_data == "validation split"

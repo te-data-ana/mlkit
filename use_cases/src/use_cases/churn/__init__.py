@@ -5,6 +5,7 @@ from .schema import ChurnInputFeatures
 
 CHURN_USE_CASE = UseCase(
     name="churn",
+    description="Binary classification task with the aim to predict the probability if a customer will churn (class 1) or not (class 0).",
     target_column="churn",
     time_column="reference_date",
     split_strategy="temporal",

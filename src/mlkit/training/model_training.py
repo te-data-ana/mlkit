@@ -168,7 +168,7 @@ def train_model(
         multiclass = use_case.class_selection_strategy == "argmax"
         if multiclass:
             threshold = None
-            threshold_data = "not_applicable"
+            threshold_data = "N/A"
         else:
             logger.info(
                 "Selecting decision threshold with strategy '%s' on training validation.",
@@ -178,8 +178,8 @@ def train_model(
             threshold = select_f1_threshold(
                 y_true=y_validation, y_prob=y_proba_validation
             )
-            threshold_data = "training_validation"
-            logger.info("Selected decision threshold %.6f.", threshold)
+            threshold_data = "validation split"
+            logger.info("Selected decision threshold %f.", threshold)
 
         fitted_base_pipeline = (
             trained_model.calibrated_classifiers_[0].estimator

@@ -2,7 +2,8 @@ import json
 import logging
 import os
 import subprocess
-from dataclasses import asdict, replace
+from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 import mlflow
@@ -311,11 +312,12 @@ def run_training_job(
                 calibration_method=calibration_method,
                 n_jobs=n_jobs,
             )
-            result.metrics["promotion_score"] = (
+            result.metrics["promotion_score"] = round(
                 PromotionService.calculate_weighted_score(
                     result.metrics,
                     config.promotion.metric_weights,
-                )
+                ),
+                5,
             )
             model_info = log_experiment_result(
                 use_case=selected_use_case,
@@ -371,7 +373,7 @@ def run_training_job(
                     metric_weights=config.promotion.metric_weights,
                     min_delta=config.promotion.min_delta,
                 )
-                promotion_decision_dict = asdict(promotion_decision)
+                promotion_decision_dict = promotion_decision.model_dump()
 
                 if promotion_decision.promote:
                     logger.info(
@@ -409,13 +411,27 @@ def run_training_job(
             )
 
         if register_model or write_manifest:
+            run = mlflow.get_run(run_id)
+            run_start = datetime.fromtimestamp(
+                run.info.start_time / 1000, tz=UTC
+            ).isoformat(timespec="seconds")
+            run_end = datetime.fromtimestamp(
+                run.info.end_time / 1000, tz=UTC
+            ).isoformat(timespec="seconds")
+
             manifest = TrainingManifest(
-                run=ManifestRun(run_id=run_id, run_name=run_name),
+                run=ManifestRun(
+                    run_id=run_id,
+                    run_name=run_name,
+                    run_start=run_start,
+                    run_end=run_end,
+                ),
                 model=ManifestModel(
                     use_case=selected_use_case.name,
                     model_name=model_name,
                     model_version=registered_model_version,
                     model_reference=LoggedModelReference.from_model_info(model_info),
+                    description=selected_use_case.description,
                 ),
                 data=ManifestData(
                     target_column=selected_use_case.target_column,

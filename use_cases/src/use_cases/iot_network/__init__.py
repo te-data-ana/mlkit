@@ -7,6 +7,7 @@ from .schema import IotnwInputFeatures
 
 IOT_NETWORK_USE_CASE = UseCase(
     name="iot_network",
+    description="Multiclass task for IoT network traffic, with the aim to predict the type of traffic (type of attack/normal traffic).",
     target_column="attack_type",
     time_column=None,
     split_strategy="stratified_random",

@@ -103,15 +103,13 @@ def log_experiment_result(
         ValueError: If the result threshold conflicts with the use case.
     """
     if use_case.class_selection_strategy == "argmax":
-        valid_threshold = (
-            result.threshold is None and result.threshold_data == "not_applicable"
-        )
+        valid_threshold = result.threshold is None and result.threshold_data == "N/A"
     else:
         valid_threshold = (
             result.threshold is not None
             and math.isfinite(result.threshold)
             and 0 <= result.threshold <= 1
-            and result.threshold_data == "training_validation"
+            and result.threshold_data == "validation split"
         )
     if not valid_threshold:
         raise ValueError(
@@ -123,8 +121,6 @@ def log_experiment_result(
         "root_random_state": config.random_state,
         "training_random_state": config.training_seed,
     }
-    if "random_state" in result.classifier_config:
-        seeds["classifier_random_state"] = result.classifier_config["random_state"]
     mlflow.log_params(seeds)
     # log classifier and its hyper-parameters
     mlflow.log_params(result.classifier_config)

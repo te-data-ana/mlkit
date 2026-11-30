@@ -235,15 +235,17 @@ def optimize_hyperparameters(
     )
     with threadpool_limits(limits=1):
         study.optimize(func=objective, n_trials=tuning.n_trials, n_jobs=n_jobs)
+    best_value = round(float(study.best_value), 5)
+    best_params = dict(study.best_params)
     logger.info(
-        "Optuna study completed: best %s=%.6f with params %s.",
+        "Optuna study completed: best %s=%f with params %s.",
         tuning.metric,
-        study.best_value,
-        study.best_params,
+        best_value,
+        best_params,
     )
     return TuningResult(
-        best_params=dict(study.best_params),
-        best_score=float(study.best_value),
+        best_params=best_params,
+        best_score=best_value,
         metric=tuning.metric,
         n_trials=tuning.n_trials,
         n_splits=tuning.n_splits,

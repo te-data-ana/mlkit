@@ -126,6 +126,8 @@ def training_manifest_factory(
             run=ManifestRun(
                 run_id="run-123",
                 run_name="rf__oot_26q1",
+                run_start="2026-12-01T00:00:00",
+                run_end="2026-12-01T01:00:00",
             ),
             model=ManifestModel(
                 use_case=binary_use_case.name,
@@ -137,6 +139,7 @@ def training_manifest_factory(
                     artifact_path="model",
                     mlflow_version="3.16.0",
                 ),
+                description="Binary classification use case",
             ),
             data=ManifestData(
                 target_column="label",
@@ -164,7 +167,7 @@ def training_manifest_factory(
                 n_jobs=1,
                 calibration="none",
                 class_selection_strategy="max_f1",
-                threshold_data="training_validation",
+                threshold_data="validation split",
                 threshold=0.5,
             ),
             evaluation=ManifestEvaluation(metrics=vars(evaluation)),

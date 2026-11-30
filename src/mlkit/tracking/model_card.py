@@ -129,22 +129,24 @@ class ModelCardBuilder:
         return f"""
 # Model Card
 
+## Use Case
+
+{context.model.description}
+
 ## Model Metadata
 
 | Property | Value |
 |----------|-------|
 | MLflow Run ID | {context.run.run_id} |
 | MLflow Run Name | {context.run.run_name} |
+| MLflow Run Start | {context.run.run_start} |
+| MLflow Run End | {context.run.run_end} |
 | MLflow Model URI | {context.model.model_reference.model_uri} |
 | Model Name | {context.model.model_name} |
 | Model Version | {context.model.model_version if context.model.model_version is not None else "Not registered"} |
 | Classifier Name | {context.training.classifier_name} |
 | Classifier Alias | {context.training.classifier_alias} |
 | Split Name | {context.data.split_name} |
-
-## Intended Use
-
-Predict {context.model.use_case} probability / class label.
 
 ## Training Dataset
 

@@ -7,7 +7,14 @@ from pathlib import Path
 from typing import Annotated, Literal, Self
 
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    model_validator,
+)
 from sklearn.model_selection import train_test_split
 
 from mlkit.config import RuntimeSettings
@@ -16,9 +23,24 @@ from mlkit.data.storage import read_parquet_dataset
 from mlkit.data.validation import validate_data
 from mlkit.use_cases import UseCase
 
+
+def round_5(v: float) -> float:
+    return round(v, 5)
+
+
 logger = logging.getLogger(__name__)
 COHORTS = ("fit", "validation", "test", "monitoring")
-Fraction = Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
+# Fraction = Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
+RoundedFraction = Annotated[
+    float,
+    Field(
+        strict=True,
+        ge=0,
+        le=1,
+        allow_inf_nan=False,
+    ),
+    AfterValidator(round_5),
+]
 Count = Annotated[int, Field(strict=True, ge=0)]
 
 
@@ -28,14 +50,14 @@ class SplitMetadata(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     strategy: Literal["temporal", "stratified_random"]
-    fit_fraction: Fraction
-    validation_fraction: Fraction
-    test_fraction: Fraction
-    monitoring_fraction: Fraction
-    fit_actual_fraction: Fraction
-    validation_actual_fraction: Fraction
-    test_actual_fraction: Fraction
-    monitoring_actual_fraction: Fraction
+    fit_fraction: RoundedFraction
+    validation_fraction: RoundedFraction
+    test_fraction: RoundedFraction
+    monitoring_fraction: RoundedFraction
+    fit_actual_fraction: RoundedFraction
+    validation_actual_fraction: RoundedFraction
+    test_actual_fraction: RoundedFraction
+    monitoring_actual_fraction: RoundedFraction
     fit_rows: Count
     validation_rows: Count
     test_rows: Count
@@ -69,7 +91,7 @@ class SplitMetadata(BaseModel):
         total = sum(requested_counts)
         previous_end: pd.Timestamp | None = None
         for name, count in zip(COHORTS, requested_counts):
-            if abs(getattr(self, f"{name}_actual_fraction") - count / total) > 1e-9:
+            if abs(getattr(self, f"{name}_actual_fraction") - count / total) > 1e-5:
                 raise ValueError(f"Actual fraction does not match {name} row count.")
             start, end = getattr(self, f"{name}_start"), getattr(self, f"{name}_end")
             if self.strategy == "temporal":

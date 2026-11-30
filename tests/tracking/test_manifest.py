@@ -64,7 +64,7 @@ def test_multiclass_manifest_round_trip(
         training=replace(
             manifest.training,
             class_selection_strategy="argmax",
-            threshold_data="not_applicable",
+            threshold_data="N/A",
             threshold=None,
             target_classes=(0, 1, 2),
         ),
@@ -124,8 +124,8 @@ def test_manifest_requires_class_selection_strategy(
 @pytest.mark.parametrize(
     ("classes", "strategy", "value", "selected_on"),
     [
-        ([0, 1], "max_f1", 0.4, "not_applicable"),
-        ([0, 1, 2], "argmax", None, "training_validation"),
+        ([0, 1], "max_f1", 0.4, "N/A"),
+        ([0, 1, 2], "argmax", None, "validation split"),
     ],
 )
 def test_manifest_rejects_inconsistent_threshold_selection_data(

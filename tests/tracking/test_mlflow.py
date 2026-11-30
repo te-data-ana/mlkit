@@ -158,9 +158,7 @@ def test_log_experiment_result_uses_multiclass_strategy(
     for name in ("set_tags", "log_metrics", "log_figure", "log_artifact"):
         monkeypatch.setattr(tracking.mlflow, name, MagicMock())
     monkeypatch.setattr(tracking.mlflow.sklearn, "log_model", MagicMock())
-    result = replace(
-        mock_training_result, threshold=None, threshold_data="not_applicable"
-    )
+    result = replace(mock_training_result, threshold=None, threshold_data="N/A")
     tracking.log_experiment_result(
         use_case=multiclass_use_case,
         result=result,
@@ -316,7 +314,7 @@ def test_logged_calibrated_model_can_be_reloaded(
             fitted_pipeline.named_steps["preprocessor"].get_feature_names_out().tolist()
         ),
         threshold=0.5,
-        threshold_data="training_validation",
+        threshold_data="validation split",
         calibration_figure=Figure(),
     )
     config_path = tmp_path / f"{method}.yaml"
@@ -353,4 +351,4 @@ def test_logged_calibrated_model_can_be_reloaded(
     )
 
     assert probabilities.shape == (len(test_df), 2)
-    assert logged_run.data.tags["threshold_selection"] == "training_validation"
+    assert logged_run.data.tags["threshold_selection"] == "validation split"

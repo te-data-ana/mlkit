@@ -84,6 +84,8 @@ class ManifestRun:
 
     run_id: str
     run_name: str
+    run_start: str
+    run_end: str
 
 
 @dataclass(frozen=True)
@@ -94,6 +96,7 @@ class ManifestModel:
     model_name: str
     model_version: int | None
     model_reference: LoggedModelReference
+    description: str | None = None
 
 
 @dataclass(frozen=True)
@@ -175,9 +178,12 @@ class TrainingManifest:
             "run": {
                 "id": self.run.run_id,
                 "name": self.run.run_name,
+                "start": self.run.run_start,
+                "end": self.run.run_end,
             },
             "model": {
                 "use_case": self.model.use_case,
+                "description": self.model.description,
                 "name": self.model.model_name,
                 "version": self.model.model_version,
                 "reference": self.model.model_reference.to_dict(),
@@ -281,10 +287,10 @@ class TrainingManifest:
         evaluation = _require_object(payload, "evaluation", path)
         lifecycle = _require_object(payload, "lifecycle", path)
 
-        _require_fields(run, {"id", "name"}, "run", path)
+        _require_fields(run, {"id", "name", "start", "end"}, "run", path)
         _require_fields(
             model,
-            {"use_case", "name", "version", "reference"},
+            {"use_case", "description", "name", "version", "reference"},
             "model",
             path,
         )
@@ -355,6 +361,8 @@ class TrainingManifest:
         text_fields = (
             (run, "id"),
             (run, "name"),
+            (run, "start"),
+            (run, "end"),
             (model, "use_case"),
             (model, "name"),
             (data, "target_column"),
@@ -422,7 +430,7 @@ class TrainingManifest:
                 f"Training manifest '{path}' has invalid multiclass decision metadata."
             )
         if threshold["selected_on"] != (
-            "training_validation" if expected_strategy == "max_f1" else "not_applicable"
+            "validation split" if expected_strategy == "max_f1" else "N/A"
         ):
             raise ValueError(
                 f"Training manifest '{path}' has invalid threshold selection data."
@@ -462,9 +470,15 @@ class TrainingManifest:
 
         return cls(
             schema_version=payload["schema_version"],
-            run=ManifestRun(run_id=run["id"], run_name=run["name"]),
+            run=ManifestRun(
+                run_id=run["id"],
+                run_name=run["name"],
+                run_start=run["start"],
+                run_end=run["end"],
+            ),
             model=ManifestModel(
                 use_case=model["use_case"],
+                description=model["description"],
                 model_name=model["name"],
                 model_version=model_version,
                 model_reference=model_reference,
