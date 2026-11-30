@@ -16,9 +16,9 @@ split:
   monitoring_fraction: 0.1
 
 model:
-  classifier: lr
+  classifier: rf
   register_model: true
-  promote_model: false
+  promote_model: true
 
 training:
   n_jobs: 16

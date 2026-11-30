@@ -4,14 +4,13 @@ stages:
     cmd: DATA_DIR=$PWD/data/diabetes LOGGING_DIR=$PWD/data/diabetes/api_logs
       LOG_FEATURES=True uv run python -m mlkit.serving.serve_samples --use_case
       diabetes --input_parquet splits/oos-42_monitoring.parquet --model_manifest
-      manifests/diabetes-lr-oos-42.json --sample_size 1000 --random_state 42
-      --monitoring_random_state inherit --timestamp 2024-02-01 --drop_columns
-      diabetes_binary
+      manifests/diabetes-hgb-oos-42.json --sample_size 1000 --random_state 42
+      --monitoring_random_state inherit --timestamp 2024-02-01
     deps:
-    - path: data/diabetes/manifests/diabetes-lr-oos-42.json
+    - path: data/diabetes/manifests/diabetes-hgb-oos-42.json
       hash: md5
-      md5: 94c4847af10e752106f19fb5f9b5df2d
-      size: 4105
+      md5: 2dfa1274017d8b618398c35bc0fcab65
+      size: 4118
     - path: data/diabetes/splits/oos-42_monitoring.parquet
       hash: md5
       md5: 16e9bfe76d7c924a952cbe953eea0a60
@@ -27,8 +26,8 @@ stages:
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 76b132eaba7e6a5926149fbcfff00256
-      size: 667
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
     - path: use_cases/src/use_cases/diabetes
       hash: md5
       md5: c561f866783e9af6d341b4fa5e823290.dir
@@ -40,7 +39,7 @@ stages:
       size: 403259
     params:
       pipeline/diabetes.yaml:
-        model.classifier: lr
+        model.classifier: hgb
         monitoring.sample_date: '2024-02-01'
         random_state: 42
         seeds.monitoring: inherit
@@ -49,8 +48,8 @@ stages:
     outs:
     - path: data/diabetes/api_logs
       hash: md5
-      md5: ea4839af694f4a4b0ba9d7543bfbc930.dir
-      size: 1284193
+      md5: 8be8b9786710fabf8e2bb6b3d186e8c7.dir
+      size: 641578
       nfiles: 1
   ingest_error_logs:
     cmd: DATA_DIR=$PWD/data/diabetes LOGGING_DIR=$PWD/data/diabetes/api_logs uv
@@ -58,8 +57,8 @@ stages:
     deps:
     - path: data/diabetes/api_logs
       hash: md5
-      md5: ea4839af694f4a4b0ba9d7543bfbc930.dir
-      size: 1284193
+      md5: 8be8b9786710fabf8e2bb6b3d186e8c7.dir
+      size: 641578
       nfiles: 1
     - path: pyproject.toml
       hash: md5
@@ -72,8 +71,8 @@ stages:
       nfiles: 9
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 76b132eaba7e6a5926149fbcfff00256
-      size: 667
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
     - path: use_cases/src/use_cases/diabetes
       hash: md5
       md5: c561f866783e9af6d341b4fa5e823290.dir
@@ -100,8 +99,8 @@ stages:
     deps:
     - path: data/diabetes/api_logs
       hash: md5
-      md5: ea4839af694f4a4b0ba9d7543bfbc930.dir
-      size: 1284193
+      md5: 8be8b9786710fabf8e2bb6b3d186e8c7.dir
+      size: 641578
       nfiles: 1
     - path: pyproject.toml
       hash: md5
@@ -114,8 +113,8 @@ stages:
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 76b132eaba7e6a5926149fbcfff00256
-      size: 667
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
     - path: use_cases/src/use_cases/diabetes
       hash: md5
       md5: c561f866783e9af6d341b4fa5e823290.dir
@@ -132,16 +131,17 @@ stages:
     outs:
     - path: data/diabetes/api_predictions
       hash: md5
-      md5: 30dffb38db9b0763b3526fb4c276e917.dir
-      size: 113307
+      md5: 08536629654ba695457ae3f1c4ad21ce.dir
+      size: 72705
       nfiles: 1
   monitor:
     cmd: DATA_DIR=$PWD/data/diabetes uv run mlkit monitor --use_case diabetes
-      --reference_dataset predictions/diabetes_lr_oos-42 --analysis_dataset
+      --reference_dataset predictions/diabetes_hgb_oos-42 --analysis_dataset
       api_predictions --error_dataset api_errors --source_reference batch
-      --source_analysis api --model_manifest manifests/diabetes-lr-oos-42.json
-      --output_dir data/diabetes/monitoring/diabetes_lr_oos-42
-      --mlflow_experiment_name diabetes-monitoring --run_name diabetes_lr_oos-42
+      --source_analysis api --model_manifest manifests/diabetes-hgb-oos-42.json
+      --output_dir data/diabetes/monitoring/diabetes_hgb_oos-42
+      --mlflow_experiment_name diabetes-monitoring --run_name
+      diabetes_hgb_oos-42
     deps:
     - path: data/diabetes/api_errors
       hash: md5
@@ -150,17 +150,17 @@ stages:
       nfiles: 0
     - path: data/diabetes/api_predictions
       hash: md5
-      md5: 30dffb38db9b0763b3526fb4c276e917.dir
-      size: 113307
+      md5: 08536629654ba695457ae3f1c4ad21ce.dir
+      size: 72705
       nfiles: 1
-    - path: data/diabetes/manifests/diabetes-lr-oos-42.json
+    - path: data/diabetes/manifests/diabetes-hgb-oos-42.json
       hash: md5
-      md5: 94c4847af10e752106f19fb5f9b5df2d
-      size: 4105
-    - path: data/diabetes/predictions/diabetes_lr_oos-42
+      md5: 2dfa1274017d8b618398c35bc0fcab65
+      size: 4118
+    - path: data/diabetes/predictions/diabetes_hgb_oos-42
       hash: md5
-      md5: dbebddc774a0c856212df19b591bd469.dir
-      size: 371773
+      md5: a90bea1f6bf0cba0b82846b5f472fbdc.dir
+      size: 400037
       nfiles: 1
     - path: pyproject.toml
       hash: md5
@@ -173,8 +173,8 @@ stages:
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 76b132eaba7e6a5926149fbcfff00256
-      size: 667
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
     - path: use_cases/src/use_cases/diabetes
       hash: md5
       md5: c561f866783e9af6d341b4fa5e823290.dir
@@ -186,7 +186,7 @@ stages:
       size: 403259
     params:
       pipeline/diabetes.yaml:
-        model.classifier: lr
+        model.classifier: hgb
         monitoring:
           sample_date: '2024-02-01'
           reference_dataset: predictions
@@ -197,8 +197,8 @@ stages:
         split.name: oos-42
         use_case: diabetes
     outs:
-    - path: data/diabetes/monitoring/diabetes_lr_oos-42
+    - path: data/diabetes/monitoring/diabetes_hgb_oos-42
       hash: md5
-      md5: 53d057543631c6ade1546d23c9d82dca.dir
+      md5: bbb59e49e089f8ccc40d0ec9354d2f23.dir
       size: 615
       nfiles: 1

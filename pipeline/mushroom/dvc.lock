@@ -17,8 +17,8 @@ stages:
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 76b132eaba7e6a5926149fbcfff00256
-      size: 667
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
     - path: use_cases/src/use_cases/mushroom
       hash: md5
       md5: 685accc28012f0906af127ab6f7722e9.dir
@@ -63,8 +63,8 @@ stages:
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 76b132eaba7e6a5926149fbcfff00256
-      size: 667
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
     - path: use_cases/src/use_cases/mushroom
       hash: md5
       md5: 685accc28012f0906af127ab6f7722e9.dir
@@ -92,10 +92,10 @@ stages:
       nfiles: 5
   train_model:
     cmd: DATA_DIR=$PWD/data/mushroom uv run mlkit train --use_case mushroom
-      --config lr.yaml --random_state 42 --training_random_state inherit
+      --config rf.yaml --random_state 42 --training_random_state inherit
       --classifier_random_state inherit --split_name oos-42 --calibration_method
       isotonic --n_jobs 16 --tune-model true --register-model true
-      --promote-model false
+      --promote-model true
     deps:
     - path: data/mushroom/splits
       hash: md5
@@ -106,10 +106,10 @@ stages:
       hash: md5
       md5: a6519f0a1cda8fb8f6a3172d4a974c54
       size: 2309
-    - path: src/config/lr.yaml
+    - path: src/config/rf.yaml
       hash: md5
-      md5: 91ede0eb3aa60dfbf7e0b9ae6ae91dee
-      size: 415
+      md5: e90025806453f5d7e6ff730db3485505
+      size: 400
     - path: src/mlkit
       hash: md5
       md5: 339618aa1238ed65a48ed93e97a9a935.dir
@@ -117,8 +117,8 @@ stages:
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 76b132eaba7e6a5926149fbcfff00256
-      size: 667
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
     - path: use_cases/src/use_cases/mushroom
       hash: md5
       md5: 685accc28012f0906af127ab6f7722e9.dir
@@ -132,9 +132,9 @@ stages:
       pipeline/mushroom.yaml:
         calibration.method: isotonic
         model:
-          classifier: lr
+          classifier: rf
           register_model: true
-          promote_model: false
+          promote_model: true
         random_state: 42
         seeds.classifier: inherit
         seeds.training: inherit
@@ -145,19 +145,19 @@ stages:
     outs:
     - path: data/mushroom/manifests
       hash: md5
-      md5: 6e7073d9d7c3ecf381ecfac3c851d965.dir
-      size: 6028
-      nfiles: 1
+      md5: 7afa2141002ee7a329579c4d993482b5.dir
+      size: 24530
+      nfiles: 4
   batch_predict:
     cmd: DATA_DIR=$PWD/data/mushroom uv run mlkit batch-predict --use_case
       mushroom --input_dataset splits/oos-42_test.parquet --output_dataset
-      predictions/mushroom_lr_oos-42 --model_manifest
-      manifests/mushroom-lr-oos-42.json
+      predictions/mushroom_rf_oos-42 --model_manifest
+      manifests/mushroom-rf-oos-42.json
     deps:
-    - path: data/mushroom/manifests/mushroom-lr-oos-42.json
+    - path: data/mushroom/manifests/mushroom-rf-oos-42.json
       hash: md5
-      md5: 5ce9dfc62513978fb1fcf1713ee2300a
-      size: 6028
+      md5: 6a36c54e61fa0cb39265115ca65ccaad
+      size: 6262
     - path: data/mushroom/splits/oos-42_test.parquet
       hash: md5
       md5: 26f042382d60e2efaac1e8e2138b094c
@@ -173,8 +173,8 @@ stages:
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 76b132eaba7e6a5926149fbcfff00256
-      size: 667
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
     - path: use_cases/src/use_cases/mushroom
       hash: md5
       md5: 685accc28012f0906af127ab6f7722e9.dir
@@ -186,12 +186,12 @@ stages:
       size: 403259
     params:
       pipeline/mushroom.yaml:
-        model.classifier: lr
+        model.classifier: rf
         split.name: oos-42
         use_case: mushroom
     outs:
     - path: data/mushroom/predictions
       hash: md5
-      md5: 17f6778688884148a6ac66496617815f.dir
-      size: 109295
-      nfiles: 1
+      md5: d600c8253259098b4fac0e1895c07be8.dir
+      size: 413624
+      nfiles: 4

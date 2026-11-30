@@ -16,7 +16,6 @@ stages:
       --random_state ${random_state}
       --monitoring_random_state ${seeds.monitoring}
       --timestamp ${monitoring.sample_date}
-      --drop_columns diabetes_binary
     deps:
       - data/${use_case}/splits/${split.name}_monitoring.parquet
       - data/${use_case}/manifests/${use_case}-${model.classifier}-${split.name}.json

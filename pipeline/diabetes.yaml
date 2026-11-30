@@ -16,7 +16,7 @@ split:
   monitoring_fraction: 0.1
 
 model:
-  classifier: lr
+  classifier: hgb
   register_model: true
   promote_model: true
 

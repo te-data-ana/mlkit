@@ -18,11 +18,11 @@ split:
 model:
   classifier: lr
   register_model: true
-  promote_model: false
+  promote_model: true
 
 training:
   n_jobs: 8
-  tune_model: false
+  tune_model: true
 
 calibration:
   method: none

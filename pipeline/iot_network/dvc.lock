@@ -102,8 +102,8 @@ stages:
     cmd: DATA_DIR=$PWD/data/iot_network uv run mlkit train --use_case
       iot_network --config lr.yaml --random_state 42 --training_random_state
       inherit --classifier_random_state inherit --split_name oos-42
-      --calibration_method none --n_jobs 8 --tune-model false --register-model
-      true --promote-model false
+      --calibration_method none --n_jobs 8 --tune-model true --register-model
+      true --promote-model true
     deps:
     - path: data/iot_network/splits
       hash: md5
@@ -116,8 +116,8 @@ stages:
       size: 2309
     - path: src/config/lr.yaml
       hash: md5
-      md5: 91ede0eb3aa60dfbf7e0b9ae6ae91dee
-      size: 415
+      md5: 2f71a94fe642bf10d7bdf6b4a59af243
+      size: 416
     - path: src/mlkit
       hash: md5
       md5: 339618aa1238ed65a48ed93e97a9a935.dir
@@ -142,20 +142,20 @@ stages:
         model:
           classifier: lr
           register_model: true
-          promote_model: false
+          promote_model: true
         random_state: 42
         seeds.classifier: inherit
         seeds.training: inherit
         split.name: oos-42
         training.n_jobs: 8
-        training.tune_model: false
+        training.tune_model: true
         use_case: iot_network
     outs:
     - path: data/iot_network/manifests
       hash: md5
-      md5: 7c9a8be59f8b40f97d1258132e9f8ede.dir
-      size: 7269
-      nfiles: 1
+      md5: 398bd2b08aad9eba9d1a91142006b485.dir
+      size: 22015
+      nfiles: 3
   batch_predict:
     cmd: DATA_DIR=$PWD/data/iot_network uv run mlkit batch-predict --use_case
       iot_network --input_dataset splits/oos-42_test.parquet --output_dataset
@@ -164,8 +164,8 @@ stages:
     deps:
     - path: data/iot_network/manifests/iot_network-lr-oos-42.json
       hash: md5
-      md5: aeca181eb0025686dca726646ab7e2de
-      size: 7269
+      md5: 5bc599feb06d3e308f1e7cea882fbc7b
+      size: 7487
     - path: data/iot_network/splits/oos-42_test.parquet
       hash: md5
       md5: 2cbaba529ffc2a3f3ee90e5991e3826e
@@ -200,6 +200,6 @@ stages:
     outs:
     - path: data/iot_network/predictions
       hash: md5
-      md5: 13b1f0c1c827912def22059c5160f92e.dir
-      size: 4941449
-      nfiles: 1
+      md5: e01a387c991fbc2944ebefeb66293bd0.dir
+      size: 9719327
+      nfiles: 3

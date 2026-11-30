@@ -59,9 +59,5 @@ def test_diabetes_pipeline_targets_and_outputs() -> None:
         )
         assert fetch[fetch.index("--dataset-id") + 1] == "891"
         assert "--map-target" not in fetch
-        serve = shlex.split(
-            stages["pipeline/diabetes/monitoring/dvc.yaml:serve_samples"].cmd
-        )
-        assert serve[serve.index("--drop_columns") + 1] == "diabetes_binary"
         for stage in stages.values():
             assert all(str(out).startswith("data/diabetes/") for out in stage.outs)

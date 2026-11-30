@@ -16,9 +16,9 @@ split:
   monitoring_fraction: 0.2
 
 model:
-  classifier: lr
+  classifier: hgb
   register_model: true
-  promote_model: false
+  promote_model: true
 
 training:
   n_jobs: 8
