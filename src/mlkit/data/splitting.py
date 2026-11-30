@@ -53,18 +53,22 @@ class SplitMetadata(BaseModel):
     @model_validator(mode="after")
     def validate_metadata(self) -> Self:
         """Check consistency of the requested and realized split."""
-        requested = [getattr(self, f"{name}_fraction") for name in COHORTS]
-        counts = [getattr(self, f"{name}_rows") for name in COHORTS]
+        requested_fractions = [getattr(self, f"{name}_fraction") for name in COHORTS]
+        requested_counts = [getattr(self, f"{name}_rows") for name in COHORTS]
         if (
-            any(value <= 0 for value in requested[:3])
-            or abs(sum(requested) - 1) > 1e-9
-            or any(value <= 0 for value in counts[:3])
-            or (requested[3] == 0) != (counts[3] == 0)
+            any(frac < 0 for frac in requested_fractions)
+            or abs(sum(requested_fractions) - 1) > 1e-9
+            or any(count < 0 for count in requested_counts)
+            or any((requested_fractions[i] == 0) for i in [0, 2])
+            or any(
+                (requested_fractions[i] == 0) != (requested_counts[i] == 0)
+                for i in [1, 3]
+            )
         ):
             raise ValueError("Invalid requested fractions or cohort counts.")
-        total = sum(counts)
+        total = sum(requested_counts)
         previous_end: pd.Timestamp | None = None
-        for name, count in zip(COHORTS, counts):
+        for name, count in zip(COHORTS, requested_counts):
             if abs(getattr(self, f"{name}_actual_fraction") - count / total) > 1e-9:
                 raise ValueError(f"Actual fraction does not match {name} row count.")
             start, end = getattr(self, f"{name}_start"), getattr(self, f"{name}_end")
@@ -167,13 +171,13 @@ def _fractions(
     validation, test, monitoring = (Decimal(str(value)) for value in values)
     if (
         not all(value.is_finite() for value in (validation, test, monitoring))
-        or validation <= 0
+        or validation < 0
         or test <= 0
         or monitoring < 0
         or validation + test + monitoring >= 1
     ):
         raise ValueError(
-            "Validation and test fractions must be positive, monitoring fraction "
+            "Test fraction must be positive, validation and monitoring fractions "
             "nonnegative, and their sum less than one."
         )
     return {
@@ -246,8 +250,9 @@ def _temporal_parts(
         parts[name] = data.iloc[start_row:end_row].copy()
         start_group, start_row = boundary + 1, end_row
     parts[active[-1]] = data.iloc[start_row:].copy()
-    if fractions["monitoring"] == 0:
-        parts["monitoring"] = data.iloc[:0].copy()
+    for name in ("validation", "monitoring"):
+        if fractions[name] == 0:
+            parts[name] = data.iloc[:0].copy()
     return parts
 
 
@@ -288,10 +293,10 @@ def create_data_splits(
     if (
         target not in df
         or df[target].isna().any()
-        or set(df[target].unique()) != {0, 1}
+        or set(df[target].unique()) != set(use_case.target_classes)
     ):
         raise ValueError(
-            "Splitting requires a non-missing binary target with both classes."
+            f"Splitting requires a non-missing target with all classes {use_case.target_classes}."
         )
     if use_case.split_strategy == "temporal":
         if use_case.time_column is None:
@@ -305,10 +310,10 @@ def create_data_splits(
         raise ValueError(f"Unsupported split strategy: {use_case.split_strategy}")
     for name in COHORTS:
         part = parts[name]
-        if fractions[name] > 0 and (part.empty or set(part[target].unique()) != {0, 1}):
-            raise ValueError(
-                f"Nonempty {name} cohort must contain both binary classes."
-            )
+        if fractions[name] > 0 and (
+            part.empty or set(part[target].unique()) != set(use_case.target_classes)
+        ):
+            raise ValueError(f"Nonempty {name} cohort must contain all target classes.")
 
     values: dict[str, object] = {"strategy": use_case.split_strategy}
     if use_case.split_strategy == "stratified_random":
@@ -399,8 +404,8 @@ def create_split(
     else:
         raise ValueError(f"Unsupported split strategy: {use_case.split_strategy}")
     return create_data_splits(
-        use_case,
-        df,
+        use_case=use_case,
+        df=df,
         split_name=split_name,
         validation_fraction=validation_fraction,
         test_fraction=test_fraction,

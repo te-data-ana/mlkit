@@ -1,9 +1,8 @@
 # MLkit
 
-A local-first binary-classification MLOps project, with customer churn as its
-included use case. It demonstrates data preparation, time-based evaluation,
-model training and promotion, batch and HTTP inference, and model, data, and
-service monitoring.
+A local-first classification MLOps project, with multiple included use cases.
+It demonstrates data preparation and validation, model tuning, training and
+promotion, batch and HTTP inference, and model, data, and service monitoring.
 
 The project uses scikit-learn pipelines for feature engineering and prediction,
 MLflow for experiments and the model registry, DVC for reproducible data and
@@ -138,8 +137,8 @@ uv run dvc repro pipeline/churn/dvc.yaml
 uv run dvc status
 ```
 
-Both the churn and phishing parameter presets specify a root `random_state` and
-five component overrides:
+The churn, diabetes, phishing, mushroom and students parameter presets specify
+a root `random_state` and five component overrides:
 
 ```yaml
 random_state: 42
@@ -257,13 +256,14 @@ probabilities or similarity scores and may contain information from the dataset
 construction process. The UCI labels are inverted: `1` means phishing and `0`
 means legitimate, so positive-class probabilities and metrics refer to phishing.
 
-UCI snapshot preparation is shared across datasets. It normalizes feature and
-target names and retains all columns by default, including multiple or
-non-binary targets. Supply `--use_case` to validate and filter with an existing
-single-binary-target contract. To map target values, `--map-target` accepts a
-normalized target name and JSON scalar source and result values; repeat for
-every value mapping. The phishing pipeline explicitly uses
-`--map-target label 0 1 --map-target label 1 0`.
+UCI snapshot preparation is shared across datasets. It saves UCI identifier
+columns separately when available, normalizes identifier, feature and target
+names, and retains all columns by default, including multiple or non-binary
+targets. Snapshots without identifiers remain supported. Supply `--use_case`
+to validate and filter with an existing single-target classification contract.
+To map target values, `--map-target` accepts a normalized target name and JSON
+scalar source and result values; repeat for every value mapping. The phishing
+pipeline explicitly uses `--map-target label 0 1 --map-target label 1 0`.
 
 ```bash
 uv run --extra datasets mlkit fetch-and-prepare-uci \
@@ -280,11 +280,11 @@ For string labels, quote JSON strings in the shell, for example
 snapshot each time it runs. The separate DVC `create_split` stage reuses the
 prepared Parquet output when only split parameters change.
 
-The optional `--deduplicate` flag removes duplicate source feature-and-target
-rows from the prepared output, but not from the saved snapshot. Comparison
-occurs before target mapping and use-case filtering; rows that become identical
-only after these transformations are retained. The DataFrame index is ignored,
-and the first occurrence is kept.
+The optional `--deduplicate` flag removes duplicate source identifier,
+feature-and-target rows from the prepared output, but not from the saved
+snapshot. Comparison occurs before target mapping and use-case filtering; rows
+that become identical only after these transformations are retained. The
+DataFrame index is ignored, and the first occurrence is kept.
 
 ```bash
 uv run dvc repro pipeline/phishing/dvc.yaml
@@ -321,6 +321,115 @@ Dataset attribution: Prasad, A. and Chandra, S. (2024),
 [UCI Machine Learning Repository](https://archive.ics.uci.edu/dataset/967/phiusiil+phishing+url+dataset),
 licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/);
 [associated paper](https://doi.org/10.1016/j.cose.2023.103545).
+
+### Students' dropout and academic success workflow
+
+The [students pipeline](pipeline/students/dvc.yaml) snapshots UCI dataset 697.
+Its target labels are `0` for Dropout, `1` for Enrolled, and `2` for Graduate
+at the end of the normal course duration. The 36 inputs include demographic,
+academic and economic variables, including first- and second-semester results;
+this is not an enrollment-time prediction. Integer-coded nominal variables are
+treated as categorical, while binary variables, counts and grades are numeric.
+The dataset is imbalanced, particularly for Enrolled.
+
+Multiclass predictions select the highest-probability class and expose
+probabilities for every class. API responses and events use a
+`predicted_probabilities` mapping; batch and ingested datasets use
+`predicted_probability_0`, `predicted_probability_1`, and
+`predicted_probability_2`. Multiclass ROC AUC, average precision, precision,
+recall and F1 use macro averaging over classes. Brier score is half the mean
+sum of squared one-hot probability errors, and calibration error is the mean
+of classwise one-vs-rest expected calibration errors.
+
+```bash
+uv run dvc repro pipeline/students/dvc.yaml
+uv run dvc repro pipeline/students/monitoring/dvc.yaml
+```
+
+The [parameters](pipeline/students.yaml) configure a stratified split and
+training. The monitoring pipeline samples 400 records from the independent
+monitoring cohort; API timestamps are simulated.
+See the [data layout](data/students/README.md).
+The simulation logs input features; disable logging if PII data is used.
+DVC does not detect upstream UCI changes: force `fetch_and_prepare_uci` and
+reproduce downstream stages to refresh the snapshot. Keep the DVC locks and
+cache to reproduce an older snapshot; local data and MLflow artifacts are not
+committed.
+
+This demonstration must not be used to make automated decisions about students.
+The dataset includes demographic information from a single institution and
+requires careful assessment of fairness and suitability.
+
+Dataset attribution: Realinho, V., Vieira Martins, M., Machado, J. and
+Baptista, L. (2021), *Predict Students' Dropout and Academic Success*,
+[UCI Machine Learning Repository](https://doi.org/10.24432/C5MC89),
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+### Secondary Mushroom workflow
+
+The [mushroom pipeline](pipeline/mushroom/dvc.yaml) snapshots UCI dataset 848
+and maps `class` to `0` for poisonous or unknown edibility and `1` for edible.
+Its 20 inputs comprise three measurements and 17 categorical characteristics.
+Missing values in the nine nullable categorical fields remain null in prepared
+data and API requests, and are represented as a separate category inside the
+model. Categorical codes are validated against UCI descriptions and observed
+dataset codes. The [mushroom parameters](pipeline/mushroom.yaml) configure
+stratified splits, training, and monitoring.
+
+```bash
+uv run dvc repro pipeline/mushroom/dvc.yaml
+uv run dvc repro pipeline/mushroom/monitoring/dvc.yaml
+```
+
+The [data layout](data/mushroom/README.md) contains local snapshots, predictions
+and monitoring outputs. DVC cannot detect upstream dataset changes; force the
+`fetch_and_prepare_uci` stage to refresh the snapshot, then reproduce dependent
+stages. Keep the resulting DVC lock and cache to reproduce an older snapshot.
+
+This dataset describes simulated mushrooms; this workflow must not be used to
+decide whether a mushroom is safe to eat.
+
+Dataset attribution: Wagner, D., Heider, D. and Hattab, G. (2021),
+*Secondary Mushroom*, [UCI Machine Learning Repository](https://doi.org/10.24432/C5FP5Q),
+licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+### CDC diabetes workflow
+
+The [diabetes pipeline](pipeline/diabetes/dvc.yaml) uses the shared UCI
+snapshot preparation with dataset 891. The 21 input fields include binary
+indicators, BMI, unhealthy-day counts, and ordered general-health, age,
+education and income codes. The last four are validated as integer codes and
+one-hot encoded by the model; binary indicators remain numeric. UCI's `id` is
+preserved as integer metadata and used as an index for sample serving, not as a
+model input. The `diabetes_binary` target is not remapped: `0` means no diabetes
+and `1` means prediabetes or diabetes. This is a workflow demonstration, not
+a clinical diagnostic tool.
+
+The [diabetes parameters](pipeline/diabetes.yaml) configure a stratified random
+split, training and monitoring. The separate monitoring pipeline simulates API
+traffic, requires model registration and at least 1,000 monitoring rows, and
+uses test predictions as its reference. Its dtype-based drift analysis treats
+the four raw integer category codes as numerical, unlike model preprocessing.
+The simulation logs input features locally; the data and logs contain health
+and demographic information and should be protected appropriately. See the
+[data layout](data/diabetes/README.md).
+
+```bash
+uv run dvc repro pipeline/diabetes/dvc.yaml
+uv run dvc repro pipeline/diabetes/monitoring/dvc.yaml
+```
+
+These commands download the dataset, train and register a model, and create
+local data, tracking artifacts and DVC lockfiles. To refresh the UCI snapshot,
+force `pipeline/diabetes/dvc.yaml:fetch_and_prepare_uci` and reproduce the
+downstream stages again. Refresh older snapshots to obtain IDs for sample
+serving. DVC cannot detect upstream dataset changes.
+
+Dataset attribution: *CDC Diabetes Health Indicators* (2017),
+[UCI Machine Learning Repository](https://doi.org/10.24432/C53919).
+UCI directs users to the
+[original dataset](https://www.kaggle.com/datasets/alexteboul/diabetes-health-indicators-dataset)
+for licensing and acknowledgment terms.
 
 ### Train and evaluate a model
 
@@ -632,10 +741,11 @@ well as optional feature-engineering (`feature_builder_factory`),
 column names to Pydantic-compatible types. Shared training, batch prediction,
 API, and monitoring code consumes this data contract.
 
-The `mlkit-use-cases` workspace package exposes churn and phishing use cases
-through `mlkit.use_cases` entry points. `get_use_case()` discovers installed
-entry points and returns the named contract. External use-case packages can use
-the same entry-point group without modifying `mlkit`.
+The `mlkit-use-cases` workspace package exposes churn, diabetes, mushroom,
+phishing and students use cases through `mlkit.use_cases` entry points.
+`get_use_case()` discovers installed entry points and returns the named contract.
+External use-case packages can use the same entry-point group without modifying
+`mlkit`.
 
 To add another use case:
 
@@ -751,9 +861,6 @@ calibration:
   n_splits: 3
   n_bins: 10
 
-threshold:
-  strategy: max_f1
-
 promotion:
   min_delta: 0.005
   metric_weights:
@@ -811,14 +918,18 @@ They do not provide probabilities when used without calibration. During Optuna
 ranking-metric evaluation, these estimators are scored using their decision
 function.
 
-### Threshold selection
+### Class selection
 
-The independent validation cohort selects the F1-maximizing threshold
-(`threshold.strategy: max_f1`). Tuning, calibration and final fitting use only
-the fit cohort; the separate test set is used only for evaluation.
+The use case determines class selection automatically. For binary targets,
+`max_f1` selects an F1-maximizing probability threshold on the independent
+validation cohort. For multiclass targets, `argmax` selects the class with the
+highest probability and no threshold is used. Tuning, calibration and final
+fitting use only the fit cohort; the separate test set is used only for
+evaluation.
 
-Runs log the threshold, validation fraction, source and effective seeds as MLflow
-parameters. The reliability diagram is logged under `calibration/`.
+Runs record `class_selection_strategy` in MLflow and
+`training.class_selection_strategy` in the training manifest. Binary runs
+also log the threshold. The reliability diagram is logged under `calibration/`.
 
 ### Evaluation
 
@@ -1019,6 +1130,16 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
+The default environment includes the bundled use cases. To run only the core
+tests without installing them:
+
+```bash
+uv run --isolated --no-group use-cases pytest tests
+```
+
+The `use-cases` group remains enabled with `--no-dev`; exclude it explicitly when
+it is not needed.
+
 Install the repository's pre-commit hooks with `uv run pre-commit install`.
 CI installs locked dependencies, runs Ruff lint and format checks, and runs
 the full test suite with at least 90% statement coverage for `src/mlkit`.
@@ -1067,7 +1188,7 @@ src/mlkit/             Application package
   training/            Training and hyperparameter tuning
 src/config/            YAML training configurations
 use_cases/             Separate use-case workspace package
-  src/use_cases/       Churn, phishing, and other use-case implementations
+  src/use_cases/       Churn, diabetes, mushroom, phishing, and other use-case implementations
   tests/               Use-case implementation tests
 data/<use_case>/       Per-use-case local data (not stored in Git)
   manifests/           Training manifests

@@ -1,0 +1,205 @@
+schema: '2.0'
+stages:
+  serve_samples:
+    cmd: DATA_DIR=$PWD/data/students LOGGING_DIR=$PWD/data/students/api_logs
+      LOG_FEATURES=True uv run python -m mlkit.serving.serve_samples --use_case
+      students --input_parquet splits/oos-42_monitoring.parquet --model_manifest
+      manifests/students-hgb-oos-42.json --sample_size 800 --random_state 42
+      --monitoring_random_state inherit --timestamp 2026-11-01 --drop_columns
+      target
+    deps:
+    - path: data/students/manifests/students-hgb-oos-42.json
+      hash: md5
+      md5: b8656fe1c671e3c94765586e4edf28f1
+      size: 10588
+    - path: data/students/splits/oos-42_monitoring.parquet
+      hash: md5
+      md5: b144c1bf09a3fb435455050b6e393b84
+      size: 47932
+    - path: pyproject.toml
+      hash: md5
+      md5: a6519f0a1cda8fb8f6a3172d4a974c54
+      size: 2309
+    - path: src/mlkit
+      hash: md5
+      md5: 339618aa1238ed65a48ed93e97a9a935.dir
+      size: 309592
+      nfiles: 51
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
+    - path: use_cases/src/use_cases/students
+      hash: md5
+      md5: 68199daccd3f85269e8f115d94509d2c.dir
+      size: 4887
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 8a5a5f611096c7029936e42e0cac94fe
+      size: 403259
+    params:
+      pipeline/students.yaml:
+        model.classifier: hgb
+        monitoring.sample_date: '2026-11-01'
+        random_state: 42
+        seeds.monitoring: inherit
+        split.name: oos-42
+        use_case: students
+    outs:
+    - path: data/students/api_logs
+      hash: md5
+      md5: cfce97f45870d0e59af6a6aa078b09ea.dir
+      size: 1133011
+      nfiles: 1
+  ingest_prediction_logs:
+    cmd: DATA_DIR=$PWD/data/students LOGGING_DIR=$PWD/data/students/api_logs uv
+      run mlkit ingest-prediction-logs --use_case students --dataset_name
+      api_predictions
+    deps:
+    - path: data/students/api_logs
+      hash: md5
+      md5: cfce97f45870d0e59af6a6aa078b09ea.dir
+      size: 1133011
+      nfiles: 1
+    - path: pyproject.toml
+      hash: md5
+      md5: a6519f0a1cda8fb8f6a3172d4a974c54
+      size: 2309
+    - path: src/mlkit
+      hash: md5
+      md5: 339618aa1238ed65a48ed93e97a9a935.dir
+      size: 309592
+      nfiles: 51
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
+    - path: use_cases/src/use_cases/students
+      hash: md5
+      md5: 68199daccd3f85269e8f115d94509d2c.dir
+      size: 4887
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 8a5a5f611096c7029936e42e0cac94fe
+      size: 403259
+    params:
+      pipeline/students.yaml:
+        monitoring.analysis_dataset: api_predictions
+        use_case: students
+    outs:
+    - path: data/students/api_predictions
+      hash: md5
+      md5: e4fbd574fe1988a7516ed5c62aeb4327.dir
+      size: 107186
+      nfiles: 1
+  ingest_error_logs:
+    cmd: DATA_DIR=$PWD/data/students LOGGING_DIR=$PWD/data/students/api_logs uv
+      run mlkit ingest-error-logs --use_case students --dataset_name api_errors
+    deps:
+    - path: data/students/api_logs
+      hash: md5
+      md5: cfce97f45870d0e59af6a6aa078b09ea.dir
+      size: 1133011
+      nfiles: 1
+    - path: pyproject.toml
+      hash: md5
+      md5: a6519f0a1cda8fb8f6a3172d4a974c54
+      size: 2309
+    - path: src/mlkit/data
+      hash: md5
+      md5: 07000d51e61f1490df54209765917a12.dir
+      size: 46927
+      nfiles: 9
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
+    - path: use_cases/src/use_cases/students
+      hash: md5
+      md5: 68199daccd3f85269e8f115d94509d2c.dir
+      size: 4887
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 8a5a5f611096c7029936e42e0cac94fe
+      size: 403259
+    params:
+      pipeline/students.yaml:
+        monitoring.error_dataset: api_errors
+        use_case: students
+    outs:
+    - path: data/students/api_errors
+      hash: md5
+      md5: d751713988987e9331980363e24189ce.dir
+      size: 0
+      nfiles: 0
+  monitor:
+    cmd: DATA_DIR=$PWD/data/students uv run mlkit monitor --use_case students
+      --reference_dataset predictions/students_hgb_oos-42 --analysis_dataset
+      api_predictions --error_dataset api_errors --source_reference batch
+      --source_analysis api --model_manifest manifests/students-hgb-oos-42.json
+      --output_dir data/students/monitoring/students_hgb_oos-42
+      --mlflow_experiment_name students-monitoring --run_name
+      students_hgb_oos-42
+    deps:
+    - path: data/students/api_errors
+      hash: md5
+      md5: d751713988987e9331980363e24189ce.dir
+      size: 0
+      nfiles: 0
+    - path: data/students/api_predictions
+      hash: md5
+      md5: e4fbd574fe1988a7516ed5c62aeb4327.dir
+      size: 107186
+      nfiles: 1
+    - path: data/students/manifests/students-hgb-oos-42.json
+      hash: md5
+      md5: b8656fe1c671e3c94765586e4edf28f1
+      size: 10588
+    - path: data/students/predictions/students_hgb_oos-42
+      hash: md5
+      md5: f00fd995c9e22f4ad7e4073b65776fae.dir
+      size: 74688
+      nfiles: 1
+    - path: pyproject.toml
+      hash: md5
+      md5: a6519f0a1cda8fb8f6a3172d4a974c54
+      size: 2309
+    - path: src/mlkit
+      hash: md5
+      md5: 339618aa1238ed65a48ed93e97a9a935.dir
+      size: 309592
+      nfiles: 51
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
+    - path: use_cases/src/use_cases/students
+      hash: md5
+      md5: 68199daccd3f85269e8f115d94509d2c.dir
+      size: 4887
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 8a5a5f611096c7029936e42e0cac94fe
+      size: 403259
+    params:
+      pipeline/students.yaml:
+        model.classifier: hgb
+        monitoring:
+          sample_date: '2026-11-01'
+          reference_dataset: predictions
+          analysis_dataset: api_predictions
+          error_dataset: api_errors
+          source_reference: batch
+          source_analysis: api
+        split.name: oos-42
+        use_case: students
+    outs:
+    - path: data/students/monitoring/students_hgb_oos-42
+      hash: md5
+      md5: c475df2766066881ca58d566a287c75f.dir
+      size: 703
+      nfiles: 1

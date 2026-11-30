@@ -1,0 +1,205 @@
+schema: '2.0'
+stages:
+  fetch_and_prepare_uci:
+    cmd: uv run --extra datasets mlkit fetch-and-prepare-uci --dataset-id 942
+      --snapshot-dir data/iot_network/raw/uci --output-path
+      data/iot_network/prepared.parquet --use_case iot_network --map-target
+      attack_type '"ARP_poisioning"' 0 --map-target attack_type
+      '"DDOS_Slowloris"' 1 --map-target attack_type '"DOS_SYN_Hping"' 2
+      --map-target attack_type '"MQTT_Publish"' 3 --map-target attack_type
+      '"Metasploit_Brute_Force_SSH"' 4 --map-target attack_type
+      '"NMAP_FIN_SCAN"' 5 --map-target attack_type '"NMAP_OS_DETECTION"' 6
+      --map-target attack_type '"NMAP_TCP_scan"' 7 --map-target attack_type
+      '"NMAP_UDP_SCAN"' 8 --map-target attack_type '"NMAP_XMAS_TREE_SCAN"' 9
+      --map-target attack_type '"Thing_Speak"' 10 --map-target attack_type
+      '"Wipro_bulb"' 11
+    deps:
+    - path: pyproject.toml
+      hash: md5
+      md5: a6519f0a1cda8fb8f6a3172d4a974c54
+      size: 2309
+    - path: src/mlkit
+      hash: md5
+      md5: 339618aa1238ed65a48ed93e97a9a935.dir
+      size: 309592
+      nfiles: 51
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
+    - path: use_cases/src/use_cases/iot_network
+      hash: md5
+      md5: f329a63ea718da7d7b80afeef3a0d8be.dir
+      size: 3859
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 8a5a5f611096c7029936e42e0cac94fe
+      size: 403259
+    params:
+      pipeline/iot_network.yaml:
+        dataset_id: 942
+        use_case: iot_network
+    outs:
+    - path: data/iot_network/prepared.parquet
+      hash: md5
+      md5: 2ced2881d46d4c3705be2f8cd75925e0
+      size: 6757551
+    - path: data/iot_network/raw/uci
+      hash: md5
+      md5: fb28b7d42b17f10efd375753617810d5.dir
+      size: 6776384
+      nfiles: 5
+  create_split:
+    cmd: DATA_DIR=$PWD/data/iot_network uv run mlkit create-split --use_case
+      iot_network --input_parquet prepared.parquet --split_name oos-42
+      --random_state 42 --split_random_state inherit --validation_fraction 0.0
+      --test_fraction 0.2 --monitoring_fraction 0.2
+    deps:
+    - path: data/iot_network/prepared.parquet
+      hash: md5
+      md5: 2ced2881d46d4c3705be2f8cd75925e0
+      size: 6757551
+    - path: pyproject.toml
+      hash: md5
+      md5: a6519f0a1cda8fb8f6a3172d4a974c54
+      size: 2309
+    - path: src/mlkit
+      hash: md5
+      md5: 339618aa1238ed65a48ed93e97a9a935.dir
+      size: 309592
+      nfiles: 51
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
+    - path: use_cases/src/use_cases/iot_network
+      hash: md5
+      md5: f329a63ea718da7d7b80afeef3a0d8be.dir
+      size: 3859
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 8a5a5f611096c7029936e42e0cac94fe
+      size: 403259
+    params:
+      pipeline/iot_network.yaml:
+        random_state: 42
+        seeds.split: inherit
+        split:
+          name: oos-42
+          validation_fraction: 0.0
+          test_fraction: 0.2
+          monitoring_fraction: 0.2
+        use_case: iot_network
+    outs:
+    - path: data/iot_network/splits
+      hash: md5
+      md5: 362b237ba09a8c8109225dc8be56e6e4.dir
+      size: 10018119
+      nfiles: 5
+  train_model:
+    cmd: DATA_DIR=$PWD/data/iot_network uv run mlkit train --use_case
+      iot_network --config lr.yaml --random_state 42 --training_random_state
+      inherit --classifier_random_state inherit --split_name oos-42
+      --calibration_method none --n_jobs 8 --tune-model true --register-model
+      true --promote-model true
+    deps:
+    - path: data/iot_network/splits
+      hash: md5
+      md5: 362b237ba09a8c8109225dc8be56e6e4.dir
+      size: 10018119
+      nfiles: 5
+    - path: pyproject.toml
+      hash: md5
+      md5: a6519f0a1cda8fb8f6a3172d4a974c54
+      size: 2309
+    - path: src/config/lr.yaml
+      hash: md5
+      md5: 2f71a94fe642bf10d7bdf6b4a59af243
+      size: 416
+    - path: src/mlkit
+      hash: md5
+      md5: 339618aa1238ed65a48ed93e97a9a935.dir
+      size: 309592
+      nfiles: 51
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
+    - path: use_cases/src/use_cases/iot_network
+      hash: md5
+      md5: f329a63ea718da7d7b80afeef3a0d8be.dir
+      size: 3859
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 8a5a5f611096c7029936e42e0cac94fe
+      size: 403259
+    params:
+      pipeline/iot_network.yaml:
+        calibration.method: none
+        model:
+          classifier: lr
+          register_model: true
+          promote_model: true
+        random_state: 42
+        seeds.classifier: inherit
+        seeds.training: inherit
+        split.name: oos-42
+        training.n_jobs: 8
+        training.tune_model: true
+        use_case: iot_network
+    outs:
+    - path: data/iot_network/manifests
+      hash: md5
+      md5: 398bd2b08aad9eba9d1a91142006b485.dir
+      size: 22015
+      nfiles: 3
+  batch_predict:
+    cmd: DATA_DIR=$PWD/data/iot_network uv run mlkit batch-predict --use_case
+      iot_network --input_dataset splits/oos-42_test.parquet --output_dataset
+      predictions/iot_network_lr_oos-42 --model_manifest
+      manifests/iot_network-lr-oos-42.json
+    deps:
+    - path: data/iot_network/manifests/iot_network-lr-oos-42.json
+      hash: md5
+      md5: 5bc599feb06d3e308f1e7cea882fbc7b
+      size: 7487
+    - path: data/iot_network/splits/oos-42_test.parquet
+      hash: md5
+      md5: 2cbaba529ffc2a3f3ee90e5991e3826e
+      size: 2035189
+    - path: pyproject.toml
+      hash: md5
+      md5: a6519f0a1cda8fb8f6a3172d4a974c54
+      size: 2309
+    - path: src/mlkit
+      hash: md5
+      md5: 339618aa1238ed65a48ed93e97a9a935.dir
+      size: 309592
+      nfiles: 51
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
+    - path: use_cases/src/use_cases/iot_network
+      hash: md5
+      md5: f329a63ea718da7d7b80afeef3a0d8be.dir
+      size: 3859
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 8a5a5f611096c7029936e42e0cac94fe
+      size: 403259
+    params:
+      pipeline/iot_network.yaml:
+        model.classifier: lr
+        split.name: oos-42
+        use_case: iot_network
+    outs:
+    - path: data/iot_network/predictions
+      hash: md5
+      md5: e01a387c991fbc2944ebefeb66293bd0.dir
+      size: 9719327
+      nfiles: 3

@@ -1,0 +1,208 @@
+schema: '2.0'
+stages:
+  serve_samples:
+    cmd: DATA_DIR=$PWD/data/iot_network
+      LOGGING_DIR=$PWD/data/iot_network/api_logs LOG_FEATURES=True uv run python
+      -m mlkit.serving.serve_samples --use_case iot_network --input_parquet
+      splits/oos-42_monitoring.parquet --model_manifest
+      manifests/iot_network-lr-oos-42.json --sample_size 800 --random_state 42
+      --monitoring_random_state inherit --timestamp 2026-12-01 --drop_columns
+      attack_type
+    deps:
+    - path: data/iot_network/manifests/iot_network-lr-oos-42.json
+      hash: md5
+      md5: 5bc599feb06d3e308f1e7cea882fbc7b
+      size: 7487
+    - path: data/iot_network/splits/oos-42_monitoring.parquet
+      hash: md5
+      md5: d65d46f8a453d11745d8207ca3616c80
+      size: 2040927
+    - path: pyproject.toml
+      hash: md5
+      md5: a6519f0a1cda8fb8f6a3172d4a974c54
+      size: 2309
+    - path: src/mlkit
+      hash: md5
+      md5: 339618aa1238ed65a48ed93e97a9a935.dir
+      size: 309592
+      nfiles: 51
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
+    - path: use_cases/src/use_cases/iot_network
+      hash: md5
+      md5: f329a63ea718da7d7b80afeef3a0d8be.dir
+      size: 3859
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 8a5a5f611096c7029936e42e0cac94fe
+      size: 403259
+    params:
+      pipeline/iot_network.yaml:
+        model.classifier: lr
+        monitoring.sample_date: '2026-12-01'
+        random_state: 42
+        seeds.monitoring: inherit
+        split.name: oos-42
+        use_case: iot_network
+    outs:
+    - path: data/iot_network/api_logs
+      hash: md5
+      md5: aa5c0e2a8c7385af2ae95d4e5fd86d78.dir
+      size: 2145362
+      nfiles: 1
+  ingest_prediction_logs:
+    cmd: DATA_DIR=$PWD/data/iot_network
+      LOGGING_DIR=$PWD/data/iot_network/api_logs uv run mlkit
+      ingest-prediction-logs --use_case iot_network --dataset_name
+      api_predictions
+    deps:
+    - path: data/iot_network/api_logs
+      hash: md5
+      md5: aa5c0e2a8c7385af2ae95d4e5fd86d78.dir
+      size: 2145362
+      nfiles: 1
+    - path: pyproject.toml
+      hash: md5
+      md5: a6519f0a1cda8fb8f6a3172d4a974c54
+      size: 2309
+    - path: src/mlkit
+      hash: md5
+      md5: 339618aa1238ed65a48ed93e97a9a935.dir
+      size: 309592
+      nfiles: 51
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
+    - path: use_cases/src/use_cases/iot_network
+      hash: md5
+      md5: f329a63ea718da7d7b80afeef3a0d8be.dir
+      size: 3859
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 8a5a5f611096c7029936e42e0cac94fe
+      size: 403259
+    params:
+      pipeline/iot_network.yaml:
+        monitoring.analysis_dataset: api_predictions
+        use_case: iot_network
+    outs:
+    - path: data/iot_network/api_predictions
+      hash: md5
+      md5: a5610ac27f700dc13b9cba5e5f1388b0.dir
+      size: 251438
+      nfiles: 1
+  ingest_error_logs:
+    cmd: DATA_DIR=$PWD/data/iot_network
+      LOGGING_DIR=$PWD/data/iot_network/api_logs uv run mlkit ingest-error-logs
+      --use_case iot_network --dataset_name api_errors
+    deps:
+    - path: data/iot_network/api_logs
+      hash: md5
+      md5: aa5c0e2a8c7385af2ae95d4e5fd86d78.dir
+      size: 2145362
+      nfiles: 1
+    - path: pyproject.toml
+      hash: md5
+      md5: a6519f0a1cda8fb8f6a3172d4a974c54
+      size: 2309
+    - path: src/mlkit/data
+      hash: md5
+      md5: 07000d51e61f1490df54209765917a12.dir
+      size: 46927
+      nfiles: 9
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
+    - path: use_cases/src/use_cases/iot_network
+      hash: md5
+      md5: f329a63ea718da7d7b80afeef3a0d8be.dir
+      size: 3859
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 8a5a5f611096c7029936e42e0cac94fe
+      size: 403259
+    params:
+      pipeline/iot_network.yaml:
+        monitoring.error_dataset: api_errors
+        use_case: iot_network
+    outs:
+    - path: data/iot_network/api_errors
+      hash: md5
+      md5: d751713988987e9331980363e24189ce.dir
+      size: 0
+      nfiles: 0
+  monitor:
+    cmd: DATA_DIR=$PWD/data/iot_network uv run mlkit monitor --use_case
+      iot_network --reference_dataset predictions/iot_network_lr_oos-42
+      --analysis_dataset api_predictions --error_dataset api_errors
+      --source_reference batch --source_analysis api --model_manifest
+      manifests/iot_network-lr-oos-42.json --output_dir
+      data/iot_network/monitoring/iot_network_lr_oos-42 --mlflow_experiment_name
+      iot_network-monitoring --run_name iot_network_lr_oos-42
+    deps:
+    - path: data/iot_network/api_errors
+      hash: md5
+      md5: d751713988987e9331980363e24189ce.dir
+      size: 0
+      nfiles: 0
+    - path: data/iot_network/api_predictions
+      hash: md5
+      md5: a5610ac27f700dc13b9cba5e5f1388b0.dir
+      size: 251438
+      nfiles: 1
+    - path: data/iot_network/manifests/iot_network-lr-oos-42.json
+      hash: md5
+      md5: 5bc599feb06d3e308f1e7cea882fbc7b
+      size: 7487
+    - path: data/iot_network/predictions/iot_network_lr_oos-42
+      hash: md5
+      md5: cd4addf1fcc349a5150310e3af154214.dir
+      size: 4948389
+      nfiles: 1
+    - path: pyproject.toml
+      hash: md5
+      md5: a6519f0a1cda8fb8f6a3172d4a974c54
+      size: 2309
+    - path: src/mlkit
+      hash: md5
+      md5: 339618aa1238ed65a48ed93e97a9a935.dir
+      size: 309592
+      nfiles: 51
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
+    - path: use_cases/src/use_cases/iot_network
+      hash: md5
+      md5: f329a63ea718da7d7b80afeef3a0d8be.dir
+      size: 3859
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 8a5a5f611096c7029936e42e0cac94fe
+      size: 403259
+    params:
+      pipeline/iot_network.yaml:
+        model.classifier: lr
+        monitoring:
+          sample_date: '2026-12-01'
+          reference_dataset: predictions
+          analysis_dataset: api_predictions
+          error_dataset: api_errors
+          source_reference: batch
+          source_analysis: api
+        split.name: oos-42
+        use_case: iot_network
+    outs:
+    - path: data/iot_network/monitoring/iot_network_lr_oos-42
+      hash: md5
+      md5: f08b4118d48889670c7fb9c736f5d95f.dir
+      size: 1310
+      nfiles: 1

@@ -1,0 +1,197 @@
+schema: '2.0'
+stages:
+  fetch_and_prepare_uci:
+    cmd: uv run --extra datasets mlkit fetch-and-prepare-uci --dataset-id 848
+      --snapshot-dir data/mushroom/raw/uci --output-path
+      data/mushroom/prepared.parquet --use_case mushroom --map-target class
+      '"p"' 0 --map-target class '"e"' 1
+    deps:
+    - path: pyproject.toml
+      hash: md5
+      md5: a6519f0a1cda8fb8f6a3172d4a974c54
+      size: 2309
+    - path: src/mlkit
+      hash: md5
+      md5: 339618aa1238ed65a48ed93e97a9a935.dir
+      size: 309592
+      nfiles: 51
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
+    - path: use_cases/src/use_cases/mushroom
+      hash: md5
+      md5: 685accc28012f0906af127ab6f7722e9.dir
+      size: 2899
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 8a5a5f611096c7029936e42e0cac94fe
+      size: 403259
+    params:
+      pipeline/mushroom.yaml:
+        dataset_id: 848
+        use_case: mushroom
+    outs:
+    - path: data/mushroom/prepared.parquet
+      hash: md5
+      md5: e93c7d2fa567b95efb5539a3927ed115
+      size: 401501
+    - path: data/mushroom/raw/uci
+      hash: md5
+      md5: 72f1f9d749e26f33c39796a509f80708.dir
+      size: 409750
+      nfiles: 4
+  create_split:
+    cmd: DATA_DIR=$PWD/data/mushroom uv run mlkit create-split --use_case
+      mushroom --input_parquet prepared.parquet --split_name oos-42
+      --random_state 42 --split_random_state inherit --validation_fraction 0.1
+      --test_fraction 0.1 --monitoring_fraction 0.1
+    deps:
+    - path: data/mushroom/prepared.parquet
+      hash: md5
+      md5: e93c7d2fa567b95efb5539a3927ed115
+      size: 401501
+    - path: pyproject.toml
+      hash: md5
+      md5: a6519f0a1cda8fb8f6a3172d4a974c54
+      size: 2309
+    - path: src/mlkit
+      hash: md5
+      md5: 339618aa1238ed65a48ed93e97a9a935.dir
+      size: 309592
+      nfiles: 51
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
+    - path: use_cases/src/use_cases/mushroom
+      hash: md5
+      md5: 685accc28012f0906af127ab6f7722e9.dir
+      size: 2899
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 8a5a5f611096c7029936e42e0cac94fe
+      size: 403259
+    params:
+      pipeline/mushroom.yaml:
+        random_state: 42
+        seeds.split: inherit
+        split:
+          name: oos-42
+          validation_fraction: 0.1
+          test_fraction: 0.1
+          monitoring_fraction: 0.1
+        use_case: mushroom
+    outs:
+    - path: data/mushroom/splits
+      hash: md5
+      md5: eef60926b2180e249fbf70be3c09af9d.dir
+      size: 764506
+      nfiles: 5
+  train_model:
+    cmd: DATA_DIR=$PWD/data/mushroom uv run mlkit train --use_case mushroom
+      --config rf.yaml --random_state 42 --training_random_state inherit
+      --classifier_random_state inherit --split_name oos-42 --calibration_method
+      isotonic --n_jobs 16 --tune-model true --register-model true
+      --promote-model true
+    deps:
+    - path: data/mushroom/splits
+      hash: md5
+      md5: eef60926b2180e249fbf70be3c09af9d.dir
+      size: 764506
+      nfiles: 5
+    - path: pyproject.toml
+      hash: md5
+      md5: a6519f0a1cda8fb8f6a3172d4a974c54
+      size: 2309
+    - path: src/config/rf.yaml
+      hash: md5
+      md5: e90025806453f5d7e6ff730db3485505
+      size: 400
+    - path: src/mlkit
+      hash: md5
+      md5: 339618aa1238ed65a48ed93e97a9a935.dir
+      size: 309592
+      nfiles: 51
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
+    - path: use_cases/src/use_cases/mushroom
+      hash: md5
+      md5: 685accc28012f0906af127ab6f7722e9.dir
+      size: 2899
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 8a5a5f611096c7029936e42e0cac94fe
+      size: 403259
+    params:
+      pipeline/mushroom.yaml:
+        calibration.method: isotonic
+        model:
+          classifier: rf
+          register_model: true
+          promote_model: true
+        random_state: 42
+        seeds.classifier: inherit
+        seeds.training: inherit
+        split.name: oos-42
+        training.n_jobs: 16
+        training.tune_model: true
+        use_case: mushroom
+    outs:
+    - path: data/mushroom/manifests
+      hash: md5
+      md5: 7afa2141002ee7a329579c4d993482b5.dir
+      size: 24530
+      nfiles: 4
+  batch_predict:
+    cmd: DATA_DIR=$PWD/data/mushroom uv run mlkit batch-predict --use_case
+      mushroom --input_dataset splits/oos-42_test.parquet --output_dataset
+      predictions/mushroom_rf_oos-42 --model_manifest
+      manifests/mushroom-rf-oos-42.json
+    deps:
+    - path: data/mushroom/manifests/mushroom-rf-oos-42.json
+      hash: md5
+      md5: 6a36c54e61fa0cb39265115ca65ccaad
+      size: 6262
+    - path: data/mushroom/splits/oos-42_test.parquet
+      hash: md5
+      md5: 26f042382d60e2efaac1e8e2138b094c
+      size: 95104
+    - path: pyproject.toml
+      hash: md5
+      md5: a6519f0a1cda8fb8f6a3172d4a974c54
+      size: 2309
+    - path: src/mlkit
+      hash: md5
+      md5: 339618aa1238ed65a48ed93e97a9a935.dir
+      size: 309592
+      nfiles: 51
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
+    - path: use_cases/src/use_cases/mushroom
+      hash: md5
+      md5: 685accc28012f0906af127ab6f7722e9.dir
+      size: 2899
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 8a5a5f611096c7029936e42e0cac94fe
+      size: 403259
+    params:
+      pipeline/mushroom.yaml:
+        model.classifier: rf
+        split.name: oos-42
+        use_case: mushroom
+    outs:
+    - path: data/mushroom/predictions
+      hash: md5
+      md5: d600c8253259098b4fac0e1895c07be8.dir
+      size: 413624
+      nfiles: 4

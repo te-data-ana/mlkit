@@ -10,16 +10,13 @@ preprocessing:
   categorical_impute_strategy: most_frequent
 
 tuning:
-  n_trials: 64
+  n_trials: 128
   n_splits: 4
   metric: roc_auc
 
 calibration:
   n_splits: 3
   n_bins: 10
-
-threshold:
-  strategy: max_f1
 
 promotion:
   min_delta: 0.005

@@ -19,7 +19,7 @@ def valid_reference_df() -> pd.DataFrame:
             "gender": ["Female", "Male", "Female"],
             "subscription_type": ["Basic", "Premium", "Standard"],
             "contract_length": ["Monthly", "Annual", "Quarterly"],
-            "churn": [0, 1, 1],
+            "label": [0, 1, 1],
             "reference_date": pd.to_datetime(
                 ["2026-01-01", "2026-01-02", "2026-01-03"]
             ),
@@ -68,7 +68,7 @@ def valid_prediction_log_path(tmp_path: Path) -> Path:
             "model_version": 1,
             "predicted_class": 0,
             "predicted_probability": 0.35,
-            "threshold": 0.5,
+            "class_threshold": 0.5,
             "features": {
                 "age": 31,
                 "tenure": 15,
@@ -92,7 +92,7 @@ def valid_prediction_log_path(tmp_path: Path) -> Path:
             "model_version": 1,
             "predicted_class": 1,
             "predicted_probability": 0.75,
-            "threshold": 0.5,
+            "class_threshold": 0.5,
             "features": {
                 "age": 48,
                 "tenure": 19,
