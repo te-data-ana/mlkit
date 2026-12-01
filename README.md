@@ -947,6 +947,11 @@ evaluation.
 Runs record `class_selection_strategy` in MLflow and
 `training.class_selection_strategy` in the training manifest. Binary runs
 also log the threshold. The reliability diagram is logged under `calibration/`.
+Its points show mean predicted probability and observed positive fraction; point
+area and the count stems below the plot show how many samples support each bin.
+Multiclass plots show one-vs-rest curves and a separate count row per class.
+Training uses equal-width (uniform) bins, as does expected calibration error
+(ECE).
 
 ### Evaluation
 
