@@ -24,9 +24,6 @@ class RuntimeSettings(BaseSettings):
     tracking_dir: Path = Field(
         default_factory=lambda data: data["project_root"] / "tracking_local"
     )
-    output_dir: Path = Field(
-        default_factory=lambda data: data["project_root"] / "output"
-    )
     logging_dir: Path = Field(
         default_factory=lambda data: data["project_root"] / "logs_local"
     )
@@ -41,7 +38,6 @@ class RuntimeSettings(BaseSettings):
         "config_dir",
         "artifact_dir",
         "tracking_dir",
-        "output_dir",
         "logging_dir",
     )
     @classmethod

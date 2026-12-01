@@ -89,10 +89,10 @@ def test_predict_endpoint_returns_prediction_payload(
     payload = response.json()
 
     assert "predicted_class" in payload
-    assert "predicted_probability" in payload
+    assert set(payload["predicted_probabilities"]) == {"0", "1"}
     assert "metadata" in payload
     assert payload["predicted_class"] in {0, 1}
-    assert 0 <= payload["predicted_probability"] <= 1
+    assert 0 <= payload["predicted_probabilities"]["1"] <= 1
 
 
 @pytest.mark.unit
@@ -356,4 +356,4 @@ def test_api_serves_predictions_from_registered_model(
     assert health_response.status_code == 200
     assert ready_response.status_code == 200
     assert predict_response.status_code == 200
-    assert 0 <= predict_response.json()["predicted_probability"] <= 1
+    assert 0 <= predict_response.json()["predicted_probabilities"]["1"] <= 1

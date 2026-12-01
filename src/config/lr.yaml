@@ -10,7 +10,7 @@ preprocessing:
   categorical_impute_strategy: most_frequent
 
 tuning:
-  n_trials: 128
+  n_trials: 32
   n_splits: 4
   metric: roc_auc
 

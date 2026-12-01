@@ -261,11 +261,13 @@ def test_phishing_training_uses_one_holdout_with_independent_seeds(
     assert "timestamp" in event and "reference_date" not in event
 
     test = pd.read_parquet(tmp_path / "splits/s_test.parquet")
-    test["predicted_probability"] = result.trained_pipeline.predict_proba(
+    probabilities = result.trained_pipeline.predict_proba(
         test.loc[:, list(PHISHING_USE_CASE.feature_columns)]
-    )[:, 1]
+    )
+    test["predicted_probability_0"] = probabilities[:, 0]
+    test["predicted_probability_1"] = probabilities[:, 1]
     test["predicted_class"] = (
-        test["predicted_probability"] >= result.threshold
+        test["predicted_probability_1"] >= result.threshold
     ).astype(int)
     test["model_version"] = 1
     analysis = _event_log_to_df(

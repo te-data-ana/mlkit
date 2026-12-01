@@ -302,7 +302,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     batch_parser.add_argument(
         "--output_csv",
-        help="Output CSV filename under configured output directory.",
+        help="Output CSV filename under DATA_DIR/<use_case>/predictions.",
     )
     batch_parser.add_argument(
         "--output_dataset",
@@ -332,7 +332,16 @@ def main(argv: Sequence[str] | None = None) -> None:
         default=None,
         help="Timestamp column for partitioned input/output (defaults to the use-case time column).",
     )
-    batch_parser.add_argument("--use_case", required=True)
+    batch_parser.add_argument(
+        "--add_prediction_timestamp",
+        action="store_true",
+        help="Add the UTC prediction time if the use-case event-time column is absent.",
+    )
+    batch_parser.add_argument(
+        "--use_case",
+        required=True,
+        help="Name of the use case.",
+    )
     batch_parser.add_argument(
         "--model_name",
         help="Registered model name (defaults to the configured serving model).",
@@ -531,7 +540,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--output_dir",
         type=Path,
         default=None,
-        help="Directory for monitoring reports (default: configured output directory).",
+        help="Directory for monitoring reports.",
     )
 
     args = parser.parse_args(argv)
@@ -702,10 +711,11 @@ def main(argv: Sequence[str] | None = None) -> None:
                 model_version=None if manifest is not None else args.model_version,
                 manifest=manifest,
                 settings=settings,
+                add_prediction_timestamp=args.add_prediction_timestamp,
             )
 
-            output_path = settings.output_dir / args.output_csv
-            settings.output_dir.mkdir(parents=True, exist_ok=True)
+            output_path = settings.data_dir / "csv_predictions" / args.output_csv
+            output_path.parent.mkdir(parents=True, exist_ok=True)
             df_pred.to_csv(output_path)
             logger.info("Batch prediction output written to '%s'.", output_path)
         else:
@@ -716,7 +726,11 @@ def main(argv: Sequence[str] | None = None) -> None:
 
             df = read_parquet_dataset(
                 dataset_name=args.input_dataset,
-                timestamp_column=timestamp_column,
+                timestamp_column=(
+                    None
+                    if args.add_prediction_timestamp and args.start_date is None
+                    else timestamp_column
+                ),
                 start=args.start_date,
                 end=args.end_date,
                 settings=settings,
@@ -728,6 +742,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 model_version=None if manifest is not None else args.model_version,
                 manifest=manifest,
                 settings=settings,
+                add_prediction_timestamp=args.add_prediction_timestamp,
             )
             write_parquet_dataset(
                 df=df_pred,
@@ -850,7 +865,11 @@ def main(argv: Sequence[str] | None = None) -> None:
 
         use_case = get_use_case(args.use_case)
 
-        output_dir = args.output_dir or settings.output_dir
+        output_dir = (
+            args.output_dir
+            if args.output_dir is not None
+            else settings.data_dir / "monitoring"
+        )
         if dataset_mode:
             from .data import read_parquet_dataset
             from .monitoring.core import build_monitoring_report

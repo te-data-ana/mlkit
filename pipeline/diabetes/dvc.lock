@@ -11,8 +11,8 @@ stages:
       size: 2309
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
+      md5: 3e48ea428a6318a951d5d60217fb38e7.dir
+      size: 308337
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -20,8 +20,8 @@ stages:
       size: 726
     - path: use_cases/src/use_cases/diabetes
       hash: md5
-      md5: c561f866783e9af6d341b4fa5e823290.dir
-      size: 2440
+      md5: 02889942e1bd76508f1762de48957716.dir
+      size: 2605
       nfiles: 3
     - path: uv.lock
       hash: md5
@@ -57,8 +57,8 @@ stages:
       size: 2309
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
+      md5: 3e48ea428a6318a951d5d60217fb38e7.dir
+      size: 308337
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -66,8 +66,8 @@ stages:
       size: 726
     - path: use_cases/src/use_cases/diabetes
       hash: md5
-      md5: c561f866783e9af6d341b4fa5e823290.dir
-      size: 2440
+      md5: 02889942e1bd76508f1762de48957716.dir
+      size: 2605
       nfiles: 3
     - path: uv.lock
       hash: md5
@@ -91,10 +91,10 @@ stages:
       nfiles: 5
   train_model:
     cmd: DATA_DIR=$PWD/data/diabetes uv run mlkit train --use_case diabetes
-      --config hgb.yaml --random_state 42 --training_random_state inherit
+      --config lr.yaml --random_state 42 --training_random_state inherit
       --classifier_random_state inherit --split_name oos-42 --calibration_method
-      isotonic --n_jobs 16 --tune-model true --register-model true
-      --promote-model true
+      isotonic --n_jobs 16 --tune-model false --register-model true
+      --promote-model false
     deps:
     - path: data/diabetes/splits
       hash: md5
@@ -105,14 +105,14 @@ stages:
       hash: md5
       md5: a6519f0a1cda8fb8f6a3172d4a974c54
       size: 2309
-    - path: src/config/hgb.yaml
+    - path: src/config/lr.yaml
       hash: md5
-      md5: 385d4ba3abf0fe7540cb0ec1475b9c1e
-      size: 402
+      md5: ee6905fb6edc43e9777e1cdc56b6cd74
+      size: 415
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
+      md5: 3e48ea428a6318a951d5d60217fb38e7.dir
+      size: 308337
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -120,8 +120,8 @@ stages:
       size: 726
     - path: use_cases/src/use_cases/diabetes
       hash: md5
-      md5: c561f866783e9af6d341b4fa5e823290.dir
-      size: 2440
+      md5: 02889942e1bd76508f1762de48957716.dir
+      size: 2605
       nfiles: 3
     - path: uv.lock
       hash: md5
@@ -131,32 +131,32 @@ stages:
       pipeline/diabetes.yaml:
         calibration.method: isotonic
         model:
-          classifier: hgb
+          classifier: lr
           register_model: true
-          promote_model: true
+          promote_model: false
         random_state: 42
         seeds.classifier: inherit
         seeds.training: inherit
         split.name: oos-42
         training.n_jobs: 16
-        training.tune_model: true
+        training.tune_model: false
         use_case: diabetes
     outs:
     - path: data/diabetes/manifests
       hash: md5
-      md5: fa92fb7f95978f84ddb45b3975d34f93.dir
-      size: 19867
-      nfiles: 5
+      md5: 4f9322c0c39702181e7c5dbe2e42eb17.dir
+      size: 3929
+      nfiles: 1
   batch_predict:
     cmd: DATA_DIR=$PWD/data/diabetes uv run mlkit batch-predict --use_case
       diabetes --input_dataset splits/oos-42_test.parquet --output_dataset
-      predictions/diabetes_hgb_oos-42 --model_manifest
-      manifests/diabetes-hgb-oos-42.json
+      predictions/diabetes_lr_oos-42 --model_manifest
+      manifests/diabetes-lr-oos-42.json
     deps:
-    - path: data/diabetes/manifests/diabetes-hgb-oos-42.json
+    - path: data/diabetes/manifests/diabetes-lr-oos-42.json
       hash: md5
-      md5: 2dfa1274017d8b618398c35bc0fcab65
-      size: 4118
+      md5: a4514bdb23e3d7c82de1a1cce6ba2906
+      size: 3929
     - path: data/diabetes/splits/oos-42_test.parquet
       hash: md5
       md5: 396fb6e6352aec3ca25472dda448d7fe
@@ -167,8 +167,8 @@ stages:
       size: 2309
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
+      md5: 3e48ea428a6318a951d5d60217fb38e7.dir
+      size: 308337
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -176,8 +176,8 @@ stages:
       size: 726
     - path: use_cases/src/use_cases/diabetes
       hash: md5
-      md5: c561f866783e9af6d341b4fa5e823290.dir
-      size: 2440
+      md5: 02889942e1bd76508f1762de48957716.dir
+      size: 2605
       nfiles: 3
     - path: uv.lock
       hash: md5
@@ -185,12 +185,12 @@ stages:
       size: 403259
     params:
       pipeline/diabetes.yaml:
-        model.classifier: hgb
+        model.classifier: lr
         split.name: oos-42
         use_case: diabetes
     outs:
     - path: data/diabetes/predictions
       hash: md5
-      md5: d211a46e0a34ab0cc2cdfb2ab273a1f0.dir
-      size: 1881906
-      nfiles: 5
+      md5: 080d58b6e21d03f9add8f10c1a4e9f53.dir
+      size: 420550
+      nfiles: 1

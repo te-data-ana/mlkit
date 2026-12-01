@@ -213,7 +213,8 @@ def test_training_serving_and_drift_with_missing_features(
     probabilities = result.trained_pipeline.predict_proba(
         reference.loc[:, list(MUSHROOM_USE_CASE.feature_columns)]
     )[:, 1]
-    reference["predicted_probability"] = probabilities
+    reference["predicted_probability_0"] = 1 - probabilities
+    reference["predicted_probability_1"] = probabilities
     reference["predicted_class"] = (probabilities >= result.threshold).astype(int)
     reference["model_version"] = 1
 

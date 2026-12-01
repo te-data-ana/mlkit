@@ -12,8 +12,8 @@ stages:
       size: 2309
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
+      md5: aa5a225764d2cf1220693fb82ce700c0.dir
+      size: 307167
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -21,8 +21,8 @@ stages:
       size: 726
     - path: use_cases/src/use_cases/mushroom
       hash: md5
-      md5: 685accc28012f0906af127ab6f7722e9.dir
-      size: 2899
+      md5: a6176fced8c1e2804657a9b9d8cb4cc6.dir
+      size: 3056
       nfiles: 3
     - path: uv.lock
       hash: md5
@@ -58,8 +58,8 @@ stages:
       size: 2309
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
+      md5: aa5a225764d2cf1220693fb82ce700c0.dir
+      size: 307167
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -67,8 +67,8 @@ stages:
       size: 726
     - path: use_cases/src/use_cases/mushroom
       hash: md5
-      md5: 685accc28012f0906af127ab6f7722e9.dir
-      size: 2899
+      md5: a6176fced8c1e2804657a9b9d8cb4cc6.dir
+      size: 3056
       nfiles: 3
     - path: uv.lock
       hash: md5
@@ -87,33 +87,33 @@ stages:
     outs:
     - path: data/mushroom/splits
       hash: md5
-      md5: eef60926b2180e249fbf70be3c09af9d.dir
-      size: 764506
+      md5: 5fe2cbdc6e5c50ae91445127b21df424.dir
+      size: 764443
       nfiles: 5
   train_model:
     cmd: DATA_DIR=$PWD/data/mushroom uv run mlkit train --use_case mushroom
-      --config rf.yaml --random_state 42 --training_random_state inherit
+      --config lr.yaml --random_state 42 --training_random_state inherit
       --classifier_random_state inherit --split_name oos-42 --calibration_method
-      isotonic --n_jobs 16 --tune-model true --register-model true
-      --promote-model true
+      isotonic --n_jobs 16 --tune-model false --register-model true
+      --promote-model false
     deps:
     - path: data/mushroom/splits
       hash: md5
-      md5: eef60926b2180e249fbf70be3c09af9d.dir
-      size: 764506
+      md5: 5fe2cbdc6e5c50ae91445127b21df424.dir
+      size: 764443
       nfiles: 5
     - path: pyproject.toml
       hash: md5
       md5: a6519f0a1cda8fb8f6a3172d4a974c54
       size: 2309
-    - path: src/config/rf.yaml
+    - path: src/config/lr.yaml
       hash: md5
-      md5: e90025806453f5d7e6ff730db3485505
-      size: 400
+      md5: ee6905fb6edc43e9777e1cdc56b6cd74
+      size: 415
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
+      md5: aa5a225764d2cf1220693fb82ce700c0.dir
+      size: 307167
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -121,8 +121,8 @@ stages:
       size: 726
     - path: use_cases/src/use_cases/mushroom
       hash: md5
-      md5: 685accc28012f0906af127ab6f7722e9.dir
-      size: 2899
+      md5: a6176fced8c1e2804657a9b9d8cb4cc6.dir
+      size: 3056
       nfiles: 3
     - path: uv.lock
       hash: md5
@@ -132,32 +132,32 @@ stages:
       pipeline/mushroom.yaml:
         calibration.method: isotonic
         model:
-          classifier: rf
+          classifier: lr
           register_model: true
-          promote_model: true
+          promote_model: false
         random_state: 42
         seeds.classifier: inherit
         seeds.training: inherit
         split.name: oos-42
         training.n_jobs: 16
-        training.tune_model: true
+        training.tune_model: false
         use_case: mushroom
     outs:
     - path: data/mushroom/manifests
       hash: md5
-      md5: 7afa2141002ee7a329579c4d993482b5.dir
-      size: 24530
-      nfiles: 4
+      md5: 6f10181bc32602ac4d21f61981767f6e.dir
+      size: 6071
+      nfiles: 1
   batch_predict:
     cmd: DATA_DIR=$PWD/data/mushroom uv run mlkit batch-predict --use_case
       mushroom --input_dataset splits/oos-42_test.parquet --output_dataset
-      predictions/mushroom_rf_oos-42 --model_manifest
-      manifests/mushroom-rf-oos-42.json
+      predictions/mushroom_lr_oos-42 --model_manifest
+      manifests/mushroom-lr-oos-42.json
     deps:
-    - path: data/mushroom/manifests/mushroom-rf-oos-42.json
+    - path: data/mushroom/manifests/mushroom-lr-oos-42.json
       hash: md5
-      md5: 6a36c54e61fa0cb39265115ca65ccaad
-      size: 6262
+      md5: d8315bce02302f3e7a640d7da6e26840
+      size: 6071
     - path: data/mushroom/splits/oos-42_test.parquet
       hash: md5
       md5: 26f042382d60e2efaac1e8e2138b094c
@@ -168,8 +168,8 @@ stages:
       size: 2309
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
+      md5: aa5a225764d2cf1220693fb82ce700c0.dir
+      size: 307167
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -177,8 +177,8 @@ stages:
       size: 726
     - path: use_cases/src/use_cases/mushroom
       hash: md5
-      md5: 685accc28012f0906af127ab6f7722e9.dir
-      size: 2899
+      md5: a6176fced8c1e2804657a9b9d8cb4cc6.dir
+      size: 3056
       nfiles: 3
     - path: uv.lock
       hash: md5
@@ -186,12 +186,12 @@ stages:
       size: 403259
     params:
       pipeline/mushroom.yaml:
-        model.classifier: rf
+        model.classifier: lr
         split.name: oos-42
         use_case: mushroom
     outs:
     - path: data/mushroom/predictions
       hash: md5
-      md5: d600c8253259098b4fac0e1895c07be8.dir
-      size: 413624
-      nfiles: 4
+      md5: b40291db8af6f360a12a36f464f8a13a.dir
+      size: 123168
+      nfiles: 1

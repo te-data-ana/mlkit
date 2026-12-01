@@ -202,7 +202,6 @@ def test_package_main_uses_monitoring_model_manifest(
 
     settings = SimpleNamespace(
         data_dir=tmp_path,
-        output_dir=tmp_path / "reports",
         api_host="127.0.0.1",
         api_port=8000,
     )
@@ -261,7 +260,7 @@ def test_package_main_uses_monitoring_model_manifest(
         "source_reference": "batch",
         "source_analysis": "api",
         "errors": None,
-        "output_dir": settings.output_dir,
+        "output_dir": tmp_path / "monitoring",
         "model_version": 11,
     }
     assert observed_log == {
@@ -404,7 +403,7 @@ def test_package_main_dispatches_api_file_monitoring_with_configured_error_log(
     from mlkit.monitoring import core
 
     settings = SimpleNamespace(
-        output_dir=tmp_path / "reports",
+        data_dir=tmp_path,
         prediction_log_path=tmp_path / "predictions.jsonl",
         error_log_path=tmp_path / "errors.jsonl",
         api_host="127.0.0.1",
@@ -436,7 +435,7 @@ def test_package_main_dispatches_api_file_monitoring_with_configured_error_log(
         "prediction_log": Path("custom_predictions.jsonl"),
         "error_log": settings.error_log_path,
         "use_case": binary_use_case,
-        "output_dir": settings.output_dir,
+        "output_dir": tmp_path / "monitoring",
     }
 
 

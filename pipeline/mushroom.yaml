@@ -16,13 +16,13 @@ split:
   monitoring_fraction: 0.1
 
 model:
-  classifier: rf
+  classifier: lr
   register_model: true
-  promote_model: true
+  promote_model: false
 
 training:
   n_jobs: 16
-  tune_model: true
+  tune_model: false
 
 calibration:
   method: isotonic

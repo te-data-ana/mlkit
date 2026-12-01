@@ -201,6 +201,10 @@ def test_students_training_batch_api_and_monitoring(
     )
     assert not report.summary.empty
     assert "predicted_class_2_rate" in report.summary
+    baseline = report.summary.loc[report.summary["period"] == "reference"]
+    assert len(baseline) == 6
+    assert baseline["cbpe_precision"].notna().all()
+    assert baseline["univariate_drift_alert_count"].notna().all()
 
 
 @pytest.mark.integration

@@ -20,7 +20,6 @@ services:
       ARTIFACT_DIR: ${ARTIFACT_DIR:-/app/artifacts}
       DATA_DIR: ${DATA_DIR:-/app/data}
       LOGGING_DIR: ${LOGGING_DIR:-/app/logs}
-      OUTPUT_DIR: ${OUTPUT_DIR:-/app/output}
       CONFIG_DIR: ${CONFIG_DIR:-/app/src/config}
       TRACKING_DIR: ${TRACKING_DIR:-/app/tracking}
     ports:
@@ -29,7 +28,6 @@ services:
       - ./artifacts:/app/artifacts
       - ./data:/app/data
       - ./logs:/app/logs
-      - ./output:/app/output
       - ./src/config:/app/src/config:ro
       - ./tracking:/app/tracking
     healthcheck:

@@ -100,8 +100,8 @@ def predict_samples(
             not provided, the use-case event time column in `df` is used when present.
 
     Returns:
-        A DataFrame containing the original input features together with
-        prediction results returned by the API.
+        A DataFrame containing the original input features and API prediction
+        results, with one probability column per class.
 
     Raises:
         requests.HTTPError: If any prediction request returns a non-
@@ -136,10 +136,20 @@ def predict_samples(
         response.raise_for_status()
         predictions.append(response.json())
 
+    results = pd.DataFrame(predictions, index=df.index)
+    probabilities = pd.json_normalize(results.pop("predicted_probabilities"))
+    probabilities.columns = [
+        f"predicted_probability_{label}" for label in probabilities.columns
+    ]
+    probabilities.index = df.index
+    metadata = pd.json_normalize(results.pop("metadata"))
+    metadata.index = df.index
     return pd.concat(
         [
             df.drop(columns=[use_case.event_time_column], errors="ignore"),
-            pd.DataFrame(predictions, index=df.index),
+            results,
+            probabilities,
+            metadata,
         ],
         axis=1,
     )
@@ -152,20 +162,21 @@ def save_predictions(
 ) -> Path:
     """Persist prediction results to a CSV file.
 
-    Writes the provided DataFrame to the configured output directory
-    using the naming convention
-    ``{run_id}_sample_predictions.csv``.
+    Writes the DataFrame under the `sample_predictions` directory using
+    the naming convention ``{run_id}_sample_predictions.csv``.
 
     Args:
         df: DataFrame containing prediction results.
         run_id: Identifier used as the filename prefix.
-        settings: Runtime configuration containing output locations.
+        settings: Runtime configuration containing the data directory.
 
     Returns:
         Path to the generated CSV file.
     """
 
-    output_path = settings.output_dir / f"{run_id}_sample_predictions.csv"
+    output_path = (
+        settings.data_dir / "sample_predictions" / f"{run_id}_sample_predictions.csv"
+    )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
 

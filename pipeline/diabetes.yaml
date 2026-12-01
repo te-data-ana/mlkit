@@ -16,13 +16,13 @@ split:
   monitoring_fraction: 0.1
 
 model:
-  classifier: hgb
+  classifier: lr
   register_model: true
-  promote_model: true
+  promote_model: false
 
 training:
   n_jobs: 16
-  tune_model: true
+  tune_model: false
 
 calibration:
   method: isotonic
@@ -30,7 +30,7 @@ calibration:
 monitoring:
   sample_date: '2024-02-01'
   reference_dataset: predictions
-  analysis_dataset: api_predictions
+  analysis_dataset: batch_predictions
   error_dataset: api_errors
   source_reference: batch
-  source_analysis: api
+  source_analysis: batch

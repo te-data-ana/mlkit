@@ -301,8 +301,8 @@ The monitoring pipeline uses test predictions as reference and the independent
 monitoring cohort for simulated API traffic. Test predictions are stored in the
 timestamp-free dataset directory
 `data/phishing/predictions/phishing_<classifier>_<split_name>` and used directly
-as an undated reference. The reference summary has no observation date; drift
-thresholds use six row-based baseline chunks. API sample dates are simulated,
+as an undated reference. The reference summary has six reproducibly shuffled
+baseline chunks without observation dates. API sample dates are simulated,
 so drift results are only a workflow demonstration. Monitoring serves 1,000
 records without replacement and therefore needs at least 1,000 monitoring rows.
 Monitoring requires a registered model (`model.register_model: true`).
@@ -406,13 +406,13 @@ and `1` means prediabetes or diabetes. This is a workflow demonstration, not
 a clinical diagnostic tool.
 
 The [diabetes parameters](pipeline/diabetes.yaml) configure a stratified random
-split, training and monitoring. The separate monitoring pipeline simulates API
-traffic, requires model registration and at least 1,000 monitoring rows, and
-uses test predictions as its reference. Its dtype-based drift analysis treats
+split, training and monitoring. The separate monitoring pipeline requires model
+registration and scores the monitoring cohort in a batch, using the undated
+test predictions as its reference. The batch timestamp is the prediction time,
+not the time the source data was collected. Its dtype-based drift analysis treats
 the four raw integer category codes as numerical, unlike model preprocessing.
-The simulation logs input features locally; the data and logs contain health
-and demographic information and should be protected appropriately. See the
-[data layout](data/diabetes/README.md).
+The data contains health and demographic information and should be protected
+appropriately. See the [data layout](data/diabetes/README.md).
 
 ```bash
 uv run dvc repro pipeline/diabetes/dvc.yaml
@@ -516,8 +516,8 @@ select a registered model and its configured alias. A training manifest
 identifies the logged MLflow model and prediction threshold, whether or not
 that model is registered.
 
-For CSV input, the input filename is resolved under `data/<use_case>/raw` and
-the output is written under `output`:
+For CSV input, the input filename is resolved under `DATA_DIR/raw` and relative
+output names are written under `DATA_DIR/csv_predictions`:
 
 ```bash
 DATA_DIR=$PWD/data/churn \
@@ -547,9 +547,13 @@ The timestamp defaults to the selected use case's time column. For a use case
 without one (such as phishing), input is read without timestamps and output is
 an unpartitioned dataset directory containing `data.parquet`.
 Use `--timestamp_column` to explicitly select a timestamp for partitioning.
+Use `--add_prediction_timestamp` to add a single UTC prediction time under the
+use case's event-time column when it is absent; existing event times are retained.
+This does not change the default output partitioning and does not indicate when
+source data was collected. Date bounds still require timestamps in the input.
 The default output dataset is `batch_predictions`. The result includes the
-input features, `predicted_probability`, `predicted_class`, `threshold`, and
-`model_version`.
+input features, one `predicted_probability_<class>` column per class,
+`predicted_class`, the binary `threshold`, and `model_version`.
 
 To score a specific model version, pass both its registered name and version.
 Alternatively, pass a manifest path relative to `DATA_DIR`:
@@ -613,15 +617,18 @@ curl -X POST http://127.0.0.1:8000/predict \
 An optional `timestamp` query parameter can override the inference time. The
 response and prediction/error logs use the use-case's time column when set,
 or `timestamp` otherwise; the generated API schema reflects that field name.
+Prediction responses and logs expose a `predicted_probabilities` mapping for
+every class, including both binary classes. Binary class decisions use the
+trained threshold; multiclass decisions use the highest probability.
 
 The API uses the `MODEL_NAME` and `MODEL_ALIAS` settings (or an explicit model
 version) to load a registered model. The interactive API reference is available
 at <http://127.0.0.1:8000/docs>.
 
 For sample-based API checks, the helper samples either `--input_csv` (resolved
-under `data/<use_case>/raw`) or `--input_parquet` (resolved under `DATA_DIR`).
+under `DATA_DIR/raw`) or `--input_parquet` (resolved under `DATA_DIR`).
 It sends each row to the service and writes predictions with the input features
-to the configured output directory:
+to `DATA_DIR/sample_predictions`:
 
 ```bash
 uv run python -m mlkit.serving.serve_samples \
@@ -638,17 +645,16 @@ uv run python -m mlkit.serving.serve_samples \
 ### Monitor model and service behavior
 
 The `monitor` command compares labeled reference data with scored batch data or
-API prediction logs. It calculates monthly metrics for model versions present
-in both cohorts. Prefer a held-out or out-of-time reference cohort over
-in-sample training predictions.
+API prediction logs for model versions present in both cohorts. Prefer a
+held-out or out-of-time reference cohort over in-sample training predictions.
 
 Monitor scored CSV files:
 
 ```bash
 uv run mlkit monitor \
   --use_case churn \
-  --reference_csv output/predictions_training.csv \
-  --analysis_csv output/predictions_inference.csv
+  --reference_csv data/churn/predictions/predictions_training.csv \
+  --analysis_csv data/churn/predictions/predictions_inference.csv
 ```
 
 Monitor the configured API prediction and error logs:
@@ -656,13 +662,13 @@ Monitor the configured API prediction and error logs:
 ```bash
 uv run mlkit monitor \
   --use_case churn \
-  --reference_csv output/predictions_training.csv \
+  --reference_csv data/churn/predictions/predictions_training.csv \
   --api
 ```
 
-Reports are written under `output` by default. Use `--output_dir` to choose
-another location. API logs can be selected explicitly with `--prediction_log`
-and `--error_log`.
+Reports are written under `DATA_DIR/monitoring` by default. Use `--output_dir`
+to choose another location. API logs can be selected explicitly with
+`--prediction_log` and `--error_log`.
 
 Monitoring can also use already-scored partitioned datasets under `DATA_DIR`:
 
@@ -674,27 +680,38 @@ uv run mlkit monitor \
   --error_dataset api_errors \
   --source_reference batch \
   --source_analysis api \
-  --output_dir output/monitoring
+  --output_dir data/churn/monitoring
 ```
 
 Dataset names are relative to `DATA_DIR`. Supply both reference and analysis
 datasets, and set each source to `batch` or `api`; the default analysis source
-is `api`. Batch datasets and API logs use the selected use case's time column.
-The datasets must already contain prediction columns, `model_version`, and that
-time column. Reference labels are needed for measured performance; model
-features are needed for drift analysis. Error datasets are optional.
+is `api`. Datasets must contain `predicted_class`, a
+`predicted_probability_<class>` column for every class, and `model_version`.
+Reference labels must cover all classes; model features are needed for drift
+analysis. Error datasets are optional.
 
-Monitoring reports include prediction counts, average probability, and
-predicted-positive rate. Depending on available data, they also include:
+Each input with a populated event-time column is grouped into calendar months,
+including API events for a use case without a configured time column. An
+undated reference is divided into six balanced, randomly assigned chunks per
+model version using a fixed seed. Undated analysis forms one chunk. Partially
+missing timestamps are rejected. The report identifies every chunk with
+`period`, `model_version`, and `chunk`; the event-time column is blank for
+undated chunks.
 
-- measured precision, recall, ROC AUC, and observed positive rate when labels
+Monitoring reports include prediction counts, average probabilities, and
+predicted rates per class. Depending on available data, they also include:
+
+- measured precision, recall, ROC AUC, and observed class rates when labels
   are available;
 - NannyML confidence-based performance estimates when analysis labels are
   unavailable and the reference data is labeled;
 - feature drift alert counts when the required features are present and the
   reference and analysis periods do not overlap; and
 - API request counts, error rates, and successful/failed request latency
-  percentiles for API-based analysis.
+  percentiles for API-sourced chunks when latency data is available.
+
+Reference API latency is reported when available; reference request totals
+and error rates are unavailable because reference error events are not supplied.
 
 The CSV report is named `monitoring_summary_batch.csv` or
 `monitoring_summary_api.csv`, depending on the analysis source.
@@ -1001,7 +1018,8 @@ count. Logged files and models include:
 When `monitor` is run with `--mlflow_experiment_name` or `--run_name` (as in the
 DVC monitoring pipeline), it logs the summary CSV under `monitoring/` and adds
 tags describing its input cohorts and, when available, the model. The command
-also writes its report under `OUTPUT_DIR`.
+also writes its report under the default use-case monitoring directory or the
+explicit `--output_dir`.
 
 The DVC pipeline for reproducible training experiments writes separate
 manifests and predictions under `data/<use_case>/manifests` and
@@ -1061,7 +1079,6 @@ Runtime directories can also be overridden:
 | `ARTIFACT_DIR` | `artifacts_local` | `/app/artifacts` |
 | `TRACKING_DIR` | `tracking_local` | `/app/tracking` |
 | `LOGGING_DIR` | `logs_local` | `/app/logs` |
-| `OUTPUT_DIR` | `output` | `/app/output` |
 
 `MLKIT_PROJECT_ROOT` defaults to the current working directory. Each
 individual directory variable overrides its root-derived default; relative

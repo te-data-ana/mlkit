@@ -1,5 +1,6 @@
 from collections.abc import Callable
-from datetime import UTC
+from dataclasses import replace
+from datetime import UTC, datetime
 from unittest.mock import Mock
 
 import numpy as np
@@ -47,7 +48,7 @@ def test_predict_returns_probability_class_and_metadata(
 
     assert isinstance(result, PredictionResult)
     assert result.predicted_class == 1
-    assert result.predicted_probability == 0.8
+    assert result.predicted_probabilities == pytest.approx({"0": 0.2, "1": 0.8})
     assert result.metadata == loaded_model.metadata
     assert result.metadata.model_name == "churn-risk"
     assert result.metadata.model_alias == "champion"
@@ -77,6 +78,43 @@ def test_predict_classifies_depending_on_threshold(
     assert result.predicted_class == expected_class
 
 
+def test_binary_predictions_align_classes_and_preserve_threshold(
+    binary_use_case: UseCase, sample_input: BaseModel
+) -> None:
+    class Model:
+        classes_ = np.array([1, 0])
+
+        def predict_proba(self, features: pd.DataFrame) -> np.ndarray:
+            return np.tile([0.6, 0.4], (len(features), 1))
+
+    predictor = Predictor(
+        LoadedModel(Model(), ModelMetadata("sample", None, 1, 0.7), binary_use_case)
+    )
+    single = predictor.predict(sample_input)
+    batch = predictor.predict_batch(pd.DataFrame([sample_input.model_dump()]))
+    assert single.predicted_probabilities == {"0": 0.4, "1": 0.6}
+    assert single.predicted_class == 0
+    assert batch["predicted_probability_0"].tolist() == [0.4]
+    assert batch["predicted_probability_1"].tolist() == [0.6]
+    assert batch["predicted_class"].tolist() == [0]
+
+
+def test_one_dimensional_binary_probabilities_are_rejected(
+    binary_use_case: UseCase, sample_input: BaseModel
+) -> None:
+    class Model:
+        classes_ = np.array([1, 0])
+
+        def predict_proba(self, features: pd.DataFrame) -> np.ndarray:
+            return np.full(len(features), 0.6)
+
+    predictor = Predictor(
+        LoadedModel(Model(), ModelMetadata("sample", None, 1, 0.7), binary_use_case)
+    )
+    with pytest.raises(ValueError, match="probability columns"):
+        predictor.predict(sample_input)
+
+
 @pytest.mark.unit
 def test_predict_batch_returns_predictions_and_preserves_index(
     mock_model_factory: Callable[..., LoadedModel],
@@ -92,10 +130,61 @@ def test_predict_batch_returns_predictions_and_preserves_index(
     result = predictor.predict_batch(input_df)
 
     assert list(result.index) == [101, 205]
-    assert list(result["predicted_probability"]) == [0.2, 0.7]
+    assert list(result["predicted_probability_0"]) == [0.8, 0.3]
+    assert list(result["predicted_probability_1"]) == [0.2, 0.7]
     assert list(result["predicted_class"]) == [0, 1]
     assert list(result["threshold"]) == [0.5, 0.5]
     assert list(result["model_version"]) == [5, 5]
+    assert loaded_model.use_case.event_time_column not in result
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("time_column", [None, "event_date"])
+def test_predict_batch_opt_in_adds_one_utc_timestamp_without_mutating_input(
+    mock_model_factory: Callable[..., LoadedModel],
+    monkeypatch: pytest.MonkeyPatch,
+    time_column: str | None,
+) -> None:
+    loaded_model = mock_model_factory()
+    loaded_model.use_case = replace(
+        loaded_model.use_case,
+        time_column=time_column,
+        split_strategy="stratified_random",
+    )
+    loaded_model.model.predict_proba = Mock(
+        return_value=np.array([[0.8, 0.2], [0.3, 0.7]])
+    )
+    prediction_time = datetime(2026, 2, 1, tzinfo=UTC)
+    monkeypatch.setattr(Predictor, "_timestamp", staticmethod(lambda: prediction_time))
+    df = pd.DataFrame({"feature": [10, 20]}, index=[101, 205])
+
+    result = Predictor(loaded_model).predict_batch(df, add_prediction_timestamp=True)
+
+    assert result[loaded_model.use_case.event_time_column].tolist() == [
+        prediction_time,
+        prediction_time,
+    ]
+    assert loaded_model.use_case.event_time_column not in df
+    pd.testing.assert_frame_equal(
+        loaded_model.model.predict_proba.call_args.args[0], df
+    )
+
+
+@pytest.mark.unit
+def test_predict_batch_opt_in_preserves_existing_event_times(
+    mock_model_factory: Callable[..., LoadedModel], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    loaded_model = mock_model_factory()
+    predictor = Predictor(loaded_model)
+    timestamps = pd.to_datetime(["2025-01-01"], utc=True)
+    df = pd.DataFrame({"feature": [10], "reference_date": timestamps})
+    clock = Mock()
+    monkeypatch.setattr(predictor, "_timestamp", clock)
+
+    result = predictor.predict_batch(df, add_prediction_timestamp=True)
+
+    pd.testing.assert_series_equal(result["reference_date"], df["reference_date"])
+    clock.assert_not_called()
 
 
 def test_timestamp_returns_utc_datetime() -> None:

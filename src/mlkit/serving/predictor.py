@@ -5,7 +5,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from numpy.typing import ArrayLike
 from pydantic import BaseModel
 
 from mlkit.evaluation import validate_and_align_probabilities
@@ -16,24 +15,19 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class PredictionResult:
-    predicted_class: int
     timestamp: datetime
+    predicted_class: int
+    predicted_probabilities: dict[str, float]
     metadata: ModelMetadata
-    predicted_probability: float | None = None
-    predicted_probabilities: dict[str, float] | None = None
 
     def to_response(self, time_column: str) -> dict[str, Any]:
         """Serialize the result using the selected use case's timestamp name."""
-        result = {
+        return {
             time_column: self.timestamp,
             "predicted_class": self.predicted_class,
+            "predicted_probabilities": self.predicted_probabilities,
             "metadata": asdict(self.metadata),
         }
-        if self.predicted_probabilities is None:
-            result["predicted_probability"] = self.predicted_probability
-        else:
-            result["predicted_probabilities"] = self.predicted_probabilities
-        return result
 
 
 class Predictor:
@@ -60,37 +54,6 @@ class Predictor:
             self.metadata.model_threshold,
         )
 
-    @staticmethod
-    def _to_probability_array(probabilities: ArrayLike) -> np.ndarray:
-        """Normalize model probabilities to a two-column NumPy array.
-
-        Args:
-            probabilities: One-dimensional positive-class probabilities or a
-                two-dimensional class-probability array.
-
-        Returns:
-            Two-dimensional array with negative-class probabilities in column
-            zero and positive-class probabilities in column one.
-
-        Raises:
-            ValueError: If the array is not two-dimensional with at least two
-                columns after normalization.
-        """
-        try:
-            array = np.asarray(probabilities)
-            if array.ndim == 1:
-                # A one-dimensional output contains positive-class probabilities;
-                # complement them to construct the negative-class column.
-                array = np.column_stack([1.0 - array, array])
-            if array.ndim != 2 or array.shape[1] < 2:
-                raise ValueError(
-                    "Model probability output must be 2D with at least two columns."
-                )
-            return array
-        except Exception:
-            logger.exception("Failed to normalize model probability output.")
-            raise
-
     def predict(
         self, features: BaseModel, timestamp: datetime | None = None
     ) -> PredictionResult:
@@ -102,84 +65,68 @@ class Predictor:
                 use the current UTC time.
 
         Returns:
-            Prediction result containing the positive-class probability,
-            thresholded class, and model metadata.
+            Prediction result containing all class probabilities, the predicted
+            class, and model metadata.
+
+        Raises:
+            ValueError: If model probabilities are not a valid class-probability
+                matrix or the binary decision threshold is missing.
         """
         if timestamp is None:
             timestamp = self._timestamp()
 
         try:
             df = pd.DataFrame([features.model_dump()])
-            probabilities = self._to_probability_array(self.model.predict_proba(df))
-
-            if len(self.use_case.target_classes) > 2:
-                probabilities = validate_and_align_probabilities(
-                    probabilities=probabilities,
-                    model_classes=self.model.classes_,
-                    target_classes=self.use_case.target_classes,
-                )
-                predicted_class = self.use_case.target_classes[
-                    int(probabilities[0].argmax())
-                ]
-                class_probabilities = {
-                    str(label): float(probabilities[0, index])
-                    for index, label in enumerate(self.use_case.target_classes)
-                }
-                predicted_probability = None
-            else:
-                if self.metadata.model_threshold is None:
-                    raise ValueError("Binary prediction requires a decision threshold.")
-                predicted_probability = float(probabilities[0, 1])
-                predicted_class = int(
-                    predicted_probability >= self.metadata.model_threshold
-                )
-                class_probabilities = None
+            probabilities = self._probabilities(df)
+            predicted_class = int(self._classes(probabilities)[0])
+            class_probabilities = {
+                str(label): float(probabilities[0, index])
+                for index, label in enumerate(self.use_case.target_classes)
+            }
 
             return PredictionResult(
-                predicted_class=predicted_class,
-                predicted_probability=predicted_probability,
                 timestamp=timestamp,
-                metadata=self.metadata,
+                predicted_class=predicted_class,
                 predicted_probabilities=class_probabilities,
+                metadata=self.metadata,
             )
         except Exception:
             logger.exception("Single-record prediction failed.")
             raise
 
-    def predict_batch(self, df: pd.DataFrame) -> pd.DataFrame:
-        """Predict churn for multiple records while preserving their index.
+    def predict_batch(
+        self, df: pd.DataFrame, *, add_prediction_timestamp: bool = False
+    ) -> pd.DataFrame:
+        """Predict classes and probabilities for multiple records.
 
         Args:
             df: DataFrame containing one data record per row.
+            add_prediction_timestamp: Add one UTC prediction time if the
+                use-case event-time column is absent. Existing times are preserved.
 
         Returns:
-            DataFrame indexed like ``df`` with predicted probabilities,
-            thresholded classes, the configured threshold, and model version.
+            DataFrame indexed like ``df`` with per-class probabilities,
+            predicted classes, the binary threshold when applicable, and model version.
+
+        Raises:
+            ValueError: If model probabilities are not a valid class-probability
+                matrix or the binary decision threshold is missing.
         """
         try:
             logger.info("Starting batch prediction for %d rows.", len(df))
-            probabilities = self._to_probability_array(self.model.predict_proba(df))
+            probabilities = self._probabilities(df)
             result = df.copy()
-            if len(self.use_case.target_classes) > 2:
-                probabilities = validate_and_align_probabilities(
-                    probabilities=probabilities,
-                    model_classes=self.model.classes_,
-                    target_classes=self.use_case.target_classes,
-                )
-                for index, label in enumerate(self.use_case.target_classes):
-                    result[f"predicted_probability_{label}"] = probabilities[:, index]
-                result["predicted_class"] = np.asarray(self.use_case.target_classes)[
-                    probabilities.argmax(axis=1)
-                ]
-            else:
-                if self.metadata.model_threshold is None:
-                    raise ValueError("Binary prediction requires a decision threshold.")
-                result["predicted_probability"] = probabilities[:, 1]
-                result["predicted_class"] = (
-                    probabilities[:, 1] >= self.metadata.model_threshold
-                ).astype(int)
+            for index, label in enumerate(self.use_case.target_classes):
+                result[f"predicted_probability_{label}"] = probabilities[:, index]
+            result["predicted_class"] = self._classes(probabilities)
+            if len(self.use_case.target_classes) == 2:
                 result["threshold"] = self.metadata.model_threshold
             result["model_version"] = self.metadata.model_version
+            if (
+                add_prediction_timestamp
+                and self.use_case.event_time_column not in result
+            ):
+                result[self.use_case.event_time_column] = self._timestamp()
 
             logger.info(
                 "Batch prediction completed for %d rows.",
@@ -189,6 +136,23 @@ class Predictor:
         except Exception:
             logger.exception("Batch prediction failed for %d rows.", len(df))
             raise
+
+    def _probabilities(self, df: pd.DataFrame) -> np.ndarray:
+        probabilities = validate_and_align_probabilities(
+            probabilities=self.model.predict_proba(df),
+            model_classes=self.model.classes_,
+            target_classes=self.use_case.target_classes,
+        )
+        if len(probabilities) != len(df):
+            raise ValueError("Model probability output must contain one row per input.")
+        return probabilities
+
+    def _classes(self, probabilities: np.ndarray) -> np.ndarray:
+        if len(self.use_case.target_classes) == 2:
+            if self.metadata.model_threshold is None:
+                raise ValueError("Binary prediction requires a decision threshold.")
+            return (probabilities[:, 1] >= self.metadata.model_threshold).astype(int)
+        return np.asarray(self.use_case.target_classes)[probabilities.argmax(axis=1)]
 
     @staticmethod
     def _timestamp() -> datetime:

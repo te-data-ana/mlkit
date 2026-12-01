@@ -35,7 +35,7 @@ def test_prediction_event_rejects_invalid_probability(
 ) -> None:
     with pytest.raises(ValidationError):
         prediction_event_factory(
-            predicted_probability=probability,
+            predicted_probabilities={"0": probability, "1": 0.5},
         )
 
 

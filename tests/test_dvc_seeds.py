@@ -17,7 +17,6 @@ def test_dvc_seed_parameters_reach_and_invalidate_consuming_stages() -> None:
         "pipeline/phishing/monitoring/dvc.yaml:serve_samples": ("monitoring",),
         "pipeline/diabetes/dvc.yaml:create_split": ("split",),
         "pipeline/diabetes/dvc.yaml:train_model": ("training", "classifier"),
-        "pipeline/diabetes/monitoring/dvc.yaml:serve_samples": ("monitoring",),
     }
     with Repo(str(root)) as repo:
         stages = {stage.addressing: stage for stage in repo.index.stages}
@@ -49,9 +48,7 @@ def test_diabetes_pipeline_targets_and_outputs() -> None:
             "pipeline/diabetes/dvc.yaml:create_split",
             "pipeline/diabetes/dvc.yaml:train_model",
             "pipeline/diabetes/dvc.yaml:batch_predict",
-            "pipeline/diabetes/monitoring/dvc.yaml:serve_samples",
-            "pipeline/diabetes/monitoring/dvc.yaml:ingest_prediction_logs",
-            "pipeline/diabetes/monitoring/dvc.yaml:ingest_error_logs",
+            "pipeline/diabetes/monitoring/dvc.yaml:batch_predict",
             "pipeline/diabetes/monitoring/dvc.yaml:monitor",
         }
         fetch = shlex.split(
@@ -59,5 +56,17 @@ def test_diabetes_pipeline_targets_and_outputs() -> None:
         )
         assert fetch[fetch.index("--dataset-id") + 1] == "891"
         assert "--map-target" not in fetch
+        batch = shlex.split(
+            stages["pipeline/diabetes/monitoring/dvc.yaml:batch_predict"].cmd
+        )
+        monitor = shlex.split(
+            stages["pipeline/diabetes/monitoring/dvc.yaml:monitor"].cmd
+        )
+        assert "--add_prediction_timestamp" in batch
+        assert (
+            monitor[monitor.index("--analysis_dataset") + 1]
+            == batch[batch.index("--output_dataset") + 1]
+        )
+        assert monitor[monitor.index("--source_analysis") + 1] == "batch"
         for stage in stages.values():
             assert all(str(out).startswith("data/diabetes/") for out in stage.outs)

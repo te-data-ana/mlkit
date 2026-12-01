@@ -13,8 +13,8 @@ stages:
       size: 2309
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
+      md5: aa5a225764d2cf1220693fb82ce700c0.dir
+      size: 307167
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -22,8 +22,8 @@ stages:
       size: 726
     - path: use_cases/src/use_cases/students
       hash: md5
-      md5: 68199daccd3f85269e8f115d94509d2c.dir
-      size: 4887
+      md5: a8c6df9baf1f2cdbd4ddeb7ee1b19a7e.dir
+      size: 5107
       nfiles: 3
     - path: uv.lock
       hash: md5
@@ -59,8 +59,8 @@ stages:
       size: 2309
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
+      md5: aa5a225764d2cf1220693fb82ce700c0.dir
+      size: 307167
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -68,8 +68,8 @@ stages:
       size: 726
     - path: use_cases/src/use_cases/students
       hash: md5
-      md5: 68199daccd3f85269e8f115d94509d2c.dir
-      size: 4887
+      md5: a8c6df9baf1f2cdbd4ddeb7ee1b19a7e.dir
+      size: 5107
       nfiles: 3
     - path: uv.lock
       hash: md5
@@ -88,33 +88,33 @@ stages:
     outs:
     - path: data/students/splits
       hash: md5
-      md5: 89bfdbeb114030baf866425fd15eeae1.dir
-      size: 200107
+      md5: 873e01a9e8c1780c4740b8b93e11cd5d.dir
+      size: 200072
       nfiles: 5
   train_model:
     cmd: DATA_DIR=$PWD/data/students uv run mlkit train --use_case students
-      --config hgb.yaml --random_state 42 --training_random_state inherit
+      --config lr.yaml --random_state 42 --training_random_state inherit
       --classifier_random_state inherit --split_name oos-42 --calibration_method
-      isotonic --n_jobs 8 --tune-model true --register-model true
-      --promote-model true
+      isotonic --n_jobs 16 --tune-model false --register-model true
+      --promote-model false
     deps:
     - path: data/students/splits
       hash: md5
-      md5: 89bfdbeb114030baf866425fd15eeae1.dir
-      size: 200107
+      md5: 873e01a9e8c1780c4740b8b93e11cd5d.dir
+      size: 200072
       nfiles: 5
     - path: pyproject.toml
       hash: md5
       md5: a6519f0a1cda8fb8f6a3172d4a974c54
       size: 2309
-    - path: src/config/hgb.yaml
+    - path: src/config/lr.yaml
       hash: md5
-      md5: 385d4ba3abf0fe7540cb0ec1475b9c1e
-      size: 402
+      md5: ee6905fb6edc43e9777e1cdc56b6cd74
+      size: 415
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
+      md5: aa5a225764d2cf1220693fb82ce700c0.dir
+      size: 307167
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -122,8 +122,8 @@ stages:
       size: 726
     - path: use_cases/src/use_cases/students
       hash: md5
-      md5: 68199daccd3f85269e8f115d94509d2c.dir
-      size: 4887
+      md5: a8c6df9baf1f2cdbd4ddeb7ee1b19a7e.dir
+      size: 5107
       nfiles: 3
     - path: uv.lock
       hash: md5
@@ -133,32 +133,32 @@ stages:
       pipeline/students.yaml:
         calibration.method: isotonic
         model:
-          classifier: hgb
+          classifier: lr
           register_model: true
-          promote_model: true
+          promote_model: false
         random_state: 42
         seeds.classifier: inherit
         seeds.training: inherit
         split.name: oos-42
-        training.n_jobs: 8
-        training.tune_model: true
+        training.n_jobs: 16
+        training.tune_model: false
         use_case: students
     outs:
     - path: data/students/manifests
       hash: md5
-      md5: ac2c9b57d5303975c44f23422c5e603e.dir
-      size: 52221
-      nfiles: 5
+      md5: 8d902ba8f4120e572c91cf46dcbfdf10.dir
+      size: 10420
+      nfiles: 1
   batch_predict:
     cmd: DATA_DIR=$PWD/data/students uv run mlkit batch-predict --use_case
       students --input_dataset splits/oos-42_test.parquet --output_dataset
-      predictions/students_hgb_oos-42 --model_manifest
-      manifests/students-hgb-oos-42.json
+      predictions/students_lr_oos-42 --model_manifest
+      manifests/students-lr-oos-42.json
     deps:
-    - path: data/students/manifests/students-hgb-oos-42.json
+    - path: data/students/manifests/students-lr-oos-42.json
       hash: md5
-      md5: b8656fe1c671e3c94765586e4edf28f1
-      size: 10588
+      md5: 3a9fa36e35880db571d15e8a4b4c6b5b
+      size: 10420
     - path: data/students/splits/oos-42_test.parquet
       hash: md5
       md5: 6d2908f28f180568627682e189721d79
@@ -169,8 +169,8 @@ stages:
       size: 2309
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
+      md5: aa5a225764d2cf1220693fb82ce700c0.dir
+      size: 307167
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -178,8 +178,8 @@ stages:
       size: 726
     - path: use_cases/src/use_cases/students
       hash: md5
-      md5: 68199daccd3f85269e8f115d94509d2c.dir
-      size: 4887
+      md5: a8c6df9baf1f2cdbd4ddeb7ee1b19a7e.dir
+      size: 5107
       nfiles: 3
     - path: uv.lock
       hash: md5
@@ -187,12 +187,12 @@ stages:
       size: 403259
     params:
       pipeline/students.yaml:
-        model.classifier: hgb
+        model.classifier: lr
         split.name: oos-42
         use_case: students
     outs:
     - path: data/students/predictions
       hash: md5
-      md5: 9b15555f59743c12bee84ebb3499c51a.dir
-      size: 343776
-      nfiles: 5
+      md5: 8f98c8c6103e61d1a4fae02141aadef5.dir
+      size: 74022
+      nfiles: 1

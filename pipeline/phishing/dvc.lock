@@ -12,13 +12,13 @@ stages:
       size: 2309
     - path: src/mlkit
       hash: md5
-      md5: 8b4b5f500121d76a44bdb3fc9113dda6.dir
-      size: 310584
+      md5: aa5a225764d2cf1220693fb82ce700c0.dir
+      size: 307167
       nfiles: 51
     - path: use_cases/src/use_cases/phishing
       hash: md5
-      md5: 42be3e70e8397b2640877660e64e2c99.dir
-      size: 2561
+      md5: a2de2cae114e65ca2c26394d6f5645c2.dir
+      size: 2701
       nfiles: 2
     - path: uv.lock
       hash: md5
@@ -54,13 +54,13 @@ stages:
       size: 2309
     - path: src/mlkit
       hash: md5
-      md5: 8b4b5f500121d76a44bdb3fc9113dda6.dir
-      size: 310584
+      md5: aa5a225764d2cf1220693fb82ce700c0.dir
+      size: 307167
       nfiles: 51
     - path: use_cases/src/use_cases/phishing
       hash: md5
-      md5: 42be3e70e8397b2640877660e64e2c99.dir
-      size: 2561
+      md5: a2de2cae114e65ca2c26394d6f5645c2.dir
+      size: 2701
       nfiles: 2
     - path: uv.lock
       hash: md5
@@ -86,8 +86,8 @@ stages:
     cmd: DATA_DIR=$PWD/data/phishing uv run mlkit train --use_case phishing
       --config lr.yaml --random_state 42 --training_random_state inherit
       --classifier_random_state inherit --split_name oos-42 --calibration_method
-      isotonic --n_jobs 16 --tune-model true --register-model true
-      --promote-model true
+      isotonic --n_jobs 16 --tune-model false --register-model true
+      --promote-model false
     deps:
     - path: data/phishing/splits
       hash: md5
@@ -100,17 +100,17 @@ stages:
       size: 2309
     - path: src/config/lr.yaml
       hash: md5
-      md5: 2f71a94fe642bf10d7bdf6b4a59af243
-      size: 416
+      md5: ee6905fb6edc43e9777e1cdc56b6cd74
+      size: 415
     - path: src/mlkit
       hash: md5
-      md5: 8b4b5f500121d76a44bdb3fc9113dda6.dir
-      size: 310584
+      md5: aa5a225764d2cf1220693fb82ce700c0.dir
+      size: 307167
       nfiles: 51
     - path: use_cases/src/use_cases/phishing
       hash: md5
-      md5: 42be3e70e8397b2640877660e64e2c99.dir
-      size: 2561
+      md5: a2de2cae114e65ca2c26394d6f5645c2.dir
+      size: 2701
       nfiles: 2
     - path: uv.lock
       hash: md5
@@ -122,20 +122,20 @@ stages:
         model:
           classifier: lr
           register_model: true
-          promote_model: true
+          promote_model: false
         random_state: 42
         seeds.classifier: inherit
         seeds.training: inherit
         split.name: oos-42
         training.n_jobs: 16
-        training.tune_model: true
+        training.tune_model: false
         use_case: phishing
     outs:
     - path: data/phishing/manifests
       hash: md5
-      md5: bd1db6e46d38f64990c937ae6c7948dd.dir
-      size: 14779
-      nfiles: 3
+      md5: 870158b2b703459d53df043eec84eceb.dir
+      size: 4886
+      nfiles: 1
   batch_predict:
     cmd: DATA_DIR=$PWD/data/phishing uv run mlkit batch-predict --use_case
       phishing --input_dataset splits/oos-42_test.parquet --output_dataset
@@ -144,8 +144,8 @@ stages:
     deps:
     - path: data/phishing/manifests/phishing-lr-oos-42.json
       hash: md5
-      md5: 744d8fccb5957dcc572b7e84cfec5121
-      size: 5079
+      md5: 13cad1192934643aaafb0d85ed14eae2
+      size: 4886
     - path: data/phishing/splits/oos-42_test.parquet
       hash: md5
       md5: e40d814d812a340f37279fc5db3db828
@@ -156,13 +156,13 @@ stages:
       size: 2309
     - path: src/mlkit
       hash: md5
-      md5: 8b4b5f500121d76a44bdb3fc9113dda6.dir
-      size: 310584
+      md5: aa5a225764d2cf1220693fb82ce700c0.dir
+      size: 307167
       nfiles: 51
     - path: use_cases/src/use_cases/phishing
       hash: md5
-      md5: 42be3e70e8397b2640877660e64e2c99.dir
-      size: 2561
+      md5: a2de2cae114e65ca2c26394d6f5645c2.dir
+      size: 2701
       nfiles: 2
     - path: uv.lock
       hash: md5
@@ -176,6 +176,6 @@ stages:
     outs:
     - path: data/phishing/predictions
       hash: md5
-      md5: 70e6ed34d64b4570a88fd59906f91cda.dir
-      size: 1815544
-      nfiles: 3
+      md5: 3af1e37549de59128a8325816c71c600.dir
+      size: 625229
+      nfiles: 1

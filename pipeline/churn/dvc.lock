@@ -16,8 +16,8 @@ stages:
       size: 2309
     - path: src/mlkit/config
       hash: md5
-      md5: 4e4d2c5acfb5aa4414ce428fd9499039.dir
-      size: 11061
+      md5: 73fcabe970ca5309afed8664d89803e8.dir
+      size: 10934
       nfiles: 6
     - path: src/mlkit/data
       hash: md5
@@ -59,8 +59,8 @@ stages:
       size: 2309
     - path: src/mlkit/config
       hash: md5
-      md5: 4e4d2c5acfb5aa4414ce428fd9499039.dir
-      size: 11061
+      md5: 73fcabe970ca5309afed8664d89803e8.dir
+      size: 10934
       nfiles: 6
     - path: src/mlkit/data
       hash: md5
@@ -105,8 +105,8 @@ stages:
       size: 2309
     - path: src/mlkit/config
       hash: md5
-      md5: 4e4d2c5acfb5aa4414ce428fd9499039.dir
-      size: 11061
+      md5: 73fcabe970ca5309afed8664d89803e8.dir
+      size: 10934
       nfiles: 6
     - path: src/mlkit/data
       hash: md5
@@ -128,7 +128,7 @@ stages:
     outs:
     - path: data/churn/partitioned
       hash: md5
-      md5: eb03165a9097eb0f9948ade6c3b121d9.dir
+      md5: 82e9ac6ed07217c0a4436b6943c514b8.dir
       size: 13790226
       nfiles: 42
   create_split:
@@ -139,7 +139,7 @@ stages:
     deps:
     - path: data/churn/partitioned
       hash: md5
-      md5: eb03165a9097eb0f9948ade6c3b121d9.dir
+      md5: 82e9ac6ed07217c0a4436b6943c514b8.dir
       size: 13790226
       nfiles: 42
     - path: pyproject.toml
@@ -148,8 +148,8 @@ stages:
       size: 2309
     - path: src/mlkit
       hash: md5
-      md5: a53cbd9b44be5fa6e96596d18df26c52.dir
-      size: 311832
+      md5: aa5a225764d2cf1220693fb82ce700c0.dir
+      size: 307167
       nfiles: 51
     - path: use_cases/src/use_cases/churn
       hash: md5
@@ -180,8 +180,8 @@ stages:
     cmd: DATA_DIR=$PWD/data/churn uv run mlkit train --use_case churn --config
       lr.yaml --random_state 42 --training_random_state inherit
       --classifier_random_state inherit --split_name temporal-70-10-10-10
-      --calibration_method isotonic --n_jobs 16 --tune-model true
-      --register-model true --promote-model true
+      --calibration_method isotonic --n_jobs 16 --tune-model false
+      --register-model true --promote-model false
     deps:
     - path: data/churn/splits
       hash: md5
@@ -194,12 +194,12 @@ stages:
       size: 2309
     - path: src/config/lr.yaml
       hash: md5
-      md5: 2f71a94fe642bf10d7bdf6b4a59af243
-      size: 416
+      md5: ee6905fb6edc43e9777e1cdc56b6cd74
+      size: 415
     - path: src/mlkit
       hash: md5
-      md5: a53cbd9b44be5fa6e96596d18df26c52.dir
-      size: 311832
+      md5: aa5a225764d2cf1220693fb82ce700c0.dir
+      size: 307167
       nfiles: 51
     - path: use_cases/src/use_cases/churn
       hash: md5
@@ -216,20 +216,20 @@ stages:
         model:
           classifier: lr
           register_model: true
-          promote_model: true
+          promote_model: false
         random_state: 42
         seeds.classifier: inherit
         seeds.training: inherit
         split.name: temporal-70-10-10-10
         training.n_jobs: 16
-        training.tune_model: true
+        training.tune_model: false
         use_case: churn
     outs:
     - path: data/churn/manifests
       hash: md5
-      md5: 8d5bf1d2efda9d9c6dd6dbb887903f49.dir
-      size: 11483
-      nfiles: 3
+      md5: 73c3b369e35f3f8daae1cc826bec256b.dir
+      size: 3778
+      nfiles: 1
   batch_predict:
     cmd: DATA_DIR=$PWD/data/churn uv run mlkit batch-predict --use_case churn
       --input_dataset splits/temporal-70-10-10-10_test.parquet --output_dataset
@@ -238,8 +238,8 @@ stages:
     deps:
     - path: data/churn/manifests/churn-lr-temporal-70-10-10-10.json
       hash: md5
-      md5: b1819dc5b5be82c6810dd1a9dc51964d
-      size: 4034
+      md5: cb6e1d2759d0fb4851840650ce4c6982
+      size: 3778
     - path: data/churn/splits/temporal-70-10-10-10_test.parquet
       hash: md5
       md5: b733f8de220fb92c605928f80eaa97e0
@@ -250,8 +250,8 @@ stages:
       size: 2309
     - path: src/mlkit
       hash: md5
-      md5: a53cbd9b44be5fa6e96596d18df26c52.dir
-      size: 311832
+      md5: aa5a225764d2cf1220693fb82ce700c0.dir
+      size: 307167
       nfiles: 51
     - path: use_cases/src/use_cases/churn
       hash: md5
@@ -270,6 +270,6 @@ stages:
     outs:
     - path: data/churn/predictions
       hash: md5
-      md5: 72034db726bf7472472990abf5ca12fe.dir
-      size: 327128
-      nfiles: 2
+      md5: 53ad2aade46d6838fc3b981d2f242d39.dir
+      size: 178281
+      nfiles: 1

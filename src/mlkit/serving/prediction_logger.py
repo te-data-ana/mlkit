@@ -7,13 +7,8 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from mlkit.evaluation import validate_and_align_probabilities
 from mlkit.serving.predictor import PredictionResult, Predictor
-from mlkit.serving.schemas import (
-    MulticlassPredictionEvent,
-    PredictionErrorEvent,
-    PredictionEvent,
-)
+from mlkit.serving.schemas import PredictionErrorEvent, PredictionEvent
 from mlkit.use_cases import UseCase
 
 
@@ -43,42 +38,29 @@ class PredictionLogger:
         prediction: PredictionResult,
         features: BaseModel | Mapping[str, Any] | None,
     ) -> None:
+        """Persist a predictor-produced result as a validated prediction event.
+
+        Args:
+            request_id: Identifier for the prediction request.
+            latency_ms: Prediction latency in milliseconds.
+            prediction: Result produced by the predictor.
+            features: Optional request features to persist when enabled.
+        """
 
         flag_features = self.log_features and features is not None
 
-        common = {
-            "request_id": request_id,
-            "timestamp": prediction.timestamp,
-            "latency_ms": latency_ms,
-            "model_name": prediction.metadata.model_name,
-            "model_alias": prediction.metadata.model_alias,
-            "model_version": prediction.metadata.model_version,
-            "predicted_class": prediction.predicted_class,
-            "features": self._feature_mapping(features) if flag_features else None,
-        }
-        if prediction.predicted_probabilities is None:
-            event = PredictionEvent(
-                **common,
-                predicted_probability=prediction.predicted_probability,
-                threshold=prediction.metadata.model_threshold,
-            )
-        else:
-            classes = self.use_case.target_classes
-            probabilities = prediction.predicted_probabilities
-            if set(probabilities) != {str(value) for value in classes}:
-                raise ValueError(
-                    "Prediction probabilities do not cover the declared target classes."
-                )
-            aligned = validate_and_align_probabilities(
-                probabilities=[[probabilities[str(value)] for value in classes]],
-                model_classes=classes,
-                target_classes=classes,
-            )
-            if prediction.predicted_class != classes[int(aligned[0].argmax())]:
-                raise ValueError("Predicted class does not match probability argmax.")
-            event = MulticlassPredictionEvent(
-                **common, predicted_probabilities=probabilities
-            )
+        event = PredictionEvent(
+            request_id=request_id,
+            timestamp=prediction.timestamp,
+            latency_ms=latency_ms,
+            model_name=prediction.metadata.model_name,
+            model_alias=prediction.metadata.model_alias,
+            model_version=prediction.metadata.model_version,
+            features=self._feature_mapping(features) if flag_features else None,
+            predicted_class=prediction.predicted_class,
+            predicted_probabilities=prediction.predicted_probabilities,
+            threshold=prediction.metadata.model_threshold,
+        )
 
         self._append_jsonl(
             path=self.prediction_log_path,
@@ -117,7 +99,7 @@ class PredictionLogger:
         )
 
     def _event_record(
-        self, event: PredictionEvent | MulticlassPredictionEvent | PredictionErrorEvent
+        self, event: PredictionEvent | PredictionErrorEvent
     ) -> dict[str, Any]:
         record = event.model_dump(mode="json", exclude_none=True)
         record[self.use_case.event_time_column] = record.pop("timestamp")
