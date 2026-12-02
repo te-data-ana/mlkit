@@ -1,6 +1,7 @@
 """Tests for the Secondary Mushroom use case."""
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -171,7 +172,9 @@ def test_features_and_preprocessor_handle_missing_categories() -> None:
     "ignore:The resulting number of chunks is too low.",
 )
 def test_training_serving_and_drift_with_missing_features(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    experiment_config: Callable[[str], Path],
 ) -> None:
     features = _features(2400)
     features["class"] = (features["cap_shape"] == "x").astype(int)
@@ -193,10 +196,7 @@ def test_training_serving_and_drift_with_missing_features(
         ]
     )
     result = run_training_job(
-        use_case="mushroom",
-        config_file="lr.yaml",
-        split_name="s",
-        config_dir=Path(__file__).resolve().parents[3] / "src/config",
+        config_file=experiment_config("mushroom"),
         split_dir=tmp_path / "splits",
         tracking_uri=f"sqlite:///{tmp_path / 'mlflow.db'}",
         artifact_dir=tmp_path / "artifacts",

@@ -36,8 +36,6 @@ def test_package_main_dispatches_train_command(monkeypatch) -> None:
     mlkit.main(
         [
             "train",
-            "--use_case",
-            "alternate",
             "--config",
             "config.yaml",
             "--random_state",
@@ -50,17 +48,15 @@ def test_package_main_dispatches_train_command(monkeypatch) -> None:
     )
 
     assert observed["kwargs"] == {
-        "use_case": "alternate",
         "config_file": "config.yaml",
-        "split_name": "default",
-        "calibration_method": "none",
-        "n_jobs": 1,
-        "tune_model": False,
-        "register_model": False,
-        "promote_model": False,
+        "calibration_method": None,
+        "n_jobs": None,
+        "tune_model": None,
+        "register_model": None,
+        "promote_model": None,
         "settings": ANY,
         "random_state": 19,
-        "training_random_state": None,
+        "training_random_state": "inherit",
         "classifier_random_state": 0,
     }
 
@@ -390,7 +386,7 @@ def test_non_serving_command_does_not_read_serving_settings(
             )
         ),
     )
-    mlkit.main(["train", "--use_case", "binary_uc", "--config", "config.yaml"])
+    mlkit.main(["train", "--config", "config.yaml"])
 
 
 @pytest.mark.smoke

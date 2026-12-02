@@ -11,7 +11,7 @@ import pytest
 
 import mlkit
 from mlkit import train
-from mlkit.config.schemas import TrainingConfig, TuningConfig
+from mlkit.config.schemas import TrainingConfig, TrainingSeedOverrides, TuningConfig
 from mlkit.data.splitting import create_data_splits, load_split_metadata
 from mlkit.training import TuningResult
 from mlkit.use_cases import UseCase
@@ -75,8 +75,6 @@ def test_training_cli_passes_run_time_options(
     mlkit.main(
         [
             "train",
-            "--use_case",
-            "binary_uc",
             "--config",
             "lr.yaml",
             "--calibration_method",
@@ -95,25 +93,26 @@ def test_training_cli_passes_run_time_options(
 
 
 @pytest.mark.unit
-def test_training_cli_requires_use_case(capsys: pytest.CaptureFixture[str]) -> None:
+def test_training_cli_requires_config(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit, match="2"):
-        mlkit.main(["train", "--config", "lr.yaml"])
+        mlkit.main(["train"])
 
-    assert "--use_case" in capsys.readouterr().err
+    assert "--config" in capsys.readouterr().err
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
     ("options", "error", "message"),
     [
-        ({"calibration_method": "temperature"}, ValueError, "Calibration method"),
+        ({"calibration_method": "temperature"}, ValueError, "calibration.method"),
         ({"n_jobs": 0}, ValueError, "n_jobs"),
-        ({"register_model": "true"}, TypeError, "must be booleans"),
-        ({"tune_model": "true"}, TypeError, "must be booleans"),
+        ({"register_model": "true"}, TypeError, "boolean"),
+        ({"tune_model": "true"}, TypeError, "boolean"),
     ],
 )
 def test_run_training_job_rejects_invalid_run_time_options(
     monkeypatch: pytest.MonkeyPatch,
+    sample_config_yaml: Path,
     options: dict[str, bool | int | str],
     error: type[Exception],
     message: str,
@@ -122,9 +121,7 @@ def test_run_training_job_rejects_invalid_run_time_options(
 
     with pytest.raises(error, match=message):
         train.run_training_job(
-            use_case="binary_uc",
-            config_file="config.yaml",
-            split_name="test",
+            config_file=sample_config_yaml,
             **options,
         )
 
@@ -135,7 +132,7 @@ def test_run_training_job_resolves_required_use_case_before_training(
     config_factory: Callable[..., TrainingConfig],
     tmp_path: Path,
 ) -> None:
-    config = config_factory(classifier="lr")
+    config = replace(config_factory(classifier="lr"), use_case="alternate")
     settings = SimpleNamespace(
         config_dir=tmp_path,
         data_dir=tmp_path,
@@ -155,9 +152,7 @@ def test_run_training_job_resolves_required_use_case_before_training(
 
     with pytest.raises(ValueError, match="stop after use_case lookup"):
         train.run_training_job(
-            use_case="alternate",
             config_file="lr.yaml",
-            split_name="test",
         )
 
     registry_lookup.assert_called_once_with("alternate")
@@ -169,6 +164,7 @@ def test_run_training_job_derives_experiment_from_use_case_and_split(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
     tmp_path: Path,
+    config_factory: Callable[..., TrainingConfig],
 ) -> None:
     caplog.set_level(logging.INFO)
     write_temporal_metadata(tmp_path / "splits")
@@ -178,19 +174,7 @@ def test_run_training_job_derives_experiment_from_use_case_and_split(
         artifact_dir=Path("artifacts"),
         mlflow_tracking_uri="sqlite:///tracking.db",
     )
-    config = SimpleNamespace(
-        model=SimpleNamespace(classifier="lr"),
-        calibration=SimpleNamespace(n_splits=3, n_bins=10),
-        promotion=SimpleNamespace(
-            metric_weights={
-                "roc_auc": 0.2,
-                "pr_auc": 0.2,
-                "f1": 0.2,
-                "brier_score": 0.2,
-                "calibration_error": 0.2,
-            },
-        ),
-    )
+    config = config_factory()
     use_case = binary_use_case.name
     config_file = "train.yaml"
     split_name = "temporal"
@@ -231,9 +215,7 @@ def test_run_training_job_derives_experiment_from_use_case_and_split(
     monkeypatch.setattr(train.mlflow, "set_tag", set_tag)
 
     train.run_training_job(
-        use_case=use_case,
         config_file=config_file,
-        split_name=split_name,
         register_model=False,
         write_manifest=False,
     )
@@ -292,7 +274,11 @@ def test_run_training_job_uses_run_time_options_and_writes_unregistered_manifest
         mlflow_tracking_uri="sqlite:///tracking.db",
         mlflow_experiment_name="experiment",
     )
-    config = config_factory()
+    config = replace(
+        config_factory(),
+        register_model=True,
+        seed_overrides=TrainingSeedOverrides(training=41, classifier=42),
+    )
     training_result = SimpleNamespace(
         metrics={
             "roc_auc": 0.84,
@@ -368,16 +354,18 @@ def test_run_training_job_uses_run_time_options_and_writes_unregistered_manifest
     run_name = f"{use_case}-{classifier_alias}-{split_name}"
 
     train.run_training_job(
-        use_case=use_case,
         config_file=config_file,
-        split_name=split_name,
         register_model=False,
         calibration_method="isotonic",
         n_jobs=3,
+        random_state=19,
+        training_random_state="inherit",
     )
 
     assert train_model_mock.call_args.kwargs["calibration_method"] == "isotonic"
     assert train_model_mock.call_args.kwargs["n_jobs"] == 3
+    effective = train_model_mock.call_args.kwargs["config"]
+    assert (effective.training_seed, effective.classifier_seed) == (19, 42)
     assert config.calibration.n_splits == 3
     from mlkit.tracking import TrainingManifest
 
@@ -404,22 +392,12 @@ def test_run_training_job_logs_tuning_result_and_fits_final_model(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
+    config_factory: Callable[..., TrainingConfig],
 ) -> None:
-    use_case = binary_use_case.name
     write_temporal_metadata(tmp_path / "splits")
-    config = SimpleNamespace(
+    config = replace(
+        config_factory(classifier="rf"),
         random_state=19,
-        model=SimpleNamespace(classifier="rf"),
-        calibration=SimpleNamespace(n_splits=3, n_bins=10),
-        promotion=SimpleNamespace(
-            metric_weights={
-                "roc_auc": 0.2,
-                "pr_auc": 0.2,
-                "f1": 0.2,
-                "brier_score": 0.2,
-                "calibration_error": 0.2,
-            },
-        ),
         tuning=TuningConfig(
             n_trials=3,
             n_splits=2,
@@ -490,9 +468,7 @@ def test_run_training_job_logs_tuning_result_and_fits_final_model(
     monkeypatch.setattr(train.mlflow, "log_metric", log_metric)
 
     result = train.run_training_job(
-        use_case=use_case,
         config_file=config_file,
-        split_name=split_name,
         tune_model=True,
         register_model=False,
         write_manifest=False,
@@ -506,7 +482,7 @@ def test_run_training_job_logs_tuning_result_and_fits_final_model(
         metadata=load_split_metadata(tmp_path / "splits/temporal.json"),
     )
     assert optimizer.call_count == 1
-    assert optimizer.call_args.kwargs["config"] is config
+    assert optimizer.call_args.kwargs["config"].tuning.enabled is True
     fit_df = optimizer.call_args.kwargs["train_df"]
     validation_df = train_model.call_args.kwargs["validation_df"]
     assert set(fit_df.index).isdisjoint(validation_df.index)
@@ -515,7 +491,7 @@ def test_run_training_job_logs_tuning_result_and_fits_final_model(
     assert optimizer.call_args.kwargs["n_jobs"] == 1
     assert log_experiment_result.call_args.kwargs["tune_model"] is True
     train_model.assert_called_once_with(
-        config=config,
+        config=optimizer.call_args.kwargs["config"],
         fit_df=fit_df,
         validation_df=validation_df,
         test_df=test_df,
@@ -546,6 +522,8 @@ def test_tuning_excludes_threshold_validation(
 ) -> None:
     config = replace(
         config_factory(classifier="dt"),
+        use_case="binary_uc",
+        split_name="s",
         random_state=17,
         tuning=TuningConfig(n_trials=2, n_splits=2),
     )
@@ -609,9 +587,7 @@ def test_tuning_excludes_threshold_validation(
         monkeypatch.setattr(train.mlflow, name, MagicMock())
 
     train.run_training_job(
-        use_case="binary_uc",
         config_file="c.yaml",
-        split_name="s",
         tune_model=True,
         write_manifest=False,
         settings=settings,
@@ -636,16 +612,13 @@ def test_training_requires_split_metadata_before_experiment_setup(
     config_factory: Callable[..., TrainingConfig],
     tmp_path: Path,
 ) -> None:
-    config = config_factory()
+    config = replace(config_factory(), split_name="missing")
     monkeypatch.setattr(train, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
     setup = MagicMock()
     monkeypatch.setattr(train, "setup_local_experiment", setup)
     with pytest.raises(FileNotFoundError, match="missing.json"):
         train.run_training_job(
-            use_case="binary_uc",
             config_file="c.yaml",
-            split_name="missing",
-            config_dir=tmp_path,
             split_dir=tmp_path,
         )
     setup.assert_not_called()
@@ -666,14 +639,11 @@ def test_training_rejects_split_strategy_mismatch(
         split_name="s",
         settings=SimpleNamespace(data_dir=tmp_path),
     )
-    config = config_factory()
+    config = replace(config_factory(), split_name="s")
     monkeypatch.setattr(train, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
     with pytest.raises(ValueError, match="requires 'temporal'"):
         train.run_training_job(
-            use_case="binary_uc",
             config_file="c.yaml",
-            split_name="s",
-            config_dir=tmp_path,
             split_dir=tmp_path / "splits",
         )
 
@@ -685,24 +655,11 @@ def test_registration_uses_derived_name_and_only_promotion_aliases(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     promote_model: bool,
+    config_factory: Callable[..., TrainingConfig],
 ) -> None:
     use_case = binary_use_case.name
     write_temporal_metadata(tmp_path / "splits")
-    config = SimpleNamespace(
-        model=SimpleNamespace(classifier="rf"),
-        calibration=SimpleNamespace(n_splits=3, n_bins=10),
-        promotion=SimpleNamespace(
-            min_delta=0.005,
-            metric_weights={
-                "roc_auc": 0.2,
-                "pr_auc": 0.2,
-                "f1": 0.2,
-                "brier_score": 0.2,
-                "calibration_error": 0.2,
-            },
-        ),
-        tuning=TuningConfig(),
-    )
+    config = replace(config_factory(classifier="rf"), register_model=True)
     settings = SimpleNamespace(
         config_dir=tmp_path,
         data_dir=tmp_path,
@@ -787,10 +744,7 @@ def test_registration_uses_derived_name_and_only_promotion_aliases(
     )
 
     result = train.run_training_job(
-        use_case=use_case,
         config_file=config_file,
-        split_name=split_name,
-        register_model=True,
         promote_model=promote_model,
         write_manifest=True,
     )

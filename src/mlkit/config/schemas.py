@@ -23,29 +23,55 @@ class PreprocessingConfig:
     numeric_impute_strategy: str = "median"
     categorical_impute_strategy: str = "most_frequent"
 
+    def __post_init__(self) -> None:
+        if self.numeric_impute_strategy not in {
+            "mean",
+            "median",
+            "most_frequent",
+            "constant",
+        }:
+            raise ValueError("Invalid numeric imputation strategy.")
+        if self.categorical_impute_strategy not in {"most_frequent", "constant"}:
+            raise ValueError("Invalid categorical imputation strategy.")
+
 
 @dataclass(frozen=True)
 class TuningConfig:
+    enabled: bool = False
     n_trials: int = 50
     n_splits: int = 4
     metric: str = "roc_auc"
 
+    def __post_init__(self) -> None:
+        if type(self.enabled) is not bool:
+            raise TypeError("tuning.enabled must be a boolean.")
+        if type(self.n_trials) is not int or self.n_trials < 1:
+            raise ValueError("tuning.n_trials must be a positive integer.")
+        if type(self.n_splits) is not int or self.n_splits < 2:
+            raise ValueError("tuning.n_splits must be at least 2.")
+        if self.metric not in {"roc_auc", "pr_auc"}:
+            raise ValueError("tuning.metric must be roc_auc or pr_auc.")
+
 
 @dataclass
 class CalibrationConfig:
+    method: str = "none"
     n_splits: int = 3
     n_bins: int = 10
 
     def __post_init__(self) -> None:
         """Validate calibration settings."""
-        if not isinstance(self.n_splits, int) or self.n_splits < 2:
+        if self.method not in {"none", "sigmoid", "isotonic"}:
+            raise ValueError("calibration.method must be none, sigmoid, or isotonic.")
+        if type(self.n_splits) is not int or self.n_splits < 2:
             raise ValueError("calibration n_splits must be at least 2.")
-        if not isinstance(self.n_bins, int) or self.n_bins < 1:
+        if type(self.n_bins) is not int or self.n_bins < 1:
             raise ValueError("calibration n_bins must be a positive integer.")
 
 
 @dataclass
 class PromotionConfig:
+    enabled: bool = False
     min_delta: float = 0.005
     metric_weights: dict[str, float] = field(
         default_factory=lambda: {
@@ -59,6 +85,8 @@ class PromotionConfig:
 
     def __post_init__(self) -> None:
         """Validate promotion weights and the required promotion delta."""
+        if type(self.enabled) is not bool:
+            raise TypeError("promotion.enabled must be a boolean.")
         allowed_metrics = {
             "roc_auc",
             "pr_auc",
@@ -106,6 +134,10 @@ class TrainingSeedOverrides:
 @dataclass(frozen=True)
 class TrainingConfig:
     model: ClassifierConfig
+    use_case: str = ""
+    split_name: str = "default"
+    n_jobs: int = 1
+    register_model: bool = False
     random_state: int = 26
     seed_overrides: TrainingSeedOverrides = field(default_factory=TrainingSeedOverrides)
     preprocessing: PreprocessingConfig = field(default_factory=PreprocessingConfig)
@@ -115,9 +147,17 @@ class TrainingConfig:
 
     def __post_init__(self) -> None:
         validate_seed(self.random_state)
+        if not isinstance(self.use_case, str):
+            raise TypeError("use_case must be a string.")
+        if not isinstance(self.split_name, str) or not self.split_name:
+            raise ValueError("split.name must be nonempty text.")
+        if type(self.n_jobs) is not int or self.n_jobs == 0 or self.n_jobs < -1:
+            raise ValueError("training.n_jobs must be a positive integer or -1.")
+        if type(self.register_model) is not bool:
+            raise TypeError("registration.enabled must be a boolean.")
         if "random_state" in self.model.classifier_params:
             raise ValueError(
-                "Set classifier randomness using seed_overrides.classifier, "
+                "Set classifier randomness using seeds.classifier, "
                 "not classifier_params.random_state."
             )
 

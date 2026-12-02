@@ -10,21 +10,25 @@ stages:
     deps:
     - path: data/phishing/manifests/phishing-lr-oos-42.json
       hash: md5
-      md5: 13cad1192934643aaafb0d85ed14eae2
-      size: 4886
+      md5: 7f025a34746bbdafcdc4ca8202d8b187
+      size: 4884
     - path: data/phishing/splits/oos-42_monitoring.parquet
       hash: md5
       md5: aedbeadcb433827350ebefb95eb84843
       size: 587971
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
+      md5: 9a7a7e76c94376c663b00dbc6e2050fe
+      size: 2354
     - path: src/mlkit
       hash: md5
-      md5: aa5a225764d2cf1220693fb82ce700c0.dir
-      size: 307167
+      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
+      size: 315250
       nfiles: 51
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
     - path: use_cases/src/use_cases/phishing
       hash: md5
       md5: a2de2cae114e65ca2c26394d6f5645c2.dir
@@ -35,7 +39,7 @@ stages:
       md5: 8a5a5f611096c7029936e42e0cac94fe
       size: 403259
     params:
-      pipeline/phishing.yaml:
+      pipeline/phishing/params.yaml:
         model.classifier: lr
         monitoring.sample_date: '2024-02-01'
         random_state: 42
@@ -45,8 +49,8 @@ stages:
     outs:
     - path: data/phishing/api_logs
       hash: md5
-      md5: c2d564710095a239fc20bdce5ae28423.dir
-      size: 1325669
+      md5: 71f06a27b51f548cf9013da5cbe9f93e.dir
+      size: 2651921
       nfiles: 1
   ingest_prediction_logs:
     cmd: DATA_DIR=$PWD/data/phishing LOGGING_DIR=$PWD/data/phishing/api_logs uv
@@ -55,18 +59,22 @@ stages:
     deps:
     - path: data/phishing/api_logs
       hash: md5
-      md5: c2d564710095a239fc20bdce5ae28423.dir
-      size: 1325669
+      md5: 71f06a27b51f548cf9013da5cbe9f93e.dir
+      size: 2651921
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
+      md5: 9a7a7e76c94376c663b00dbc6e2050fe
+      size: 2354
     - path: src/mlkit
       hash: md5
-      md5: aa5a225764d2cf1220693fb82ce700c0.dir
-      size: 307167
+      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
+      size: 315250
       nfiles: 51
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
     - path: use_cases/src/use_cases/phishing
       hash: md5
       md5: a2de2cae114e65ca2c26394d6f5645c2.dir
@@ -77,14 +85,14 @@ stages:
       md5: 8a5a5f611096c7029936e42e0cac94fe
       size: 403259
     params:
-      pipeline/phishing.yaml:
+      pipeline/phishing/params.yaml:
         monitoring.analysis_dataset: api_predictions
         use_case: phishing
     outs:
     - path: data/phishing/api_predictions
       hash: md5
-      md5: d1730eaa548c7bc2ab655e5614448134.dir
-      size: 107994
+      md5: a1e94d5a4ab4967a1387237607836b20.dir
+      size: 150998
       nfiles: 1
   ingest_error_logs:
     cmd: DATA_DIR=$PWD/data/phishing LOGGING_DIR=$PWD/data/phishing/api_logs uv
@@ -92,18 +100,22 @@ stages:
     deps:
     - path: data/phishing/api_logs
       hash: md5
-      md5: c2d564710095a239fc20bdce5ae28423.dir
-      size: 1325669
+      md5: 71f06a27b51f548cf9013da5cbe9f93e.dir
+      size: 2651921
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
+      md5: 9a7a7e76c94376c663b00dbc6e2050fe
+      size: 2354
     - path: src/mlkit/data
       hash: md5
       md5: 56fc6ce4ca3d917eb664c22e00fd1253.dir
       size: 47255
       nfiles: 9
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
     - path: use_cases/src/use_cases/phishing
       hash: md5
       md5: a2de2cae114e65ca2c26394d6f5645c2.dir
@@ -114,7 +126,7 @@ stages:
       md5: 8a5a5f611096c7029936e42e0cac94fe
       size: 403259
     params:
-      pipeline/phishing.yaml:
+      pipeline/phishing/params.yaml:
         monitoring.error_dataset: api_errors
         use_case: phishing
     outs:
@@ -138,27 +150,31 @@ stages:
       nfiles: 0
     - path: data/phishing/api_predictions
       hash: md5
-      md5: d1730eaa548c7bc2ab655e5614448134.dir
-      size: 107994
+      md5: a1e94d5a4ab4967a1387237607836b20.dir
+      size: 150998
       nfiles: 1
     - path: data/phishing/manifests/phishing-lr-oos-42.json
       hash: md5
-      md5: 13cad1192934643aaafb0d85ed14eae2
-      size: 4886
+      md5: 7f025a34746bbdafcdc4ca8202d8b187
+      size: 4884
     - path: data/phishing/predictions/phishing_lr_oos-42
       hash: md5
-      md5: 05177a33ec70b982963efd72cf3ede33.dir
+      md5: 914a1f8a39f502e8a64bb8efa69a4987.dir
       size: 625229
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
+      md5: 9a7a7e76c94376c663b00dbc6e2050fe
+      size: 2354
     - path: src/mlkit
       hash: md5
-      md5: aa5a225764d2cf1220693fb82ce700c0.dir
-      size: 307167
+      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
+      size: 315250
       nfiles: 51
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      size: 726
     - path: use_cases/src/use_cases/phishing
       hash: md5
       md5: a2de2cae114e65ca2c26394d6f5645c2.dir
@@ -169,7 +185,7 @@ stages:
       md5: 8a5a5f611096c7029936e42e0cac94fe
       size: 403259
     params:
-      pipeline/phishing.yaml:
+      pipeline/phishing/params.yaml:
         model.classifier: lr
         monitoring:
           sample_date: '2024-02-01'
@@ -183,6 +199,6 @@ stages:
     outs:
     - path: data/phishing/monitoring/phishing_lr_oos-42
       hash: md5
-      md5: e1e7ac833d48a5d685e679df921d33df.dir
-      size: 1378
+      md5: 1555d0d85662bc4bd22c7022d074793f.dir
+      size: 1379
       nfiles: 1

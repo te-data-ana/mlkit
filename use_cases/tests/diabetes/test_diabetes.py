@@ -1,6 +1,7 @@
 """Tests for the CDC diabetes use case."""
 
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -181,7 +182,9 @@ def test_feature_builder_and_shared_preprocessor_handle_categories() -> None:
 
 @pytest.mark.usecase
 def test_diabetes_split_training_and_prediction(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    experiment_config: Callable[[str], Path],
 ) -> None:
     features = _features(160)
     features.to_parquet(tmp_path / "features.parquet")
@@ -208,12 +211,8 @@ def test_diabetes_split_training_and_prediction(
             "42",
         ]
     )
-    config_dir = Path(__file__).resolve().parents[3] / "src/config"
     result = run_training_job(
-        use_case="diabetes",
-        config_file="lr.yaml",
-        split_name="s",
-        config_dir=config_dir,
+        config_file=experiment_config("diabetes"),
         split_dir=tmp_path / "splits",
         tracking_uri=f"sqlite:///{tmp_path / 'mlflow.db'}",
         artifact_dir=tmp_path / "artifacts",

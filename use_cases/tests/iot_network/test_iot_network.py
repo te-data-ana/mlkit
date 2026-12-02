@@ -173,7 +173,7 @@ def test_multiclass_training_api_and_monitoring(
     for part in (fit, test, monitoring):
         assert set(part["attack_type"]) == set(range(12))
     config, _ = load_config(
-        "lr.yaml", path=Path(__file__).resolve().parents[3] / "src/config"
+        Path(__file__).resolve().parents[3] / "pipeline/iot_network/params.yaml"
     )
     result = train_model(IOT_NETWORK_USE_CASE, config, fit, validation, test)
     assert result.threshold is None

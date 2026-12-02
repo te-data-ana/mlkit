@@ -1,5 +1,5 @@
 vars:
-  - ../../churn.yaml
+  - ../params.yaml
 
 stages:
   serve_samples:
@@ -25,7 +25,7 @@ stages:
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/churn.yaml:
+      - pipeline/churn/params.yaml:
           - use_case
           - split.name
           - model.classifier
@@ -50,7 +50,7 @@ stages:
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/churn.yaml:
+      - pipeline/churn/params.yaml:
           - use_case
           - monitoring.analysis_dataset
     outs:
@@ -70,7 +70,7 @@ stages:
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/churn.yaml:
+      - pipeline/churn/params.yaml:
           - use_case
           - monitoring.error_dataset
     outs:
@@ -100,7 +100,7 @@ stages:
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/churn.yaml:
+      - pipeline/churn/params.yaml:
           - use_case
           - model.classifier
           - split.name

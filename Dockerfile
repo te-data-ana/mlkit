@@ -6,6 +6,7 @@ WORKDIR /app
 
 COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
+COPY pipeline ./pipeline
 
 RUN uv sync --locked --no-dev
 
@@ -20,7 +21,6 @@ ENV LOG_FEATURES=False
 ENV ARTIFACT_DIR=/app/artifacts
 ENV DATA_DIR=/app/data
 ENV LOGGING_DIR=/app/logs
-ENV CONFIG_DIR=/app/src/config
 ENV TRACKING_DIR=/app/tracking
 
 EXPOSE 8000

@@ -96,6 +96,7 @@ def test_log_experiment_result_logs_metrics_parameters_model_and_artifacts(
     monkeypatch.setattr(tracking.mlflow, "set_tags", mock_set_tags)
     monkeypatch.setattr(tracking.mlflow.sklearn, "log_model", mock_log_model)
     monkeypatch.setattr(tracking.mlflow, "log_artifact", mock_log_artifact)
+    monkeypatch.setattr(tracking.mlflow, "log_dict", MagicMock())
     monkeypatch.setattr(tracking.mlflow, "log_figure", mock_log_figure)
 
     mock_training_result.classifier_config["random_state"] = 42
@@ -155,7 +156,7 @@ def test_log_experiment_result_uses_multiclass_strategy(
 ) -> None:
     log_params = MagicMock()
     monkeypatch.setattr(tracking.mlflow, "log_params", log_params)
-    for name in ("set_tags", "log_metrics", "log_figure", "log_artifact"):
+    for name in ("set_tags", "log_metrics", "log_figure", "log_artifact", "log_dict"):
         monkeypatch.setattr(tracking.mlflow, name, MagicMock())
     monkeypatch.setattr(tracking.mlflow.sklearn, "log_model", MagicMock())
     result = replace(mock_training_result, threshold=None, threshold_data="N/A")
@@ -236,6 +237,7 @@ def test_log_experiment_result_trusts_selected_use_case_feature_builder(
     monkeypatch.setattr(tracking.mlflow, "log_metrics", MagicMock())
     monkeypatch.setattr(tracking.mlflow, "log_figure", MagicMock())
     monkeypatch.setattr(tracking.mlflow, "log_artifact", MagicMock())
+    monkeypatch.setattr(tracking.mlflow, "log_dict", MagicMock())
     monkeypatch.setattr(tracking.mlflow.sklearn, "log_model", mock_log_model)
 
     tracking.log_experiment_result(

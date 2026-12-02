@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import math
+from dataclasses import asdict
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -11,6 +12,7 @@ from mlflow.exceptions import MlflowException
 from mlflow.models.model import ModelInfo
 
 from mlkit.config.settings import RuntimeSettings
+from mlkit.models.catalog import MODEL_CATALOG
 from mlkit.use_cases import UseCase
 
 logger = logging.getLogger(__name__)
@@ -160,10 +162,11 @@ def log_experiment_result(
         class_parameters["class_metric_profile"] = "macro_ovr"
     mlflow.log_params(class_parameters)
     # log invocation parameters
+    promotion_enabled = register_model and promote_model
     invocation_parameters: dict[str, bool] = {
         "model_tuning_enabled": tune_model,
         "model_registration_enabled": register_model,
-        "model_promotion_enabled": register_model and promote_model,
+        "model_promotion_enabled": promotion_enabled,
     }
     mlflow.log_params(invocation_parameters)
     # log promotion parameters
@@ -209,5 +212,23 @@ def log_experiment_result(
 
     logger.info("Logging training configuration artifact '%s'.", config_file_path)
     mlflow.log_artifact(config_file_path, artifact_path="config")
+    resolved = asdict(config)
+    resolved["effective_seeds"] = {
+        "training": config.training_seed,
+        "classifier": config.classifier_seed,
+    }
+    resolved["effective_model"] = result.classifier_config
+    resolved["effective_lifecycle"] = {
+        "registration_enabled": register_model,
+        "promotion_enabled": promotion_enabled,
+    }
+    if tune_model:
+        resolved["search_space"] = MODEL_CATALOG[config.model.classifier][
+            "search_space"
+        ]
+    mlflow.log_dict(
+        dictionary=resolved,
+        artifact_file="config/resolved_training.json",
+    )
 
     return model_info

@@ -17,15 +17,39 @@ split:
 
 model:
   classifier: lr
-  register_model: true
-  promote_model: false
+  classifier_params:
+    max_iter: 200
+
+preprocessing:
+  numeric_impute_strategy: median
+  categorical_impute_strategy: most_frequent
 
 training:
   n_jobs: 16
-  tune_model: false
+
+tuning:
+  enabled: false
+  n_trials: 32
+  n_splits: 4
+  metric: roc_auc
 
 calibration:
   method: isotonic
+  n_splits: 3
+  n_bins: 10
+
+registration:
+  enabled: true
+
+promotion:
+  enabled: false
+  min_delta: 0.005
+  metric_weights:
+    roc_auc: 0.2
+    pr_auc: 0.2
+    f1: 0.2
+    brier_score: 0.2
+    calibration_error: 0.2
 
 monitoring:
   sample_date: '2026-11-01'

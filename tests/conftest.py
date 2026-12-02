@@ -186,6 +186,8 @@ def config_factory() -> Callable[..., TrainingConfig]:
     def _create(**overrides) -> TrainingConfig:
 
         config = TrainingConfig(
+            use_case="binary_uc",
+            split_name="temporal",
             preprocessing=PreprocessingConfig(
                 numeric_impute_strategy="mean",
                 categorical_impute_strategy="most_frequent",
@@ -409,8 +411,10 @@ def sample_config_yaml(mlflow_test_setup: dict[str, Any]) -> Path:
     config_path.write_text(
         yaml.safe_dump(
             {
+                "use_case": "binary_uc",
+                "split": {"name": "integration"},
                 "random_state": 26,
-                "seed_overrides": {"classifier": 42},
+                "seeds": {"classifier": 42},
                 "model": {
                     "classifier": "lr",
                     "classifier_params": {},
@@ -486,10 +490,7 @@ def registered_model(
     )
 
     result = train.run_training_job(
-        use_case=use_case,
-        config_file=sample_config_yaml.name,
-        split_name=split_name,
-        config_dir=tmp_path,
+        config_file=sample_config_yaml,
         tracking_uri=tracking_uri,
         artifact_dir=artifact_dir,
         register_model=True,

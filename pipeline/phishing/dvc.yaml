@@ -1,5 +1,5 @@
 vars:
-  - ../phishing.yaml
+  - params.yaml
 
 stages:
   fetch_and_prepare_uci:
@@ -15,10 +15,11 @@ stages:
     deps:
       - src/mlkit
       - use_cases/src/use_cases/${use_case}
+      - use_cases/pyproject.toml
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/phishing.yaml:
+      - pipeline/phishing/params.yaml:
           - dataset_id
           - use_case
     outs:
@@ -40,11 +41,12 @@ stages:
     deps:
       - data/${use_case}/prepared.parquet
       - use_cases/src/use_cases/${use_case}
+      - use_cases/pyproject.toml
       - src/mlkit
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/phishing.yaml:
+      - pipeline/phishing/params.yaml:
           - use_case
           - split
           - random_state
@@ -56,32 +58,25 @@ stages:
     cmd: >-
       DATA_DIR=$PWD/data/${use_case}
       uv run mlkit train
-      --use_case ${use_case}
-      --config ${model.classifier}.yaml
-      --random_state ${random_state}
-      --training_random_state ${seeds.training}
-      --classifier_random_state ${seeds.classifier}
-      --split_name ${split.name}
-      --calibration_method ${calibration.method}
-      --n_jobs ${training.n_jobs}
-      --tune-model ${training.tune_model}
-      --register-model ${model.register_model}
-      --promote-model ${model.promote_model}
+      --config pipeline/phishing/params.yaml
     deps:
       - data/${use_case}/splits
       - src/mlkit
       - use_cases/src/use_cases/${use_case}
-      - src/config/${model.classifier}.yaml
+      - use_cases/pyproject.toml
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/phishing.yaml:
+      - pipeline/phishing/params.yaml:
           - use_case
           - model
+          - preprocessing
+          - training
+          - tuning
+          - calibration
+          - registration
+          - promotion
           - split.name
-          - calibration.method
-          - training.n_jobs
-          - training.tune_model
           - random_state
           - seeds.training
           - seeds.classifier
@@ -102,10 +97,11 @@ stages:
       - data/${use_case}/manifests/${use_case}-${model.classifier}-${split.name}.json
       - src/mlkit
       - use_cases/src/use_cases/${use_case}
+      - use_cases/pyproject.toml
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/phishing.yaml:
+      - pipeline/phishing/params.yaml:
           - use_case
           - model.classifier
           - split.name

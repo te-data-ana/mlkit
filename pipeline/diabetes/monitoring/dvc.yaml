@@ -1,5 +1,5 @@
 vars:
-  - ../../diabetes.yaml
+  - ../params.yaml
 
 stages:
   batch_predict:
@@ -21,7 +21,7 @@ stages:
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/diabetes.yaml:
+      - pipeline/diabetes/params.yaml:
           - use_case
           - model.classifier
           - split.name
@@ -52,7 +52,7 @@ stages:
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/diabetes.yaml:
+      - pipeline/diabetes/params.yaml:
           - use_case
           - model.classifier
           - split.name

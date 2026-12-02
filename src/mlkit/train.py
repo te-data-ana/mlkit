@@ -5,6 +5,7 @@ import subprocess
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 import mlflow
 
@@ -41,49 +42,43 @@ from mlkit.use_cases import get_use_case
 
 
 def run_training_job(
-    use_case: str,
-    config_file: str,
-    split_name: str,
-    config_dir: Path | None = None,
+    config_file: str | Path,
     split_dir: Path | None = None,
     tracking_uri: str | None = None,
     artifact_dir: Path | None = None,
-    calibration_method: str = "none",
-    n_jobs: int = 1,
-    tune_model: bool = False,
-    register_model: bool = False,
-    promote_model: bool = False,
+    calibration_method: str | None = None,
+    n_jobs: int | None = None,
+    tune_model: bool | None = None,
+    register_model: bool | None = None,
+    promote_model: bool | None = None,
     write_manifest: bool = True,
     *,
     settings: RuntimeSettings | None = None,
     random_state: int | None = None,
-    training_random_state: int | None = None,
-    classifier_random_state: int | None = None,
+    training_random_state: int | Literal["inherit"] | None = None,
+    classifier_random_state: int | Literal["inherit"] | None = None,
 ) -> TrainingResult:
     """Run the configured training, tracking, registration, and promotion flow.
 
     Args:
-        use_case: Required name of the registered use-case contract.
-        config_file: Training configuration YAML filename.
-        split_name: Prefix of the prepared cohort Parquet files.
-        config_dir: Directory containing the training configuration.
+        config_file: Path to the experiment configuration YAML.
         split_dir: Directory containing the prepared split files.
         tracking_uri: Optional MLflow tracking URI.
         artifact_dir: Directory used for training artifacts.
-        calibration_method: Calibration method for this run (default: "none").
+        calibration_method: Optional calibration method override.
             Options are "none", "sigmoid", or "isotonic".
-        n_jobs: Total CPU job budget for this run (default: 1).
-        tune_model: Whether to run hyperparameter tuning (default: False).
-        register_model: Whether to register the trained model (default: False).
-        promote_model: Whether to promote a registered model (default: False).
+        n_jobs: Optional CPU job budget override.
+        tune_model: Optional tuning override.
+        register_model: Optional registration override.
+        promote_model: Optional promotion override.
         write_manifest: Boolean flag for writing manifest JSON file, which
             contains experiment details like run and registered model version
             (default: True).
         settings: Runtime snapshot used for unspecified directories and
             tracking locations.
         random_state: Optional root seed overriding the training config.
-        training_random_state: Optional tuning and cross-validation seed.
-        classifier_random_state: Optional classifier seed.
+        training_random_state: Tuning/CV seed override or ``inherit``.
+        classifier_random_state: Classifier seed override or ``inherit``.
 
     Returns:
         TrainingResult containing the fitted pipeline, metrics, classifier
@@ -106,27 +101,7 @@ def run_training_job(
     configure_logging()
     logger = logging.getLogger(__name__)
 
-    if not isinstance(calibration_method, str) or calibration_method not in {
-        "none",
-        "sigmoid",
-        "isotonic",
-    }:
-        raise ValueError(
-            "Calibration method must be one of 'none', 'sigmoid', or 'isotonic'."
-        )
-    if type(n_jobs) is not int or n_jobs == 0 or n_jobs < -1:
-        raise ValueError("n_jobs must be a positive integer or -1.")
-    if (
-        type(register_model) is not bool
-        or type(promote_model) is not bool
-        or type(tune_model) is not bool
-    ):
-        raise TypeError(
-            "register_model, promote_model, and tune_model must be booleans."
-        )
-
     settings = settings or RuntimeSettings()
-    resolved_config_dir = config_dir if config_dir is not None else settings.config_dir
     resolved_split_dir = (
         split_dir if split_dir is not None else settings.data_dir / "splits"
     )
@@ -138,53 +113,78 @@ def run_training_job(
     )
 
     try:
-        config, config_file_path = load_config(
-            file=config_file, path=resolved_config_dir
+        config, config_file_path = load_config(file=config_file)
+        config = replace(
+            config,
+            random_state=config.random_state if random_state is None else random_state,
+            n_jobs=config.n_jobs if n_jobs is None else n_jobs,
+            register_model=(
+                config.register_model if register_model is None else register_model
+            ),
+            seed_overrides=replace(
+                config.seed_overrides,
+                training=(
+                    config.seed_overrides.training
+                    if training_random_state is None
+                    else None
+                    if training_random_state == "inherit"
+                    else training_random_state
+                ),
+                classifier=(
+                    config.seed_overrides.classifier
+                    if classifier_random_state is None
+                    else None
+                    if classifier_random_state == "inherit"
+                    else classifier_random_state
+                ),
+            ),
+            tuning=replace(
+                config.tuning,
+                enabled=config.tuning.enabled if tune_model is None else tune_model,
+            ),
+            calibration=replace(
+                config.calibration,
+                method=(
+                    config.calibration.method
+                    if calibration_method is None
+                    else calibration_method
+                ),
+            ),
+            promotion=replace(
+                config.promotion,
+                enabled=(
+                    config.promotion.enabled if promote_model is None else promote_model
+                ),
+            ),
         )
-        if any(
-            seed is not None
-            for seed in (random_state, training_random_state, classifier_random_state)
-        ):
-            config = replace(
-                config,
-                random_state=(
-                    config.random_state if random_state is None else random_state
-                ),
-                seed_overrides=replace(
-                    config.seed_overrides,
-                    training=(
-                        config.seed_overrides.training
-                        if training_random_state is None
-                        else training_random_state
-                    ),
-                    classifier=(
-                        config.seed_overrides.classifier
-                        if classifier_random_state is None
-                        else classifier_random_state
-                    ),
-                ),
-            )
+
+        split_name = config.split_name
+        n_jobs = config.n_jobs
+        calibration_method = config.calibration.method
+        tune_model = config.tuning.enabled
+        register_model = config.register_model
+        promote_model = config.promotion.enabled
         classifier_alias = config.model.classifier
-        selected_use_case = get_use_case(use_case)
-        experiment_name = f"{selected_use_case.name}-{split_name}"
-        model_name = f"{selected_use_case.name}-model"
-        run_name = f"{selected_use_case.name}-{classifier_alias}-{split_name}"
+        use_case = get_use_case(config.use_case)
+        experiment_name = f"{use_case.name}-{split_name}"
+        model_name = f"{use_case.name}-model"
+        run_name = f"{use_case.name}-{classifier_alias}-{split_name}"
         manifest_file = settings.data_dir / f"manifests/{run_name}.json"
 
         split_metadata_path = resolved_split_dir / f"{split_name}.json"
         metadata = load_split_metadata(split_metadata_path)
-        if metadata.strategy != selected_use_case.split_strategy:
+        if metadata.strategy != use_case.split_strategy:
             raise ValueError(
                 f"Split metadata '{split_metadata_path}' uses {metadata.strategy!r}, "
-                f"but use case '{use_case}' requires "
-                f"{selected_use_case.split_strategy!r}."
+                f"but use case '{config.use_case}' requires "
+                f"{use_case.split_strategy!r}."
             )
 
         logger.info("Loaded training configuration from '%s'.", config_file_path)
         logger.info(
             "Configured classifier alias '%s' with class selection strategy '%s'.",
             classifier_alias,
-            selected_use_case.class_selection_strategy,
+            use_case.class_selection_strategy,
         )
         logger.info(
             "Model registration is %s; model promotion is %s.",
@@ -193,7 +193,7 @@ def run_training_job(
         )
 
         fit_df, validation_df, test_df = load_and_validate_training_splits(
-            use_case=selected_use_case,
+            use_case=use_case,
             split_name=split_name,
             split_dir=resolved_split_dir,
             metadata=metadata,
@@ -241,7 +241,7 @@ def run_training_job(
             logger.info("Started MLflow run '%s'.", run_id)
             mlflow.set_tags(
                 {
-                    "config_file": config_file,
+                    "config_file": str(config_file),
                     "run_name": run_name,
                     "classifier": classifier_alias,
                     "split_name": split_name,
@@ -270,7 +270,7 @@ def run_training_job(
             model_params_override = None
             if tune_model:
                 tuning_result = optimize_hyperparameters(
-                    use_case=selected_use_case,
+                    use_case=use_case,
                     config=config,
                     train_df=fit_df,
                     n_jobs=n_jobs,
@@ -303,7 +303,7 @@ def run_training_job(
                     "classifier parameters."
                 )
             result = train_model(
-                use_case=selected_use_case,
+                use_case=use_case,
                 config=config,
                 fit_df=fit_df,
                 validation_df=validation_df,
@@ -320,7 +320,7 @@ def run_training_job(
                 5,
             )
             model_info = log_experiment_result(
-                use_case=selected_use_case,
+                use_case=use_case,
                 result=result,
                 config=config,
                 config_file_path=config_file_path,
@@ -348,11 +348,11 @@ def run_training_job(
 
                 if champion:
                     logger.info("Retrieving metric for current champion model.")
-                    if len(selected_use_case.target_classes) > 2:
+                    if len(use_case.target_classes) > 2:
                         registry.validate_multiclass_comparison(
                             run_id=champion.run_id,
-                            expected_use_case=selected_use_case.name,
-                            target_classes=selected_use_case.target_classes,
+                            expected_use_case=use_case.name,
+                            target_classes=use_case.target_classes,
                         )
                     champion_metrics = registry.get_metrics_by_alias(
                         model_name=model_name,
@@ -427,29 +427,29 @@ def run_training_job(
                     run_end=run_end,
                 ),
                 model=ManifestModel(
-                    use_case=selected_use_case.name,
+                    use_case=use_case.name,
                     model_name=model_name,
                     model_version=registered_model_version,
                     model_reference=LoggedModelReference.from_model_info(model_info),
-                    description=selected_use_case.description,
+                    description=use_case.description,
                 ),
                 data=ManifestData(
-                    target_column=selected_use_case.target_column,
-                    time_column=selected_use_case.time_column,
+                    target_column=use_case.target_column,
+                    time_column=use_case.time_column,
                     split_name=split_name,
                     split_metadata=split_metadata,
                 ),
                 training=ManifestTraining(
                     classifier_name=result.classifier_config["model_name"],
                     classifier_alias=classifier_alias,
-                    target_classes=selected_use_case.target_classes,
+                    target_classes=use_case.target_classes,
                     feature_count=len(result.feature_names_out),
                     feature_names_in=result.feature_names_in,
                     feature_names_out=result.feature_names_out,
                     calibration=calibration_method,
                     n_jobs=n_jobs,
                     tuning_enabled=tune_model,
-                    class_selection_strategy=selected_use_case.class_selection_strategy,
+                    class_selection_strategy=use_case.class_selection_strategy,
                     threshold_data=result.threshold_data,
                     threshold=result.threshold,
                 ),
@@ -497,8 +497,7 @@ def run_training_job(
         return result
     except Exception:
         logger.exception(
-            "Training job failed while processing config '%s' and split '%s'.",
+            "Training job failed while processing config '%s'.",
             config_file,
-            split_name,
         )
         raise

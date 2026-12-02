@@ -42,6 +42,7 @@ data/*/monitoring/
 data/*/partitioned/
 data/*/predictions/
 data/*/raw/uci/
+data/*/sample_predictions/
 data/*/splits/
 *.csv
 *.json

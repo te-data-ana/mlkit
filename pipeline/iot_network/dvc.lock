@@ -16,12 +16,12 @@ stages:
     deps:
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
+      md5: 9a7a7e76c94376c663b00dbc6e2050fe
+      size: 2354
     - path: src/mlkit
       hash: md5
-      md5: aa5a225764d2cf1220693fb82ce700c0.dir
-      size: 307167
+      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
+      size: 315250
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -37,7 +37,7 @@ stages:
       md5: 8a5a5f611096c7029936e42e0cac94fe
       size: 403259
     params:
-      pipeline/iot_network.yaml:
+      pipeline/iot_network/params.yaml:
         dataset_id: 942
         use_case: iot_network
     outs:
@@ -62,12 +62,12 @@ stages:
       size: 6757551
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
+      md5: 9a7a7e76c94376c663b00dbc6e2050fe
+      size: 2354
     - path: src/mlkit
       hash: md5
-      md5: aa5a225764d2cf1220693fb82ce700c0.dir
-      size: 307167
+      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
+      size: 315250
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -83,7 +83,7 @@ stages:
       md5: 8a5a5f611096c7029936e42e0cac94fe
       size: 403259
     params:
-      pipeline/iot_network.yaml:
+      pipeline/iot_network/params.yaml:
         random_state: 42
         seeds.split: inherit
         split:
@@ -99,11 +99,8 @@ stages:
       size: 10018072
       nfiles: 5
   train_model:
-    cmd: DATA_DIR=$PWD/data/iot_network uv run mlkit train --use_case
-      iot_network --config lr.yaml --random_state 42 --training_random_state
-      inherit --classifier_random_state inherit --split_name oos-42
-      --calibration_method none --n_jobs 16 --tune-model false --register-model
-      true --promote-model false
+    cmd: DATA_DIR=$PWD/data/iot_network uv run mlkit train --config
+      pipeline/iot_network/params.yaml
     deps:
     - path: data/iot_network/splits
       hash: md5
@@ -112,16 +109,12 @@ stages:
       nfiles: 5
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
-    - path: src/config/lr.yaml
-      hash: md5
-      md5: ee6905fb6edc43e9777e1cdc56b6cd74
-      size: 415
+      md5: 9a7a7e76c94376c663b00dbc6e2050fe
+      size: 2354
     - path: src/mlkit
       hash: md5
-      md5: aa5a225764d2cf1220693fb82ce700c0.dir
-      size: 307167
+      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
+      size: 315250
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -137,24 +130,46 @@ stages:
       md5: 8a5a5f611096c7029936e42e0cac94fe
       size: 403259
     params:
-      pipeline/iot_network.yaml:
-        calibration.method: none
+      pipeline/iot_network/params.yaml:
+        calibration:
+          method: none
+          n_splits: 3
+          n_bins: 10
         model:
           classifier: lr
-          register_model: true
-          promote_model: false
+          classifier_params:
+            max_iter: 200
+        preprocessing:
+          numeric_impute_strategy: median
+          categorical_impute_strategy: most_frequent
+        promotion:
+          enabled: false
+          min_delta: 0.005
+          metric_weights:
+            roc_auc: 0.2
+            pr_auc: 0.2
+            f1: 0.2
+            brier_score: 0.2
+            calibration_error: 0.2
         random_state: 42
+        registration:
+          enabled: true
         seeds.classifier: inherit
         seeds.training: inherit
         split.name: oos-42
-        training.n_jobs: 16
-        training.tune_model: false
+        training:
+          n_jobs: 16
+        tuning:
+          enabled: false
+          n_trials: 32
+          n_splits: 4
+          metric: roc_auc
         use_case: iot_network
     outs:
     - path: data/iot_network/manifests
       hash: md5
-      md5: 8026b34fcc993f34a232a9a49a8ee9e7.dir
-      size: 7309
+      md5: ad9eb749ee1d30dbbb58edd2c2df1a43.dir
+      size: 7311
       nfiles: 1
   batch_predict:
     cmd: DATA_DIR=$PWD/data/iot_network uv run mlkit batch-predict --use_case
@@ -164,20 +179,20 @@ stages:
     deps:
     - path: data/iot_network/manifests/iot_network-lr-oos-42.json
       hash: md5
-      md5: f87d7347ec7dc0d6205f63cc8d979ba2
-      size: 7309
+      md5: 3e8fb1f47c7cd817f6abdf84ffb5faa5
+      size: 7311
     - path: data/iot_network/splits/oos-42_test.parquet
       hash: md5
       md5: 2cbaba529ffc2a3f3ee90e5991e3826e
       size: 2035189
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
+      md5: 9a7a7e76c94376c663b00dbc6e2050fe
+      size: 2354
     - path: src/mlkit
       hash: md5
-      md5: aa5a225764d2cf1220693fb82ce700c0.dir
-      size: 307167
+      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
+      size: 315250
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -193,13 +208,13 @@ stages:
       md5: 8a5a5f611096c7029936e42e0cac94fe
       size: 403259
     params:
-      pipeline/iot_network.yaml:
+      pipeline/iot_network/params.yaml:
         model.classifier: lr
         split.name: oos-42
         use_case: iot_network
     outs:
     - path: data/iot_network/predictions
       hash: md5
-      md5: e6392618c22c2230c4d3215287e0d550.dir
+      md5: 1ecd3a41b3cd5317980963d1914d89ff.dir
       size: 4938779
       nfiles: 1

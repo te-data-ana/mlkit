@@ -1,6 +1,6 @@
 [project]
 name = "mlkit"
-version = "0.3.0"
+version = "0.4.0"
 description = "Personal ML engineering and MLOps toolkit for building reusable machine learning solutions and continuously evolving production-grade practices."
 readme = "README.md"
 license = "MIT"
@@ -81,6 +81,7 @@ markers = [
     "unit: fast isolated tests",
     "smoke: quick integration tests",
     "integration: end-to-end workflow tests",
+    "dvc: isolated tests for DVC pipelines",
     "usecase: isolated tests for use-cases",
 ]
 

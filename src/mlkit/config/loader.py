@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -11,21 +12,32 @@ from mlkit.config.schemas import (
     TrainingSeedOverrides,
     TuningConfig,
 )
-from mlkit.config.settings import RuntimeSettings
+from mlkit.config.seeds import validate_seed
+
+
+def _section(raw: dict[str, Any], name: str) -> dict[str, Any]:
+    value = raw.get(name, {})
+    if not isinstance(value, dict):
+        raise TypeError(f"Configuration section '{name}' must be a mapping.")
+    return value
+
+
+def _seed(value: Any, name: str) -> int | None:
+    if value == "inherit":
+        return None
+    try:
+        return validate_seed(value)
+    except ValueError as exc:
+        raise ValueError(f"Invalid seed '{name}': {exc}") from exc
 
 
 def load_config(
-    file: str,
-    path: Path | None = None,
-    *,
-    settings: RuntimeSettings | None = None,
+    file: str | Path,
 ) -> tuple[TrainingConfig, Path]:
     """Load a YAML training configuration into typed dataclasses.
 
     Args:
-        file: Configuration filename.
-        path: Directory containing the configuration file.
-        settings: Runtime snapshot used when no path is supplied.
+        file: Path to the experiment configuration.
 
     Returns:
         A tuple containing the parsed ``TrainingConfig`` and the configuration
@@ -33,23 +45,76 @@ def load_config(
 
     Raises:
         FileNotFoundError: If the configuration file does not exist.
-        KeyError: If a required configuration section is missing.
+        TypeError: If a section has the wrong type or unexpected fields.
+        ValueError: If required settings are missing or invalid.
         yaml.YAMLError: If the file contains invalid YAML.
     """
-    resolved_path = (
-        path if path is not None else (settings or RuntimeSettings()).config_dir
-    )
-
-    config_file_path = resolved_path / file
-    with open(config_file_path) as f:
+    config_file_path = Path(file).expanduser().resolve()
+    with config_file_path.open(encoding="utf-8") as f:
         raw = yaml.safe_load(f)
+    if not isinstance(raw, dict):
+        raise TypeError(f"Configuration '{config_file_path}' must be a mapping.")
+    allowed = {
+        "use_case",
+        "dataset_id",
+        "random_state",
+        "seeds",
+        "split",
+        "model",
+        "preprocessing",
+        "training",
+        "tuning",
+        "calibration",
+        "registration",
+        "promotion",
+        "monitoring",
+    }
+    unknown = set(raw) - allowed
+    if unknown:
+        raise ValueError(
+            f"Unknown configuration fields: {', '.join(sorted(map(str, unknown)))}."
+        )
+    use_case = raw.get("use_case")
+    if not isinstance(use_case, str) or not use_case:
+        raise ValueError("Configuration use_case must be nonempty text.")
+    split = _section(raw, "split")
+    split_name = split.get("name")
+    if not isinstance(split_name, str) or not split_name:
+        raise ValueError("Configuration split.name must be nonempty text.")
+    seeds = _section(raw, "seeds")
+    unknown_seeds = set(seeds) - {
+        "preparation",
+        "split",
+        "training",
+        "classifier",
+        "monitoring",
+    }
+    if unknown_seeds:
+        raise ValueError(f"Unknown seeds: {', '.join(sorted(unknown_seeds))}.")
+    for name, value in seeds.items():
+        _seed(value, name)
+    from mlkit.models.catalog import MODEL_CATALOG
 
+    model = ClassifierConfig(**_section(raw, "model"))
+    if model.classifier not in MODEL_CATALOG:
+        raise ValueError(f"Unknown classifier '{model.classifier}'.")
+    training = _section(raw, "training")
+    registration = _section(raw, "registration")
+    if set(training) - {"n_jobs"} or set(registration) - {"enabled"}:
+        raise ValueError("Unknown training or registration configuration field.")
     return TrainingConfig(
-        model=ClassifierConfig(**raw["model"]),
+        model=model,
+        use_case=use_case,
+        split_name=split_name,
+        n_jobs=training.get("n_jobs", 1),
+        register_model=registration.get("enabled", False),
         random_state=raw.get("random_state", 26),
-        seed_overrides=TrainingSeedOverrides(**raw.get("seed_overrides", {})),
-        preprocessing=PreprocessingConfig(**raw["preprocessing"]),
-        tuning=TuningConfig(**raw.get("tuning", {})),
-        calibration=CalibrationConfig(**raw.get("calibration", {})),
-        promotion=PromotionConfig(**raw.get("promotion", {})),
+        seed_overrides=TrainingSeedOverrides(
+            training=_seed(seeds.get("training", "inherit"), "training"),
+            classifier=_seed(seeds.get("classifier", "inherit"), "classifier"),
+        ),
+        preprocessing=PreprocessingConfig(**_section(raw, "preprocessing")),
+        tuning=TuningConfig(**_section(raw, "tuning")),
+        calibration=CalibrationConfig(**_section(raw, "calibration")),
+        promotion=PromotionConfig(**_section(raw, "promotion")),
     ), config_file_path

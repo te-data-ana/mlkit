@@ -9,13 +9,7 @@ from mlkit.config.schemas import PromotionConfig
 
 @pytest.mark.unit
 def test_load_config_returns_config_and_resolved_path(sample_config_yaml: Path) -> None:
-    config_file_name = sample_config_yaml.name
-    config_file_dir = sample_config_yaml.parent
-
-    config, path = load_config(
-        file=config_file_name,
-        path=config_file_dir,
-    )
+    config, path = load_config(file=sample_config_yaml)
 
     assert config.tuning.n_trials == 50
     assert config.calibration.n_splits == 3
@@ -25,28 +19,22 @@ def test_load_config_returns_config_and_resolved_path(sample_config_yaml: Path) 
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
-    "filename",
-    [
-        "config.yaml",
-        "dc.yaml",
-        "dt.yaml",
-        "hgb.yaml",
-        "lr.yaml",
-        "nb.yaml",
-        "rf.yaml",
-        "sample_training_config.yaml",
-    ],
+    "use_case",
+    ["churn", "diabetes", "iot_network", "mushroom", "phishing", "students"],
 )
 def test_shipped_training_configs_have_valid_settings(
-    filename: str,
+    use_case: str,
 ) -> None:
-    config_directory = Path(__file__).resolve().parents[2] / "src" / "config"
-
-    config, _ = load_config(file=filename, path=config_directory)
-    raw_config = yaml.safe_load(
-        (config_directory / filename).read_text(encoding="utf-8")
+    config_file = (
+        Path(__file__).resolve().parents[2] / "pipeline" / use_case / "params.yaml"
     )
+    config, _ = load_config(file=config_file)
+    raw_config = yaml.safe_load(config_file.read_text(encoding="utf-8"))
 
+    assert config.use_case == use_case
+    assert type(config.model.classifier_params) is dict
+    assert type(config.register_model) is bool
+    assert type(config.promotion.enabled) is bool
     assert raw_config["random_state"] == config.random_state
     assert config.tuning.n_trials >= 1
     assert config.calibration.n_splits >= 2
@@ -66,5 +54,43 @@ def test_training_rejects_classifier_seed_in_model_params(
     raw = yaml.safe_load(sample_config_yaml.read_text())
     raw["model"]["classifier_params"]["random_state"] = 3
     sample_config_yaml.write_text(yaml.safe_dump(raw))
-    with pytest.raises(ValueError, match="seed_overrides.classifier"):
-        load_config(sample_config_yaml.name, sample_config_yaml.parent)
+    with pytest.raises(ValueError, match="seeds.classifier"):
+        load_config(file=sample_config_yaml)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("field", "value", "error"),
+    [
+        ("tuning", {"enabled": "false"}, "boolean"),
+        ("calibration", {"method": "temperature"}, "calibration.method"),
+        ("training", {"n_jobs": 0}, "n_jobs"),
+        (
+            "model",
+            {"classifier": "missing", "classifier_params": {}},
+            "Unknown classifier",
+        ),
+        ("seeds", {"training": -1}, "Invalid seed"),
+        ("promotion", {"enabld": True}, "enabld"),
+        ("preprocessing", {"numeric_impute_strategy": "typo"}, "imputation"),
+        ("registration", [], "mapping"),
+    ],
+)
+def test_invalid_experiment_configuration_fails(
+    sample_config_yaml: Path, field: str, value: object, error: str
+) -> None:
+    raw = yaml.safe_load(sample_config_yaml.read_text())
+    raw[field] = value
+    sample_config_yaml.write_text(yaml.safe_dump(raw))
+    with pytest.raises((ValueError, TypeError), match=error):
+        load_config(sample_config_yaml)
+
+
+@pytest.mark.unit
+def test_external_relative_config_path(
+    sample_config_yaml: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(sample_config_yaml.parent)
+    config, path = load_config(Path("training.yaml"))
+    assert path == sample_config_yaml
+    assert config.use_case == "binary_uc"

@@ -15,9 +15,6 @@ class RuntimeSettings(BaseSettings):
         default_factory=Path.cwd, validation_alias="MLKIT_PROJECT_ROOT"
     )
     data_dir: Path = Field(default_factory=lambda data: data["project_root"] / "data")
-    config_dir: Path = Field(
-        default_factory=lambda data: data["project_root"] / "src/config"
-    )
     artifact_dir: Path = Field(
         default_factory=lambda data: data["project_root"] / "artifacts_local"
     )
@@ -35,7 +32,6 @@ class RuntimeSettings(BaseSettings):
     @field_validator(
         "project_root",
         "data_dir",
-        "config_dir",
         "artifact_dir",
         "tracking_dir",
         "logging_dir",

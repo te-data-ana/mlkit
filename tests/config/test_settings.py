@@ -68,7 +68,6 @@ def test_root_and_directory_overrides(
 
     assert settings.project_root == tmp_path / "project"
     assert settings.data_dir == tmp_path / "custom-data"
-    assert settings.config_dir == tmp_path / "project/src/config"
     assert settings.logging_dir == tmp_path / "project/logs_local"
     assert settings.mlflow_tracking_uri == (
         f"sqlite:///{tmp_path / 'project/tracking_local/mlflow.db'}"
@@ -101,7 +100,6 @@ def test_explicit_values_win_and_settings_are_immutable(
 
     assert settings.data_dir == tmp_path / "explicit"
     assert settings.project_root == tmp_path / "explicit-root"
-    assert settings.config_dir == tmp_path / "explicit-root/src/config"
     with pytest.raises(ValidationError):
         settings.data_dir = tmp_path / "changed"
 

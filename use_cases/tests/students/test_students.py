@@ -1,6 +1,7 @@
 """Tests for the UCI students multiclass use case."""
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -153,7 +154,7 @@ def test_students_training_batch_api_and_monitoring(
         for part in ("fit", "validation", "test", "monitoring")
     ]
     config, _ = load_config(
-        "lr.yaml", path=Path(__file__).resolve().parents[3] / "src/config"
+        Path(__file__).resolve().parents[3] / "pipeline/students/params.yaml"
     )
     result = train_model(
         STUDENTS_USE_CASE, config, fit, validation, test, calibration_method="sigmoid"
@@ -208,7 +209,9 @@ def test_students_training_batch_api_and_monitoring(
 
 
 @pytest.mark.integration
-def test_students_registered_model_and_manifest_use_argmax(tmp_path: Path) -> None:
+def test_students_registered_model_and_manifest_use_argmax(
+    tmp_path: Path, experiment_config: Callable[[str], Path]
+) -> None:
     tracking_uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
     settings = RuntimeSettings(
         data_dir=tmp_path,
@@ -219,9 +222,7 @@ def test_students_registered_model_and_manifest_use_argmax(tmp_path: Path) -> No
         STUDENTS_USE_CASE, _frame(300), split_name="s", settings=settings
     )
     result = run_training_job(
-        use_case="students",
-        config_file="lr.yaml",
-        split_name="s",
+        config_file=experiment_config("students"),
         register_model=True,
         settings=settings,
     )

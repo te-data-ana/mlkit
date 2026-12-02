@@ -113,13 +113,13 @@ The [churn pipeline](pipeline/churn/dvc.yaml) adds the selected use case's
 time column, prepares partitioned data, creates a time split, trains a model,
 then scores the held-out cohort. The top-level `use_case` parameter selects a
 registered contract for preparation, splitting, training, and scoring.
-Run-time training options are passed as CLI arguments by the DVC stage. DVC
+Training reads the same experiment file used by DVC. DVC
 tracks stage inputs and outputs; MLflow stores runs, metrics, model artifacts,
 and registered versions. Keep each use case's pipeline and parameters together
 under `pipeline/`, and use explicit pipeline paths when reproducing a workflow.
 
 Optuna tuning is disabled by default in the DVC pipeline; opt in for a run with
-`training.tune_model=true`.
+`tuning.enabled=true`.
 
 The `data/<use_case>/manifests` and `data/<use_case>/predictions` directories
 are persistent DVC outputs. Manifest files are named by
@@ -127,7 +127,7 @@ are persistent DVC outputs. Manifest files are named by
 `{use_case}_{classifier}_{split}`. Repeating a pipeline combination reuses its
 output paths; it does not create a separate archive for each run.
 
-The [pipeline/churn.yaml](pipeline/churn.yaml) DVC parameter preset selects
+The [churn parameters](pipeline/churn/params.yaml) select
 the `churn` use case and configures a 70/10/10/10 temporal split within an
 inclusive date window, using the `lr` classifier. Provide the configured training
 and inference CSVs under `data/<use_case>/raw` before running the pipeline:
@@ -161,8 +161,8 @@ while varying the other inherited seeds with:
 
 ```bash
 uv run dvc exp run --name phishing-new-seed \
-  --set-param pipeline/phishing.yaml:random_state=123 \
-  --set-param pipeline/phishing.yaml:seeds.split=42 \
+  --set-param pipeline/phishing/params.yaml:random_state=123 \
+  --set-param pipeline/phishing/params.yaml:seeds.split=42 \
   pipeline/phishing/dvc.yaml
 ```
 
@@ -192,49 +192,42 @@ named DVC experiment:
 
 ```bash
 uv run dvc exp run --name churn-12m-oot \
-  --set-param pipeline/churn.yaml:use_case=churn \
-  --set-param pipeline/churn.yaml:model.classifier=lr \
-  --set-param pipeline/churn.yaml:split.name=temporal-70-10-10-10 \
-  --set-param 'pipeline/churn.yaml:split.start_date="2025-04-01"' \
-  --set-param pipeline/churn.yaml:split.test_fraction=0.1 \
-  --set-param 'pipeline/churn.yaml:split.end_date="2026-06-30"' \
-  --set-param pipeline/churn.yaml:calibration.method=isotonic \
-  --set-param pipeline/churn.yaml:training.n_jobs=4 \
-  --set-param pipeline/churn.yaml:training.tune_model=true \
-  --set-param pipeline/churn.yaml:model.register_model=true \
+  --set-param pipeline/churn/params.yaml:use_case=churn \
+  --set-param pipeline/churn/params.yaml:model.classifier=lr \
+  --set-param pipeline/churn/params.yaml:split.name=temporal-70-10-10-10 \
+  --set-param 'pipeline/churn/params.yaml:split.start_date="2025-04-01"' \
+  --set-param pipeline/churn/params.yaml:split.test_fraction=0.1 \
+  --set-param 'pipeline/churn/params.yaml:split.end_date="2026-06-30"' \
+  --set-param pipeline/churn/params.yaml:calibration.method=isotonic \
+  --set-param pipeline/churn/params.yaml:training.n_jobs=4 \
+  --set-param pipeline/churn/params.yaml:tuning.enabled=true \
+  --set-param pipeline/churn/params.yaml:registration.enabled=true \
   pipeline/churn/dvc.yaml
 ```
 
-The `use_case` parameter in [pipeline/churn.yaml](pipeline/churn.yaml)
-selects the registered contract and is passed as the required `--use_case`
-argument to training. Training derives the MLflow experiment name as
+The `use_case` parameter in [churn's configuration](pipeline/churn/params.yaml)
+selects the registered contract. Training derives the MLflow experiment name as
 `{use_case}-{split_name}` and registry model name as `{use_case}-model`.
 A registered model receives no alias until it is promoted; successful promotion
 assigns the `champion` alias.
-To add another use case, put its parameter file at `pipeline/<use_case>.yaml`
+To add another use case, put its parameter file at `pipeline/<use_case>/params.yaml`
 and its DVC pipeline in `pipeline/<use_case>/dvc.yaml`. Put monitoring stages in
 `pipeline/<use_case>/monitoring/dvc.yaml`. Use the selected pipeline's explicit
 path with `dvc repro` or `dvc exp run`.
 
-`model.classifier` selects `src/config/{classifier}.yaml`, so each classifier
-alias used by this pipeline must have a matching config file.
-
-The `calibration.method` DVC parameter is passed directly to the training
-command as `--calibration_method`; its default is `none`.
-
-`training.n_jobs` is passed as `--n_jobs` and controls the total CPU job budget:
+`model.classifier` selects a catalog entry; `model.classifier_params` overrides
+its defaults. Choose parameters compatible with the selected classifier.
+`calibration.method` selects calibration; its library default is `none`.
+`training.n_jobs` controls the total CPU job budget:
 use a positive integer or `-1` for all available CPUs, the default is `1`. Only
 the outermost operation in each training phase uses this budget, nested
 estimators use only one job to avoid oversubscription.
 
-`training.tune_model` is also passed as a run-time option and defaults to `false`.
-Set it to `true` to enable Optuna tuning using the budgets in the selected
-classifier YAML.
-
-Registration and promotion default to disabled on direct training calls. The DVC
-`model.register_model` parameter enables registration for this pipeline run.
-The `model.promote_model` parameter enables promotion through the stage's
-`--promote-model` argument. The pipeline scores the logged MLflow model
+Set `tuning.enabled` to `true` to enable Optuna tuning with the configured budget.
+`registration.enabled` and `promotion.enabled` control model lifecycle actions.
+**The provided pipeline configurations enable registration**, including when
+used by direct CLI or Python calls. Use `--no-register-model` to disable it.
+The pipeline scores the logged MLflow model
 artifact, using the exact registered version from the manifest when registration
 is enabled.
 
@@ -291,7 +284,7 @@ uv run dvc repro pipeline/phishing/dvc.yaml
 uv run dvc repro pipeline/phishing/monitoring/dvc.yaml
 ```
 
-The [phishing parameters](pipeline/phishing.yaml) select training and
+The [phishing parameters](pipeline/phishing/params.yaml) select training and
 monitoring settings. The phishing use-case contract selects stratified random
 cross-validation for optional tuning and calibration. Threshold selection uses
 a separate portion of the training data, and the final model is fitted only on
@@ -305,7 +298,7 @@ as an undated reference. The reference summary has six reproducibly shuffled
 baseline chunks without observation dates. API sample dates are simulated,
 so drift results are only a workflow demonstration. Monitoring serves 1,000
 records without replacement and therefore needs at least 1,000 monitoring rows.
-Monitoring requires a registered model (`model.register_model: true`).
+Monitoring requires a registered model (`registration.enabled: true`).
 Phishing API responses, logs, and monitoring datasets use `timestamp` for event
 time.
 
@@ -346,7 +339,7 @@ uv run dvc repro pipeline/students/dvc.yaml
 uv run dvc repro pipeline/students/monitoring/dvc.yaml
 ```
 
-The [parameters](pipeline/students.yaml) configure a stratified split and
+The [parameters](pipeline/students/params.yaml) configure a stratified split and
 training. The monitoring pipeline samples 400 records from the independent
 monitoring cohort; API timestamps are simulated.
 See the [data layout](data/students/README.md).
@@ -373,7 +366,7 @@ Its 20 inputs comprise three measurements and 17 categorical characteristics.
 Missing values in the nine nullable categorical fields remain null in prepared
 data and API requests, and are represented as a separate category inside the
 model. Categorical codes are validated against UCI descriptions and observed
-dataset codes. The [mushroom parameters](pipeline/mushroom.yaml) configure
+dataset codes. The [mushroom parameters](pipeline/mushroom/params.yaml) configure
 stratified splits, training, and monitoring.
 
 ```bash
@@ -405,7 +398,7 @@ model input. The `diabetes_binary` target is not remapped: `0` means no diabetes
 and `1` means prediabetes or diabetes. This is a workflow demonstration, not
 a clinical diagnostic tool.
 
-The [diabetes parameters](pipeline/diabetes.yaml) configure a stratified random
+The [diabetes parameters](pipeline/diabetes/params.yaml) configure a stratified random
 split, training and monitoring. The separate monitoring pipeline requires model
 registration and scores the monitoring cohort in a batch, using the undated
 test predictions as its reference. The batch timestamp is the prediction time,
@@ -438,20 +431,16 @@ and fits the configured pipeline, evaluates it on the test split, and logs the
 run to MLflow.
 
 ```bash
-uv run mlkit train \
-  --use_case churn \
-  --config rf.yaml \
-  --split_name temporal-70-10-10-10
+DATA_DIR=$PWD/data/churn uv run mlkit train \
+  --config pipeline/churn/params.yaml \
+  --no-register-model
 ```
 
-Configuration filenames resolve under `src/config` by default. The default
-split name is `default`. The training configuration controls the classifier,
-preprocessing, calibration fold/bin counts, threshold selection, and tuning
-search parameters.
-
-Run-time arguments control calibration method, CPU job budget and whether
-tuning, model registration and promotion is executed. The latter options
-are disabled by default. The required `--use_case` selects the data contract,
+Config paths may be absolute or relative to the current working directory. The
+experiment configuration selects the use case, split, classifier,
+preprocessing, calibration, tuning and lifecycle settings. Explicit CLI
+options override file values; omitted options leave them unchanged.
+The configured use case selects the data contract,
 with model input `feature_columns` derived from its
 [Pydantic feature schema](#pydantic-feature-schema). Required
 features must be present in the fit, validation and test cohorts.
@@ -464,21 +453,17 @@ use case and
 [model configuration and tracking reference](#model-configuration-and-tracking-reference)
 for configuration details and model behavior.
 
-Python callers can set the same per-run options directly. They default to
-- `calibration_method="none"`,
-- `n_jobs=1`,
-- `tune_model=False`,
-- `register_model=False`,
-- `promote_model=False`.
+Python callers can set the same explicit per-run overrides:
 
 ```python
+from pathlib import Path
+from mlkit.config import RuntimeSettings
 from mlkit.train import run_training_job
 
 run_training_job(
-    use_case="churn",
-    config_file="rf.yaml",
-    split_name="temporal-70-10-10-10",
-    register_model=True,
+    config_file="pipeline/churn/params.yaml",
+    settings=RuntimeSettings(data_dir=Path("data/churn")),
+    register_model=False,
     promote_model=False,
     calibration_method="sigmoid",
     n_jobs=4,
@@ -487,15 +472,16 @@ run_training_job(
 
 #### Tune hyperparameters
 
-Optuna tuning is disabled by default (`tune_model=False`). To enable it,
+Optuna tuning is disabled in the provided configs. To enable it,
 choose a classifier with a catalog search space, set `tune_model=True` in a
 Python call (or pass `--tune-model` in the CLI) and configure the search
-budget in its YAML:
+budget in the experiment YAML:
 
 ```yaml
 random_state: 26
 
 tuning:
+  enabled: true
   n_trials: 64
   n_splits: 4
   metric: roc_auc
@@ -718,7 +704,7 @@ The CSV report is named `monitoring_summary_batch.csv` or
 
 For repeatable cohort selection and MLflow tracking, the separate
 [monitoring pipeline](pipeline/churn/monitoring/dvc.yaml) uses settings from
-[pipeline/churn.yaml](pipeline/churn.yaml):
+[pipeline/churn/params.yaml](pipeline/churn/params.yaml):
 
 ```bash
 uv run dvc repro pipeline/churn/monitoring/dvc.yaml:monitor
@@ -774,8 +760,8 @@ To add another use case:
    `use_cases/pyproject.toml` as an entry point in the `mlkit.use_cases`
    group. The entry-point value must resolve to the `UseCase` instance.
    Calls can also use `register_use_case()` for in-process registration.
-3. Add a training YAML with model settings; pass the registered use case
-   explicitly when invoking training.
+3. Add an experiment YAML with the registered use case, split and model
+   settings, and pass its path when invoking training.
 4. Select the use case explicitly with `--use_case` for data preparation,
    batch prediction, monitoring, serving, and API log ingestion. Dataset and
    API log timestamps use the use case's time column, or `timestamp` when it is
@@ -824,15 +810,10 @@ The churn data contract is validated with Pydantic; see the
 
 ### Configuration and classifiers
 
-Training configurations are YAML files under [src/config](src/config). They
-define classifier parameters, preprocessing strategies, calibration and
-threshold-selection strategy, tuning parameters, and promotion thresholds and
-weights.
-
-Use case, calibration method, job budget, tuning, registration and promotion
-need to be explicitly selected/enabled for each training invocation instead.
-
-Example configurations are provided for `dc`, `dt`, `hgb`, `lr`, `nb`, and `rf`.
+Experiment configurations live under `pipeline/<use_case>/params.yaml` and
+are shared by DVC and training. They separate model parameters, preprocessing,
+tuning, calibration, registration, promotion and monitoring settings.
+Threshold selection is determined by the use-case contract.
 
 The model catalog currently supports:
 
@@ -859,6 +840,9 @@ custom feature engineering before preprocessing and classification.
 Example training configuration:
 
 ```yaml
+use_case: churn
+split:
+  name: temporal-70-10-10-10
 random_state: 26
 
 model:
@@ -870,15 +854,18 @@ preprocessing:
   categorical_impute_strategy: most_frequent
 
 tuning:
+  enabled: false
   n_trials: 64
   n_splits: 4
   metric: roc_auc
 
 calibration:
+  method: none
   n_splits: 3
   n_bins: 10
 
 promotion:
+  enabled: false
   min_delta: 0.005
   metric_weights:
     roc_auc: 0.2
@@ -886,20 +873,21 @@ promotion:
     f1: 0.2
     brier_score: 0.2
     calibration_error: 0.2
+registration:
+  enabled: false
 ```
 
-Pass the required use case with `--use_case` in the CLI or `use_case=` in a
-Python training call. The selected contract supplies the target, time, and
-feature columns used by training.
+The configured use-case contract supplies the target, time, and feature columns.
 
 The training config's `random_state` is the fallback root seed for standalone
 training. The training CLI accepts `--random_state`; Python callers can pass
 `random_state=` to `run_training_job`. Either overrides the config root.
-Optional `seed_overrides.training` and `seed_overrides.classifier` integers in
+Optional `seeds.training` and `seeds.classifier` integers in
 the training config override that root for the respective components. The CLI
 options `--training_random_state` and `--classifier_random_state` (or Python
 arguments with the same names) override those component settings. Omitted
-values or CLI `inherit` leave config overrides in place. Configure classifier
+values leave config overrides in place; explicit CLI `inherit` clears the
+component override. Configure classifier
 randomness through this mechanism, not `model.classifier_params.random_state`.
 Standalone split, synthetic-date preparation, and monitoring commands accept
 `--random_state` and their respective `--split_random_state`,
@@ -907,21 +895,24 @@ Standalone split, synthetic-date preparation, and monitoring commands accept
 Seeds must be integers from 0 to 4294967295.
 
 MLflow logs the root and effective training and applicable classifier seeds;
-the actual random split seed remains in split metadata. The logged config
-artifact is the original file, so consult logged parameters for runtime
-overrides. Seeds alone do not ensure identical results across environments;
+the actual random split seed remains in split metadata. MLflow logs both the
+original file and `config/resolved_training.json`, including effective options,
+seeds, model parameters and, when tuning, the search space. Seeds alone do not
+ensure identical results across environments;
 parallel Optuna trials can also be nondeterministic.
 
-`--n_jobs` sets the total CPU job budget for a run. It defaults to `1`, accepts
-positive integers, and uses `-1` to request all available CPUs. During tuning,
-trials run in parallel while individual estimators use one job; during
-calibration, folds run in parallel while inner estimators use one job. For
-uncalibrated fitting, the classifier uses the budget if it supports `n_jobs`.
+`--n_jobs` overrides the total CPU job budget for a run. The library default is
+`1`; it accepts positive integers, and uses `-1` to request all available CPUs.
+During tuning, trials run in parallel while individual estimators use one job;
+during calibration, folds run in parallel while inner estimators use one job.
+For uncalibrated fitting, the classifier uses the budget if it supports
+`n_jobs`.
 
 ### Calibration
 
-Calibration is selected per run with `--calibration_method` as `none`,
-`sigmoid` (Platt scaling), or `isotonic`; it defaults to `none`. The training
+Calibration is selected by `calibration.method`, optionally overridden per run
+with `--calibration_method`: `none`, `sigmoid` (Platt scaling), or `isotonic`.
+The library default is `none`. The training
 config YAML sets the number of folds and bins used for calibration. For
 calibrated runs of temporal use-cases, `CalibratedClassifierCV` uses expanding
 historical folds: each calibration fold is later than the fold's model-fitting
@@ -962,9 +953,10 @@ and prediction time are computed and recorded.
 
 ### Registry and promotion
 
-Registration and promotion are selected for each run with `--register-model`
-and `--promote-model`; both default to disabled. A run registers an immutable
-model version when registration is enabled.
+Registration and promotion are selected in the experiment configuration and
+can be overridden with `--register-model` and `--promote-model`. The library
+defaults are disabled. A run registers an immutable model version when
+registration is enabled.
 
 Champion promotion compares the weighted score configured in
 `promotion.metric_weights`: ROC AUC, PR AUC, and F1 contribute positively,
@@ -1080,7 +1072,6 @@ Runtime directories can also be overridden:
 | --- | --- | --- |
 | `MLKIT_PROJECT_ROOT` | Current working directory | `/app` |
 | `DATA_DIR` | `data` | `/app/data` |
-| `CONFIG_DIR` | `src/config` | `/app/src/config` |
 | `ARTIFACT_DIR` | `artifacts_local` | `/app/artifacts` |
 | `TRACKING_DIR` | `tracking_local` | `/app/tracking` |
 | `LOGGING_DIR` | `logs_local` | `/app/logs` |
@@ -1088,8 +1079,8 @@ Runtime directories can also be overridden:
 `MLKIT_PROJECT_ROOT` defaults to the current working directory. Each
 individual directory variable overrides its root-derived default; relative
 directory paths are resolved against the current working directory.
-Users must supply the training configuration files under
-`<project root>/src/config` or set `CONFIG_DIR` to their location.
+Training accepts an explicit experiment file path, including a file outside
+the repository. Serving does not require this file.
 
 Explicit function arguments take precedence over settings and environment
 variables. When constructing settings directly, use Python field names such as
@@ -1105,7 +1096,7 @@ both settings together to change the MLflow tracking location.
 ## Run with Docker Compose
 
 The Compose service builds the API image and mounts data, registry state,
-artifacts, logs, and outputs from the repository. It mounts `src/config`
+artifacts, logs, and outputs from the repository. It mounts `pipeline/`
 read-only. Docker Engine and the Compose plugin are required.
 
 ```bash
@@ -1125,7 +1116,8 @@ splits under the mounted `data/` directory, train a model in the same Compose
 environment with:
 
 ```bash
-docker compose run --rm api train --config rf.yaml --split_name temporal-70-10-10-10
+docker compose run --rm -e DATA_DIR=/app/data/churn api train \
+  --config pipeline/churn/params.yaml --no-register-model
 ```
 
 Other CLI commands are available by overriding the default `serve` command,
@@ -1208,7 +1200,6 @@ src/mlkit/             Application package
   serving/             FastAPI service and inference logging
   tracking/            MLflow integration, registry, and manifests
   training/            Training and hyperparameter tuning
-src/config/            YAML training configurations
 use_cases/             Separate use-case workspace package
   src/use_cases/       Churn, diabetes, mushroom, phishing, and other use-case implementations
   tests/               Use-case implementation tests
@@ -1218,12 +1209,12 @@ data/<use_case>/       Per-use-case local data (not stored in Git)
   predictions/         Batch prediction datasets
   raw/                 Local input CSVs
   splits/              Train/test Parquet files
-tests/                  Unit and integration tests
-compose.yaml            Local container stack
-pipeline/              DVC orchestration for different use-cases
-  <use_case>/dvc.yaml  Data preparation, training, and scoring pipeline
-  <use_case>/monitoring/dvc.yaml  Monitoring pipeline
-  <use_case>.yaml      Use-case parameters for training and monitoring pipelines
+tests/                 Unit and integration tests
+compose.yaml           Local container stack
+pipeline/<use_case>/   DVC orchestration for different use-cases
+  dvc.yaml             Data preparation, training, and scoring pipeline
+  monitoring/dvc.yaml  Monitoring pipeline
+  params.yaml          Use-case experiment parameters
 ```
 
 ## Scope and limitations

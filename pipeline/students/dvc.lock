@@ -9,12 +9,12 @@ stages:
     deps:
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
+      md5: 9a7a7e76c94376c663b00dbc6e2050fe
+      size: 2354
     - path: src/mlkit
       hash: md5
-      md5: aa5a225764d2cf1220693fb82ce700c0.dir
-      size: 307167
+      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
+      size: 315250
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -30,7 +30,7 @@ stages:
       md5: 8a5a5f611096c7029936e42e0cac94fe
       size: 403259
     params:
-      pipeline/students.yaml:
+      pipeline/students/params.yaml:
         dataset_id: 697
         use_case: students
     outs:
@@ -55,12 +55,12 @@ stages:
       size: 119171
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
+      md5: 9a7a7e76c94376c663b00dbc6e2050fe
+      size: 2354
     - path: src/mlkit
       hash: md5
-      md5: aa5a225764d2cf1220693fb82ce700c0.dir
-      size: 307167
+      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
+      size: 315250
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -76,7 +76,7 @@ stages:
       md5: 8a5a5f611096c7029936e42e0cac94fe
       size: 403259
     params:
-      pipeline/students.yaml:
+      pipeline/students/params.yaml:
         random_state: 42
         seeds.split: inherit
         split:
@@ -92,11 +92,8 @@ stages:
       size: 200072
       nfiles: 5
   train_model:
-    cmd: DATA_DIR=$PWD/data/students uv run mlkit train --use_case students
-      --config lr.yaml --random_state 42 --training_random_state inherit
-      --classifier_random_state inherit --split_name oos-42 --calibration_method
-      isotonic --n_jobs 16 --tune-model false --register-model true
-      --promote-model false
+    cmd: DATA_DIR=$PWD/data/students uv run mlkit train --config
+      pipeline/students/params.yaml
     deps:
     - path: data/students/splits
       hash: md5
@@ -105,16 +102,12 @@ stages:
       nfiles: 5
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
-    - path: src/config/lr.yaml
-      hash: md5
-      md5: ee6905fb6edc43e9777e1cdc56b6cd74
-      size: 415
+      md5: 9a7a7e76c94376c663b00dbc6e2050fe
+      size: 2354
     - path: src/mlkit
       hash: md5
-      md5: aa5a225764d2cf1220693fb82ce700c0.dir
-      size: 307167
+      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
+      size: 315250
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -130,23 +123,45 @@ stages:
       md5: 8a5a5f611096c7029936e42e0cac94fe
       size: 403259
     params:
-      pipeline/students.yaml:
-        calibration.method: isotonic
+      pipeline/students/params.yaml:
+        calibration:
+          method: isotonic
+          n_splits: 3
+          n_bins: 10
         model:
           classifier: lr
-          register_model: true
-          promote_model: false
+          classifier_params:
+            max_iter: 200
+        preprocessing:
+          numeric_impute_strategy: median
+          categorical_impute_strategy: most_frequent
+        promotion:
+          enabled: false
+          min_delta: 0.005
+          metric_weights:
+            roc_auc: 0.2
+            pr_auc: 0.2
+            f1: 0.2
+            brier_score: 0.2
+            calibration_error: 0.2
         random_state: 42
+        registration:
+          enabled: true
         seeds.classifier: inherit
         seeds.training: inherit
         split.name: oos-42
-        training.n_jobs: 16
-        training.tune_model: false
+        training:
+          n_jobs: 16
+        tuning:
+          enabled: false
+          n_trials: 32
+          n_splits: 4
+          metric: roc_auc
         use_case: students
     outs:
     - path: data/students/manifests
       hash: md5
-      md5: 8d902ba8f4120e572c91cf46dcbfdf10.dir
+      md5: baf199964edb938127146ab89877d2cc.dir
       size: 10420
       nfiles: 1
   batch_predict:
@@ -157,7 +172,7 @@ stages:
     deps:
     - path: data/students/manifests/students-lr-oos-42.json
       hash: md5
-      md5: 3a9fa36e35880db571d15e8a4b4c6b5b
+      md5: 96c152d7c2a7575fc16c665215b27e5f
       size: 10420
     - path: data/students/splits/oos-42_test.parquet
       hash: md5
@@ -165,12 +180,12 @@ stages:
       size: 47537
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
+      md5: 9a7a7e76c94376c663b00dbc6e2050fe
+      size: 2354
     - path: src/mlkit
       hash: md5
-      md5: aa5a225764d2cf1220693fb82ce700c0.dir
-      size: 307167
+      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
+      size: 315250
       nfiles: 51
     - path: use_cases/pyproject.toml
       hash: md5
@@ -186,13 +201,13 @@ stages:
       md5: 8a5a5f611096c7029936e42e0cac94fe
       size: 403259
     params:
-      pipeline/students.yaml:
+      pipeline/students/params.yaml:
         model.classifier: lr
         split.name: oos-42
         use_case: students
     outs:
     - path: data/students/predictions
       hash: md5
-      md5: 8f98c8c6103e61d1a4fae02141aadef5.dir
+      md5: e1ef6610f8ec7afc87a68bbf5fbfa093.dir
       size: 74022
       nfiles: 1

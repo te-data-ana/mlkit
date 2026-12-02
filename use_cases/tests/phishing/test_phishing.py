@@ -163,10 +163,12 @@ def test_phishing_training_uses_one_holdout_with_independent_seeds(
             "7",
         ]
     )
-    source = Path(__file__).resolve().parents[3] / "src/config/lr.yaml"
+    source = Path(__file__).resolve().parents[3] / "pipeline/phishing/params.yaml"
     raw_config = yaml.safe_load(source.read_text(encoding="utf-8"))
     raw_config["random_state"] = 17
-    raw_config["seed_overrides"] = {"training": 31, "classifier": 26}
+    raw_config["seeds"].update({"training": 31, "classifier": 26})
+    raw_config["split"]["name"] = "s"
+    raw_config["registration"]["enabled"] = False
     raw_config["tuning"]["n_trials"] = 1
     raw_config["tuning"]["n_splits"] = 2
     raw_config["calibration"]["n_splits"] = 2
@@ -175,10 +177,7 @@ def test_phishing_training_uses_one_holdout_with_independent_seeds(
     tracking_uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
 
     result = run_training_job(
-        use_case="phishing",
-        config_file=config_path.name,
-        split_name="s",
-        config_dir=tmp_path,
+        config_file=config_path,
         split_dir=tmp_path / "splits",
         tracking_uri=tracking_uri,
         artifact_dir=tmp_path / "artifacts",
@@ -214,6 +213,21 @@ def test_phishing_training_uses_one_holdout_with_independent_seeds(
     assert run.data.params["split_fit_rows"] == "70"
     assert run.data.params["split_validation_rows"] == "10"
     assert run.data.tags["threshold_selection"] == "validation split"
+    resolved_path = client.download_artifacts(
+        run.info.run_id, "config/resolved_training.json", str(tmp_path)
+    )
+    resolved = json.loads(Path(resolved_path).read_text())
+    assert resolved["use_case"] == "phishing"
+    assert resolved["split_name"] == "s"
+    assert resolved["effective_seeds"] == {"training": 37, "classifier": 29}
+    assert resolved["calibration"]["method"] == "sigmoid"
+    assert resolved["tuning"]["enabled"] is True
+    assert resolved["effective_lifecycle"] == {
+        "registration_enabled": False,
+        "promotion_enabled": False,
+    }
+    assert resolved["effective_model"] == result.classifier_config
+    assert "C" in resolved["search_space"]
     manifest = TrainingManifest.read(tmp_path / "manifests/phishing-lr-s.json")
     assert manifest.data.time_column is None
     expected_split_metadata = {
