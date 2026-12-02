@@ -1,0 +1,264 @@
+"""Permutation importance and SHAP diagnostics for fitted classifier pipelines."""
+
+from copy import copy
+from dataclasses import dataclass
+from functools import partial
+from typing import Any
+
+import numpy as np
+import pandas as pd
+import shap
+from matplotlib import pyplot as plt
+from matplotlib.figure import Figure
+from sklearn.base import BaseEstimator, ClassifierMixin
+from sklearn.calibration import CalibratedClassifierCV
+from sklearn.inspection import permutation_importance
+from sklearn.metrics import get_scorer
+from sklearn.pipeline import Pipeline
+from sklearn.utils.validation import check_is_fitted
+
+
+@dataclass(frozen=True)
+class FeatureImportance:
+    """Permutation score decreases for one fitted pipeline or calibration fold."""
+
+    fold: int | None
+    importances: pd.DataFrame
+    scorer: str
+
+
+@dataclass(frozen=True)
+class BeeswarmPlot:
+    """SHAP beeswarm figure for one fitted pipeline or calibration fold."""
+
+    fold: int | None
+    class_label: Any
+    figure: Figure
+
+
+class _TransformedClassifier(ClassifierMixin, BaseEstimator):
+    """Wraps a fitted classifier to match transformed features.
+    Matches the transformed features of a pipeline to the original classifier.
+    Used in permutation importance and SHAP calculations.
+    """
+
+    def __init__(self, estimator: Any, classes: np.ndarray) -> None:
+        self.estimator = estimator
+        self.classes_ = classes
+
+    def fit(self, X: Any, y: Any = None) -> "_TransformedClassifier":
+        raise RuntimeError("The transformed classifier is already fitted.")
+
+    def predict_proba(self, X: Any) -> np.ndarray:
+        return self.estimator.predict_proba(np.asarray(X))
+
+    def predict(self, X: Any) -> np.ndarray:
+        return self.classes_[np.argmax(self.predict_proba(X), axis=1)]
+
+
+def _folds(model: BaseEstimator) -> list[tuple[int | None, Pipeline, Any]]:
+    """Return list of (index, pipeline, fold) for each fold in the model.
+    For non-calibrated models, returns [(None, model, model)].
+    Raises ValueError if pipeline is not as expected.
+    """
+    check_is_fitted(model)
+    if isinstance(model, CalibratedClassifierCV):
+        folds = [
+            (i, fold.estimator, fold)
+            for i, fold in enumerate(model.calibrated_classifiers_)
+        ]
+    else:
+        folds = [(None, model, model)]
+    for _, pipeline, _ in folds:
+        if not isinstance(pipeline, Pipeline) or list(pipeline.named_steps) != [
+            "features",
+            "preprocessor",
+            "classifier",
+        ]:
+            raise ValueError(
+                "Expected a fitted features/preprocessor/classifier pipeline."
+            )
+    return folds
+
+
+def _transformed(
+    pipeline: Pipeline, predictor: Any, X: pd.DataFrame
+) -> tuple[pd.DataFrame, _TransformedClassifier]:
+    """Transform features and wrap the predictor.
+    Returns transformed frame and adapter.
+    """
+    if not isinstance(X, pd.DataFrame) or X.empty or not X.columns.is_unique:
+        raise ValueError("Input must be a nonempty DataFrame with unique columns.")
+    preprocessor = pipeline.named_steps["preprocessor"]
+    values = preprocessor.transform(pipeline.named_steps["features"].transform(X))
+    names = list(preprocessor.get_feature_names_out())
+    if not names or len(set(names)) != len(names):
+        raise ValueError("Transformed feature names must be nonempty and unique.")
+    frame = pd.DataFrame(values, columns=names, index=X.index)
+    if not np.isfinite(frame.to_numpy(dtype=float)).all():
+        raise ValueError("Transformed features must contain only finite numbers.")
+    if predictor is pipeline:
+        transformed_predictor = pipeline.named_steps["classifier"]
+    else:
+        transformed_predictor = copy(predictor)
+        transformed_predictor.estimator = pipeline.named_steps["classifier"]
+    classes = predictor.classes_ if predictor is pipeline else predictor.classes
+    adapter = _TransformedClassifier(transformed_predictor, np.asarray(classes))
+    if not np.allclose(adapter.predict_proba(frame), predictor.predict_proba(X)):
+        raise ValueError("Transformed predictor does not match the fitted model.")
+    return frame, adapter
+
+
+def _class_probability(
+    values: np.ndarray, *, adapter: _TransformedClassifier, index: int
+) -> np.ndarray:
+    """Get class probability for a given index.
+
+    Args:
+        values: Transformed features.
+        adapter: Wrapped classifier.
+        index: Class index.
+
+    Returns:
+        Class probabilities for the given index.
+    """
+    return adapter.predict_proba(values)[:, index]
+
+
+def permutation_feature_importance(
+    model: BaseEstimator,
+    X: pd.DataFrame,
+    y: Any,
+    *,
+    scoring: str | None = None,
+    n_repeats: int = 5,
+    random_state: int = 42,
+) -> list[FeatureImportance]:
+    """Measure held-out permutation score decreases for each transformed feature.
+
+    Args:
+        model: Fitted MLkit pipeline or calibrated pipeline ensemble.
+        X: Independent raw feature rows, not used to fit the model.
+        y: Corresponding ground-truth labels.
+        scoring: Scikit-learn scorer name. Defaults to binary ROC AUC or
+            macro one-vs-rest multiclass ROC AUC.
+        n_repeats: Number of permutations per feature.
+        random_state: Seed used for permutation.
+
+    Returns:
+        One result per calibrated fold, or one result with ``fold=None``.
+        Rows follow transformed feature order and include mean and standard
+        deviation of the score decrease.
+
+    Raises:
+        ValueError: If the model, data, scorer, or repeat count is invalid.
+    """
+    if type(n_repeats) is not int or n_repeats < 1:
+        raise ValueError("n_repeats must be a positive integer.")
+    labels = np.asarray(y)
+    if labels.ndim != 1 or len(labels) != len(X):
+        raise ValueError("y must contain one label per input row.")
+    results = []
+    for fold, pipeline, predictor in _folds(model):
+        frame, adapter = _transformed(pipeline, predictor, X)
+        scorer = scoring or ("roc_auc" if len(adapter.classes_) == 2 else "roc_auc_ovr")
+        get_scorer(scorer)
+        if set(labels) != set(adapter.classes_):
+            raise ValueError("The holdout labels must contain every model class.")
+        values = permutation_importance(
+            adapter,
+            frame,
+            labels,
+            scoring=scorer,
+            n_repeats=n_repeats,
+            random_state=random_state,
+        )
+        results.append(
+            FeatureImportance(
+                fold=fold,
+                importances=pd.DataFrame(
+                    {
+                        "feature": frame.columns,
+                        "mean": values.importances_mean,
+                        "std": values.importances_std,
+                    }
+                ),
+                scorer=scorer,
+            )
+        )
+    return results
+
+
+def shap_beeswarm(
+    model: BaseEstimator,
+    background: pd.DataFrame,
+    X: pd.DataFrame,
+    *,
+    class_label: Any = None,
+    max_background: int = 100,
+    max_samples: int = 100,
+    max_display: int = 10,
+    random_state: int = 42,
+) -> list[BeeswarmPlot]:
+    """Create class-specific SHAP beeswarm figures in probability units.
+
+    Args:
+        model: Fitted MLkit pipeline or calibrated pipeline ensemble.
+        background: Raw rows defining the SHAP background distribution.
+        X: Raw rows to explain.
+        class_label: Class to explain; defaults to the second binary class.
+            Required for multiclass models.
+        max_background: Maximum sampled background rows.
+        max_samples: Maximum sampled explanation rows.
+        max_display: Maximum features displayed.
+        random_state: Seed for row sampling and SHAP permutation.
+
+    Returns:
+        One figure per calibrated fold, or one figure with ``fold=None``.
+
+    Raises:
+        ValueError: If inputs, class, or sampling limits are invalid.
+    """
+    for name, value in (
+        ("max_background", max_background),
+        ("max_samples", max_samples),
+        ("max_display", max_display),
+    ):
+        if type(value) is not int or value < 1:
+            raise ValueError(f"{name} must be a positive integer.")
+    if not isinstance(background, pd.DataFrame) or background.empty:
+        raise ValueError("background must be a nonempty DataFrame.")
+    if not isinstance(X, pd.DataFrame) or X.empty:
+        raise ValueError("X must be a nonempty DataFrame.")
+    background = background.sample(
+        n=min(len(background), max_background), random_state=random_state
+    )
+    X = X.sample(n=min(len(X), max_samples), random_state=random_state)
+    results = []
+    for fold, pipeline, predictor in _folds(model):
+        bg, adapter = _transformed(pipeline, predictor, background)
+        frame, _ = _transformed(pipeline, predictor, X)
+        if list(bg.columns) != list(frame.columns):
+            raise ValueError("Background and explanation features do not match.")
+        classes = adapter.classes_
+        if class_label is None and len(classes) != 2:
+            raise ValueError("class_label is required for multiclass models.")
+        label = classes[1] if class_label is None else class_label
+        matches = np.flatnonzero(classes == label)
+        if len(matches) != 1:
+            raise ValueError(f"Unknown class label: {label!r}.")
+        index = int(matches[0])
+
+        explainer = shap.Explainer(
+            partial(_class_probability, adapter=adapter, index=index),
+            bg,
+            algorithm="permutation",
+            seed=random_state,
+        )
+        explanation = explainer(frame)
+        figure, axes = plt.subplots()
+        shap.plots.beeswarm(
+            explanation, max_display=max_display, ax=axes, show=False, plot_size=None
+        )
+        results.append(BeeswarmPlot(fold=fold, class_label=label, figure=figure))
+    return results

@@ -38,6 +38,56 @@ for how to obtain and track those local inputs.
 
 ## Workflows
 
+### Inspect and select model features
+
+The standalone feature diagnostics operate on transformed model features,
+including engineered and one-hot encoded columns. They do not change the
+default training workflow. Use a selection holdout separate from the fit set,
+then refit and assess the selected model on an untouched test set:
+
+```python
+from sklearn.datasets import load_breast_cancer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import train_test_split
+
+from mlkit.evaluation import permutation_feature_importance, shap_beeswarm
+from mlkit.models import IdentityFeatureBuilder, build_classifier_pipeline
+from mlkit.training import build_selected_pipeline, select_influential_features
+
+X, y = load_breast_cancer(return_X_y=True, as_frame=True)
+X_develop, X_test, y_develop, y_test = train_test_split(
+    X, y, test_size=0.2, stratify=y, random_state=42
+)
+X_fit, X_select, y_fit, y_select = train_test_split(
+    X_develop, y_develop, test_size=0.25, stratify=y_develop, random_state=42
+)
+pipeline = build_classifier_pipeline(
+    LogisticRegression(max_iter=1000), IdentityFeatureBuilder()
+).fit(X_fit, y_fit)
+importance = permutation_feature_importance(pipeline, X_select, y_select)[0]
+selection = select_influential_features(importance, threshold=0.0)
+selected_pipeline = build_selected_pipeline(pipeline, selection).fit(X_fit, y_fit)
+test_auc = roc_auc_score(y_test, selected_pipeline.predict_proba(X_test)[:, 1])
+plots = shap_beeswarm(pipeline, X_fit, X_select, max_background=10, max_samples=10)
+plots[0].figure.savefig("beeswarm.png")
+```
+
+Permutation importance defaults to ROC AUC (macro one-vs-rest for multiclass)
+and accepts another scikit-learn scorer. A positive mean score decrease is a
+configurable heuristic, not a significance test, causal explanation, or
+guarantee that refitting preserves quality; correlated features can mask each
+other. Repeat the final evaluation on data not used for selection.
+
+SHAP beeswarms explain class probabilities using a sampled background; choose
+`class_label` explicitly for multiclass models. Computation can be expensive,
+so `max_background` and `max_samples` bound the sampled rows. Calibrated
+ensembles return separate results for each fitted fold, not an explanation of
+the ensemble as a whole. Folds can have different transformed names: choose a
+compatible subset deliberately before refitting, since missing selected names
+raise an error. Plots are returned as Matplotlib figures; callers should close
+them when finished.
+
 ### Prepare data and create a time-based split
 
 Raw input CSVs belong in `data/<use_case>/raw`. The helper below assigns dates

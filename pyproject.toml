@@ -20,6 +20,7 @@ dependencies = [
     "pydantic>=2.0",
     "pydantic-settings>=2.15.0",
     "scikit-learn>=1.9.0",
+    "shap>=0.54.1",
     # MLflow 3.18 uses SQLAlchemy's noload strategy, deprecated in 2.1.
     "sqlalchemy>=2.0,<2.1",
     # NannyML imports statsmodels as part of its monitoring package.
