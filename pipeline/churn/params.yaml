@@ -10,7 +10,7 @@ seeds:
 
 split:
   name: temporal-70-10-10-10
-  start_date: '2025-04-01'
+  start_date: '2025-01-01'
   end_date: '2026-06-30'
   validation_fraction: 0.1
   test_fraction: 0.1
@@ -26,16 +26,16 @@ preprocessing:
   categorical_impute_strategy: most_frequent
 
 training:
-  n_jobs: 16
+  n_jobs: 8
 
 tuning:
-  enabled: false
+  enabled: true
   n_trials: 32
   n_splits: 4
   metric: roc_auc
 
 feature_selection:
-  enabled: false
+  enabled: true
   threshold: 0.0
   n_repeats: 5
 

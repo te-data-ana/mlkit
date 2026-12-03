@@ -67,7 +67,7 @@ def test_build_multiclass_model_card(
     )
     markdown = ModelCardBuilder().build(config=config_factory(), context=manifest)
     assert "| Class Selection Strategy | argmax |" in markdown
-    assert "| Optimal Class Threshold | Not applicable |" in markdown
+    assert "| Optimal Class Threshold | N/A |" in markdown
     assert "predicted class is the class with the highest probability" in markdown
 
 

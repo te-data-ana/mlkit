@@ -268,8 +268,7 @@ def shap_beeswarm(
                 seed=random_state,
             )
             explanation = explainer(frame)
-            figure, axes = plt.subplots()
-            results.append(BeeswarmPlot(fold=fold, class_label=label, figure=figure))
+            figure, axes = plt.subplots(figsize=(12, max_display * 2 / 3))
             shap.plots.beeswarm(
                 explanation,
                 max_display=max_display,
@@ -277,6 +276,9 @@ def shap_beeswarm(
                 show=False,
                 plot_size=None,
             )
+            figure.tight_layout()
+            figure.subplots_adjust(left=0.35)
+            results.append(BeeswarmPlot(fold=fold, class_label=label, figure=figure))
     except Exception:
         for result in results:
             plt.close(result.figure)

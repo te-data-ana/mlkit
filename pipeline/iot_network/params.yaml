@@ -25,16 +25,16 @@ preprocessing:
   categorical_impute_strategy: most_frequent
 
 training:
-  n_jobs: 16
+  n_jobs: 8
 
 tuning:
-  enabled: false
+  enabled: true
   n_trials: 32
   n_splits: 4
   metric: roc_auc
 
 feature_selection:
-  enabled: false
+  enabled: true
   threshold: 0.0
   n_repeats: 5
 

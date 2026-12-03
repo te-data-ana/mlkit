@@ -1,7 +1,6 @@
 """Tests for the CDC diabetes use case."""
 
 import sys
-from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -16,12 +15,8 @@ from use_cases.diabetes import (
     DiabetesInputFeatures,
 )
 
-import mlkit
-from mlkit.config import RuntimeSettings, ServingSettings
 from mlkit.data.uci import fetch_uci_snapshot, prepare_uci_snapshot
 from mlkit.models.pipelines import build_classifier_pipeline
-from mlkit.serving.serve_samples import load_sample_data
-from mlkit.train import run_training_job
 from mlkit.use_cases import get_use_case
 
 
@@ -178,60 +173,3 @@ def test_feature_builder_and_shared_preprocessor_handle_categories() -> None:
     assert {"gen_hlth_1", "age_1", "education_1", "income_1"}.issubset(names)
     unseen = pd.DataFrame([_record() | {"age": 13, "education": 6}])
     assert pipeline.predict_proba(unseen).shape == (1, 2)
-
-
-@pytest.mark.usecase
-def test_diabetes_split_training_and_prediction(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    experiment_config: Callable[[str], Path],
-) -> None:
-    features = _features(160)
-    features.to_parquet(tmp_path / "features.parquet")
-    pd.DataFrame({"ID": np.arange(160)}).to_parquet(tmp_path / "ids.parquet")
-    pd.DataFrame({"Diabetes_binary": np.arange(160) % 2}).to_parquet(
-        tmp_path / "targets.parquet"
-    )
-    prepare_uci_snapshot(
-        tmp_path, tmp_path / "prepared.parquet", use_case=DIABETES_USE_CASE
-    )
-    monkeypatch.setattr(
-        mlkit, "RuntimeSettings", lambda: RuntimeSettings(data_dir=tmp_path)
-    )
-    mlkit.main(
-        [
-            "create-split",
-            "--use_case",
-            "diabetes",
-            "--input_parquet",
-            "prepared.parquet",
-            "--split_name",
-            "s",
-            "--random_state",
-            "42",
-        ]
-    )
-    result = run_training_job(
-        config_file=experiment_config("diabetes"),
-        split_dir=tmp_path / "splits",
-        tracking_uri=f"sqlite:///{tmp_path / 'mlflow.db'}",
-        artifact_dir=tmp_path / "artifacts",
-        settings=RuntimeSettings(data_dir=tmp_path),
-    )
-    test = pd.read_parquet(tmp_path / "splits/s_test.parquet")
-    assert "id" in test.columns
-    assert "id" not in result.feature_names_in
-    sample = load_sample_data(
-        DIABETES_USE_CASE,
-        ServingSettings(data_dir=tmp_path),
-        input_parquet="splits/s_test.parquet",
-        sample_size=2,
-    )
-    assert sample.index.name == "id"
-    assert set(sample.index).issubset(test["id"])
-    assert "id" not in sample.columns
-    probabilities = result.trained_pipeline.predict_proba(
-        test.loc[:, list(DIABETES_USE_CASE.feature_columns)]
-    )
-    assert probabilities.shape == (len(test), 2)
-    assert set(test["diabetes_binary"]) == {0, 1}

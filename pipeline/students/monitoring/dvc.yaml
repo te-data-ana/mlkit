@@ -12,7 +12,7 @@ stages:
       --use_case ${use_case}
       --input_parquet splits/${split.name}_monitoring.parquet
       --model_manifest manifests/${use_case}-${model.classifier}-${split.name}.json
-      --sample_size 800
+      --sample_size 400
       --random_state ${random_state}
       --monitoring_random_state ${seeds.monitoring}
       --timestamp ${monitoring.sample_date}

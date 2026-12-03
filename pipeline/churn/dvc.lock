@@ -12,17 +12,17 @@ stages:
       size: 23448754
     - path: pyproject.toml
       hash: md5
-      md5: 9a7a7e76c94376c663b00dbc6e2050fe
-      size: 2354
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit/config
       hash: md5
-      md5: 83d1aacda244ca6c3c60d42698d68495.dir
-      size: 15046
+      md5: 30f08986a00c0551d26adcdd30c4765d.dir
+      size: 16532
       nfiles: 6
     - path: src/mlkit/data
       hash: md5
-      md5: 56fc6ce4ca3d917eb664c22e00fd1253.dir
-      size: 47255
+      md5: b4a9b25a16fd07ba32299525cc5ffe3c.dir
+      size: 47191
       nfiles: 9
     - path: src/mlkit/use_cases
       hash: md5
@@ -31,8 +31,8 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
       pipeline/churn/params.yaml:
         random_state: 42
@@ -55,17 +55,17 @@ stages:
       size: 3282220
     - path: pyproject.toml
       hash: md5
-      md5: 9a7a7e76c94376c663b00dbc6e2050fe
-      size: 2354
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit/config
       hash: md5
-      md5: 83d1aacda244ca6c3c60d42698d68495.dir
-      size: 15046
+      md5: 30f08986a00c0551d26adcdd30c4765d.dir
+      size: 16532
       nfiles: 6
     - path: src/mlkit/data
       hash: md5
-      md5: 56fc6ce4ca3d917eb664c22e00fd1253.dir
-      size: 47255
+      md5: b4a9b25a16fd07ba32299525cc5ffe3c.dir
+      size: 47191
       nfiles: 9
     - path: src/mlkit/use_cases
       hash: md5
@@ -74,8 +74,8 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
       pipeline/churn/params.yaml:
         random_state: 42
@@ -101,17 +101,17 @@ stages:
       size: 28260532
     - path: pyproject.toml
       hash: md5
-      md5: 9a7a7e76c94376c663b00dbc6e2050fe
-      size: 2354
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit/config
       hash: md5
-      md5: 83d1aacda244ca6c3c60d42698d68495.dir
-      size: 15046
+      md5: 30f08986a00c0551d26adcdd30c4765d.dir
+      size: 16532
       nfiles: 6
     - path: src/mlkit/data
       hash: md5
-      md5: 56fc6ce4ca3d917eb664c22e00fd1253.dir
-      size: 47255
+      md5: b4a9b25a16fd07ba32299525cc5ffe3c.dir
+      size: 47191
       nfiles: 9
     - path: src/mlkit/use_cases
       hash: md5
@@ -120,37 +120,37 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
       pipeline/churn/params.yaml:
         use_case: churn
     outs:
     - path: data/churn/partitioned
       hash: md5
-      md5: 057c0efa3c1e09a1e7b79632122a9170.dir
+      md5: b4c0c06f216f196bf92fc3a77d8c7da9.dir
       size: 13790226
       nfiles: 42
   create_split:
     cmd: DATA_DIR=$PWD/data/churn uv run mlkit create-split --use_case churn
-      --dataset_name partitioned --start_date 2025-04-01 --end_date 2026-06-30
+      --dataset_name partitioned --start_date 2025-01-01 --end_date 2026-06-30
       --validation_fraction 0.1 --test_fraction 0.1 --monitoring_fraction 0.1
       --split_name temporal-70-10-10-10
     deps:
     - path: data/churn/partitioned
       hash: md5
-      md5: 057c0efa3c1e09a1e7b79632122a9170.dir
+      md5: b4c0c06f216f196bf92fc3a77d8c7da9.dir
       size: 13790226
       nfiles: 42
     - path: pyproject.toml
       hash: md5
-      md5: 9a7a7e76c94376c663b00dbc6e2050fe
-      size: 2354
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit
       hash: md5
-      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
-      size: 315250
-      nfiles: 51
+      md5: c90a819cfa32f67d38562b00ae9cf953.dir
+      size: 342407
+      nfiles: 52
     - path: use_cases/src/use_cases/churn
       hash: md5
       md5: 203ef46dda410af9d6d46bff9497b39a.dir
@@ -158,13 +158,13 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
       pipeline/churn/params.yaml:
         split:
           name: temporal-70-10-10-10
-          start_date: '2025-04-01'
+          start_date: '2025-01-01'
           end_date: '2026-06-30'
           validation_fraction: 0.1
           test_fraction: 0.1
@@ -173,8 +173,8 @@ stages:
     outs:
     - path: data/churn/splits
       hash: md5
-      md5: 536871892fd1856128641f65b958e55e.dir
-      size: 2391328
+      md5: 7f167edff32b88324cf35fc7146652f6.dir
+      size: 2865339
       nfiles: 5
   train_model:
     cmd: DATA_DIR=$PWD/data/churn uv run mlkit train --config
@@ -182,18 +182,18 @@ stages:
     deps:
     - path: data/churn/splits
       hash: md5
-      md5: 536871892fd1856128641f65b958e55e.dir
-      size: 2391328
+      md5: 7f167edff32b88324cf35fc7146652f6.dir
+      size: 2865339
       nfiles: 5
     - path: pyproject.toml
       hash: md5
-      md5: 9a7a7e76c94376c663b00dbc6e2050fe
-      size: 2354
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit
       hash: md5
-      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
-      size: 315250
-      nfiles: 51
+      md5: c90a819cfa32f67d38562b00ae9cf953.dir
+      size: 342407
+      nfiles: 52
     - path: use_cases/src/use_cases/churn
       hash: md5
       md5: 203ef46dda410af9d6d46bff9497b39a.dir
@@ -201,14 +201,18 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
       pipeline/churn/params.yaml:
         calibration:
           method: isotonic
           n_splits: 3
           n_bins: 10
+        feature_selection:
+          enabled: true
+          threshold: 0.0
+          n_repeats: 5
         model:
           classifier: lr
           classifier_params:
@@ -230,11 +234,15 @@ stages:
           enabled: true
         seeds.classifier: inherit
         seeds.training: inherit
+        shap:
+          max_background: 25
+          max_samples: 25
+          max_display: 10
         split.name: temporal-70-10-10-10
         training:
-          n_jobs: 16
+          n_jobs: 8
         tuning:
-          enabled: false
+          enabled: true
           n_trials: 32
           n_splits: 4
           metric: roc_auc
@@ -242,8 +250,8 @@ stages:
     outs:
     - path: data/churn/manifests
       hash: md5
-      md5: 7b415b5f937c17775ebf2e3f415a8def.dir
-      size: 3779
+      md5: 8d07b5a3ee9137fb5a6ff6a6ce4b0b08.dir
+      size: 3624
       nfiles: 1
   batch_predict:
     cmd: DATA_DIR=$PWD/data/churn uv run mlkit batch-predict --use_case churn
@@ -253,21 +261,21 @@ stages:
     deps:
     - path: data/churn/manifests/churn-lr-temporal-70-10-10-10.json
       hash: md5
-      md5: bf7bb53b987a56ca3b97ee6095c59658
-      size: 3779
+      md5: 508f5d86f2b19df16cd91541b4f2f345
+      size: 3624
     - path: data/churn/splits/temporal-70-10-10-10_test.parquet
       hash: md5
-      md5: b733f8de220fb92c605928f80eaa97e0
-      size: 139369
+      md5: e64fc7e47f617fe71f4d31d7807806ef
+      size: 268115
     - path: pyproject.toml
       hash: md5
-      md5: 9a7a7e76c94376c663b00dbc6e2050fe
-      size: 2354
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit
       hash: md5
-      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
-      size: 315250
-      nfiles: 51
+      md5: c90a819cfa32f67d38562b00ae9cf953.dir
+      size: 342407
+      nfiles: 52
     - path: use_cases/src/use_cases/churn
       hash: md5
       md5: 203ef46dda410af9d6d46bff9497b39a.dir
@@ -275,8 +283,8 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
       pipeline/churn/params.yaml:
         model.classifier: lr
@@ -285,6 +293,6 @@ stages:
     outs:
     - path: data/churn/predictions
       hash: md5
-      md5: 7a1ac4d5514fcf1bb557d88a3e66f388.dir
-      size: 178281
-      nfiles: 1
+      md5: fbdeaf70d5c249aff095e03876a992e2.dir
+      size: 356014
+      nfiles: 2

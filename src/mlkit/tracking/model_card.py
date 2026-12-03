@@ -94,7 +94,7 @@ class ModelCardBuilder:
         threshold_value = (
             f"{context.training.threshold:.6f}"
             if context.training.threshold is not None
-            else "Not applicable"
+            else "N/A"
         )
 
         features = "\n".join(

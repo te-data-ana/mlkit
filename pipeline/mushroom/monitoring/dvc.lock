@@ -10,24 +10,24 @@ stages:
     deps:
     - path: data/mushroom/manifests/mushroom-lr-oos-42.json
       hash: md5
-      md5: 853f29d4ada3e55bb01c82841fb0208b
-      size: 6071
+      md5: 0128844cceca9c4ee0e802ab30cc50dc
+      size: 6067
     - path: data/mushroom/splits/oos-42_monitoring.parquet
       hash: md5
       md5: 9a55dadcb95f612a2c28248cc4c67b5b
       size: 94947
     - path: pyproject.toml
       hash: md5
-      md5: 9a7a7e76c94376c663b00dbc6e2050fe
-      size: 2354
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit
       hash: md5
-      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
-      size: 315250
-      nfiles: 51
+      md5: c90a819cfa32f67d38562b00ae9cf953.dir
+      size: 342407
+      nfiles: 52
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      md5: 2ce48609708cdc27b91c2ce755abfde3
       size: 726
     - path: use_cases/src/use_cases/mushroom
       hash: md5
@@ -36,8 +36,8 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
       pipeline/mushroom/params.yaml:
         model.classifier: lr
@@ -49,8 +49,8 @@ stages:
     outs:
     - path: data/mushroom/api_logs
       hash: md5
-      md5: 28952ee36aaa4c8952091781c63eaacd.dir
-      size: 1449443
+      md5: 1f5bfecbf0861b84d616fc4e3c92c42e.dir
+      size: 2896993
       nfiles: 1
   ingest_prediction_logs:
     cmd: DATA_DIR=$PWD/data/mushroom LOGGING_DIR=$PWD/data/mushroom/api_logs uv
@@ -59,21 +59,21 @@ stages:
     deps:
     - path: data/mushroom/api_logs
       hash: md5
-      md5: 28952ee36aaa4c8952091781c63eaacd.dir
-      size: 1449443
+      md5: 1f5bfecbf0861b84d616fc4e3c92c42e.dir
+      size: 2896993
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: 9a7a7e76c94376c663b00dbc6e2050fe
-      size: 2354
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit
       hash: md5
-      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
-      size: 315250
-      nfiles: 51
+      md5: c90a819cfa32f67d38562b00ae9cf953.dir
+      size: 342407
+      nfiles: 52
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      md5: 2ce48609708cdc27b91c2ce755abfde3
       size: 726
     - path: use_cases/src/use_cases/mushroom
       hash: md5
@@ -82,8 +82,8 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
       pipeline/mushroom/params.yaml:
         monitoring.analysis_dataset: api_predictions
@@ -91,8 +91,8 @@ stages:
     outs:
     - path: data/mushroom/api_predictions
       hash: md5
-      md5: 21e03083231687531f6a9b02567e6d02.dir
-      size: 125750
+      md5: 385fb5279ae1fe7f54beb8f19aa2affb.dir
+      size: 215120
       nfiles: 1
   ingest_error_logs:
     cmd: DATA_DIR=$PWD/data/mushroom LOGGING_DIR=$PWD/data/mushroom/api_logs uv
@@ -100,21 +100,21 @@ stages:
     deps:
     - path: data/mushroom/api_logs
       hash: md5
-      md5: 28952ee36aaa4c8952091781c63eaacd.dir
-      size: 1449443
+      md5: 1f5bfecbf0861b84d616fc4e3c92c42e.dir
+      size: 2896993
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: 9a7a7e76c94376c663b00dbc6e2050fe
-      size: 2354
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit/data
       hash: md5
-      md5: 56fc6ce4ca3d917eb664c22e00fd1253.dir
-      size: 47255
+      md5: b4a9b25a16fd07ba32299525cc5ffe3c.dir
+      size: 47191
       nfiles: 9
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      md5: 2ce48609708cdc27b91c2ce755abfde3
       size: 726
     - path: use_cases/src/use_cases/mushroom
       hash: md5
@@ -123,8 +123,8 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
       pipeline/mushroom/params.yaml:
         monitoring.error_dataset: api_errors
@@ -150,30 +150,30 @@ stages:
       nfiles: 0
     - path: data/mushroom/api_predictions
       hash: md5
-      md5: 21e03083231687531f6a9b02567e6d02.dir
-      size: 125750
+      md5: 385fb5279ae1fe7f54beb8f19aa2affb.dir
+      size: 215120
       nfiles: 1
     - path: data/mushroom/manifests/mushroom-lr-oos-42.json
       hash: md5
-      md5: 853f29d4ada3e55bb01c82841fb0208b
-      size: 6071
+      md5: 0128844cceca9c4ee0e802ab30cc50dc
+      size: 6067
     - path: data/mushroom/predictions/mushroom_lr_oos-42
       hash: md5
-      md5: cbcc0dc7a0e89a74a3d05b6c0b8aa055.dir
-      size: 123168
+      md5: 37ea3aaf748f7d6d52035b1a6f6226cb.dir
+      size: 120220
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: 9a7a7e76c94376c663b00dbc6e2050fe
-      size: 2354
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit
       hash: md5
-      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
-      size: 315250
-      nfiles: 51
+      md5: c90a819cfa32f67d38562b00ae9cf953.dir
+      size: 342407
+      nfiles: 52
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      md5: 2ce48609708cdc27b91c2ce755abfde3
       size: 726
     - path: use_cases/src/use_cases/mushroom
       hash: md5
@@ -182,8 +182,8 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
       pipeline/mushroom/params.yaml:
         model.classifier: lr
@@ -199,6 +199,6 @@ stages:
     outs:
     - path: data/mushroom/monitoring/mushroom_lr_oos-42
       hash: md5
-      md5: 6eebd4a95aa46c92fe217b45ad62511d.dir
+      md5: 07e74d7481ef476453154dabed472c70.dir
       size: 1378
       nfiles: 1

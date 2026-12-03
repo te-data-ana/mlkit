@@ -8,16 +8,16 @@ stages:
     deps:
     - path: pyproject.toml
       hash: md5
-      md5: 9a7a7e76c94376c663b00dbc6e2050fe
-      size: 2354
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit
       hash: md5
-      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
-      size: 315250
-      nfiles: 51
+      md5: c90a819cfa32f67d38562b00ae9cf953.dir
+      size: 342407
+      nfiles: 52
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      md5: 2ce48609708cdc27b91c2ce755abfde3
       size: 726
     - path: use_cases/src/use_cases/mushroom
       hash: md5
@@ -26,8 +26,8 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
       pipeline/mushroom/params.yaml:
         dataset_id: 848
@@ -54,16 +54,16 @@ stages:
       size: 401501
     - path: pyproject.toml
       hash: md5
-      md5: 9a7a7e76c94376c663b00dbc6e2050fe
-      size: 2354
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit
       hash: md5
-      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
-      size: 315250
-      nfiles: 51
+      md5: c90a819cfa32f67d38562b00ae9cf953.dir
+      size: 342407
+      nfiles: 52
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      md5: 2ce48609708cdc27b91c2ce755abfde3
       size: 726
     - path: use_cases/src/use_cases/mushroom
       hash: md5
@@ -72,8 +72,8 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
       pipeline/mushroom/params.yaml:
         random_state: 42
@@ -101,16 +101,16 @@ stages:
       nfiles: 5
     - path: pyproject.toml
       hash: md5
-      md5: 9a7a7e76c94376c663b00dbc6e2050fe
-      size: 2354
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit
       hash: md5
-      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
-      size: 315250
-      nfiles: 51
+      md5: c90a819cfa32f67d38562b00ae9cf953.dir
+      size: 342407
+      nfiles: 52
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      md5: 2ce48609708cdc27b91c2ce755abfde3
       size: 726
     - path: use_cases/src/use_cases/mushroom
       hash: md5
@@ -119,14 +119,18 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
       pipeline/mushroom/params.yaml:
         calibration:
           method: isotonic
           n_splits: 3
           n_bins: 10
+        feature_selection:
+          enabled: true
+          threshold: 0.0
+          n_repeats: 5
         model:
           classifier: lr
           classifier_params:
@@ -148,11 +152,15 @@ stages:
           enabled: true
         seeds.classifier: inherit
         seeds.training: inherit
+        shap:
+          max_background: 25
+          max_samples: 25
+          max_display: 10
         split.name: oos-42
         training:
-          n_jobs: 16
+          n_jobs: 8
         tuning:
-          enabled: false
+          enabled: true
           n_trials: 32
           n_splits: 4
           metric: roc_auc
@@ -160,8 +168,8 @@ stages:
     outs:
     - path: data/mushroom/manifests
       hash: md5
-      md5: 780abdbcefebb49f23c450bf32af2d6d.dir
-      size: 6071
+      md5: f01e544b687a41e73a772024501fceda.dir
+      size: 6067
       nfiles: 1
   batch_predict:
     cmd: DATA_DIR=$PWD/data/mushroom uv run mlkit batch-predict --use_case
@@ -171,24 +179,24 @@ stages:
     deps:
     - path: data/mushroom/manifests/mushroom-lr-oos-42.json
       hash: md5
-      md5: 853f29d4ada3e55bb01c82841fb0208b
-      size: 6071
+      md5: 0128844cceca9c4ee0e802ab30cc50dc
+      size: 6067
     - path: data/mushroom/splits/oos-42_test.parquet
       hash: md5
       md5: 26f042382d60e2efaac1e8e2138b094c
       size: 95104
     - path: pyproject.toml
       hash: md5
-      md5: 9a7a7e76c94376c663b00dbc6e2050fe
-      size: 2354
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit
       hash: md5
-      md5: 7069b6aac2a05fb7abbd37d59343b20c.dir
-      size: 315250
-      nfiles: 51
+      md5: c90a819cfa32f67d38562b00ae9cf953.dir
+      size: 342407
+      nfiles: 52
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      md5: 2ce48609708cdc27b91c2ce755abfde3
       size: 726
     - path: use_cases/src/use_cases/mushroom
       hash: md5
@@ -197,8 +205,8 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
       pipeline/mushroom/params.yaml:
         model.classifier: lr
@@ -207,6 +215,6 @@ stages:
     outs:
     - path: data/mushroom/predictions
       hash: md5
-      md5: bc31cb7611c0bed49715f2e360fc632c.dir
-      size: 123168
+      md5: ef4b15534d2973d0272a65614057d49d.dir
+      size: 120220
       nfiles: 1
