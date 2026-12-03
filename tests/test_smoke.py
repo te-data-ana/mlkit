@@ -52,6 +52,7 @@ def test_package_main_dispatches_train_command(monkeypatch) -> None:
         "calibration_method": None,
         "n_jobs": None,
         "tune_model": None,
+        "select_features": None,
         "register_model": None,
         "promote_model": None,
         "settings": ANY,

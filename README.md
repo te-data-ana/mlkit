@@ -40,10 +40,11 @@ for how to obtain and track those local inputs.
 
 ### Inspect and select model features
 
-The standalone feature diagnostics operate on transformed model features,
-including engineered and one-hot encoded columns. They do not change the
-default training workflow. Use a selection holdout separate from the fit set,
-then refit and assess the selected model on an untouched test set:
+The feature diagnostics operate on transformed model features, including
+engineered and one-hot encoded columns. Feature selection is optional in
+training; the following standalone example uses a selection holdout separate
+from the fit set, then refit and assess the selected model on an untouched
+test set:
 
 ```python
 from sklearn.datasets import load_breast_cancer
@@ -544,6 +545,35 @@ present, and every fold must contain both target classes.
 Use-cases without "temporal" dimension use stratified random folds instead. The
 validation, test and monitoring cohorts are excluded from tuning.
 
+#### Select features and log SHAP plots
+
+Feature selection is disabled by default. Set `feature_selection.enabled: true`,
+pass `--select-features` or use `select_features=True`; use
+`--no-select-features` to override it off. After optional tuning, training fits
+a preliminary model on the fit cohort and measures permutation importance on
+validation. It selects transformed features whose mean score decrease exceeds
+`feature_selection.threshold` (default `0.0`), then refits the final model.
+The scorer is binary ROC AUC or multiclass one-vs-rest ROC AUC, and
+`feature_selection.n_repeats` defaults to 5. Permutations use `n_jobs`. For
+calibrated models, only features present in every fold are considered, using
+their average fold importance; no qualifying features is an error. Selection
+adds a model fit and can be costly. The tuning CV score describes the
+full-feature model, and parameters are not retuned after selection.
+
+The validation cohort must be nonempty for every training run, including
+multiclass runs. Feature selection requires every target class in validation.
+Binary threshold selection reuses validation after selection. Test metrics
+assess the combined procedure, but repeated decisions based on the same test
+cohort can contribute to overfitting.
+
+Training logs SHAP beeswarm plots using fit rows for background and validation
+rows for explanation, once per calibrated fold and, for multiclass, per class.
+`shap.max_background` and `shap.max_samples` default to 25; `shap.max_display`
+defaults to 10. Smaller sample limits reduce computation, which still scales
+with transformed features, classes and folds. Display limits alone do not
+reduce SHAP calculation. The `shap_status` MLflow tag records success or
+failure; plot failures are logged and do not stop training.
+
 ### Generate batch predictions
 
 Batch prediction validates input data and loads the selected model. Use a
@@ -909,6 +939,16 @@ tuning:
   n_splits: 4
   metric: roc_auc
 
+feature_selection:
+  enabled: false
+  threshold: 0.0
+  n_repeats: 5
+
+shap:
+  max_background: 25
+  max_samples: 25
+  max_display: 10
+
 calibration:
   method: none
   n_splits: 3
@@ -1059,6 +1099,8 @@ count. Logged files and models include:
 | Fitted scikit-learn pipeline | Logged model named `model`; the manifest records its logged-model URI |
 | Training configuration | `config/` |
 | Reliability diagram | `calibration/reliability_diagram.png` |
+| SHAP beeswarms | `shap/class_<label>_model.png` or `shap/class_<label>_fold_<index>.png` |
+| Feature selection details | `feature_selection/importances.json` when enabled |
 | Training manifest JSON | `manifest/` when manifest writing is enabled (enabled by default) |
 | Markdown model card | `documentation/` |
 

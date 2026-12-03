@@ -162,9 +162,9 @@ def test_multiclass_training_api_and_monitoring(
         _frame(40),
         split_name="s",
         settings=settings,
-        validation_fraction=0.0,
+        validation_fraction=0.1,
         test_fraction=0.2,
-        monitoring_fraction=0.2,
+        monitoring_fraction=0.1,
     )
     fit, validation, test, monitoring = [
         pd.read_parquet(tmp_path / f"splits/s_{part}.parquet")

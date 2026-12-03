@@ -53,6 +53,38 @@ class TuningConfig:
             raise ValueError("tuning.metric must be roc_auc or pr_auc.")
 
 
+@dataclass(frozen=True)
+class FeatureSelectionConfig:
+    enabled: bool = False
+    threshold: float = 0.0
+    n_repeats: int = 5
+
+    def __post_init__(self) -> None:
+        if type(self.enabled) is not bool:
+            raise TypeError("feature_selection.enabled must be a boolean.")
+        if (
+            isinstance(self.threshold, bool)
+            or not isinstance(self.threshold, (int, float))
+            or not isfinite(self.threshold)
+        ):
+            raise ValueError("feature_selection.threshold must be finite.")
+        if type(self.n_repeats) is not int or self.n_repeats < 1:
+            raise ValueError("feature_selection.n_repeats must be a positive integer.")
+
+
+@dataclass(frozen=True)
+class ShapConfig:
+    max_background: int = 25
+    max_samples: int = 25
+    max_display: int = 10
+
+    def __post_init__(self) -> None:
+        for name in ("max_background", "max_samples", "max_display"):
+            value = getattr(self, name)
+            if type(value) is not int or value < 1:
+                raise ValueError(f"shap.{name} must be a positive integer.")
+
+
 @dataclass
 class CalibrationConfig:
     method: str = "none"
@@ -142,6 +174,10 @@ class TrainingConfig:
     seed_overrides: TrainingSeedOverrides = field(default_factory=TrainingSeedOverrides)
     preprocessing: PreprocessingConfig = field(default_factory=PreprocessingConfig)
     tuning: TuningConfig = field(default_factory=TuningConfig)
+    feature_selection: FeatureSelectionConfig = field(
+        default_factory=FeatureSelectionConfig
+    )
+    shap: ShapConfig = field(default_factory=ShapConfig)
     calibration: CalibrationConfig = field(default_factory=CalibrationConfig)
     promotion: PromotionConfig = field(default_factory=PromotionConfig)
 

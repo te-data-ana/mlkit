@@ -2,11 +2,14 @@ import logging
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import mlflow
+import numpy as np
 import pandas as pd
 import pytest
+from matplotlib import pyplot as plt
 from matplotlib.figure import Figure
 from mlflow import MlflowClient
 from mlflow.exceptions import MlflowException
@@ -14,11 +17,146 @@ from pydantic import BaseModel
 from sklearn.calibration import CalibratedClassifierCV
 
 import mlkit.tracking.mlflow as tracking
-from mlkit.config.schemas import TrainingConfig
+from mlkit.config.schemas import FeatureSelectionConfig, ShapConfig, TrainingConfig
 from mlkit.models import build_classifier_pipeline, create_model
 from mlkit.models.features import IdentityFeatureBuilder
+from mlkit.tracking import log_shap_plots
 from mlkit.training import TrainingResult
+from mlkit.training.model_training import train_model
 from mlkit.use_cases import UseCase
+
+
+@pytest.mark.integration
+def test_selected_model_and_shap_artifacts_round_trip(
+    random_use_case: UseCase,
+    tmp_path: Path,
+    sample_config_yaml: Path,
+    sample_training_df: pd.DataFrame,
+    config_factory: Callable[..., TrainingConfig],
+    mlflow_test_setup: dict[str, object],
+) -> None:
+    config = replace(
+        config_factory(classifier="dt"),
+        feature_selection=FeatureSelectionConfig(
+            enabled=True, threshold=-1.0, n_repeats=1
+        ),
+        shap=ShapConfig(max_background=3, max_samples=3),
+    )
+    data = pd.concat([sample_training_df] * 8, ignore_index=True)
+    fit, validation, test = data.iloc[:60], data.iloc[60:70], data.iloc[70:]
+    result = train_model(
+        random_use_case, config, fit, validation, test, calibration_method="sigmoid"
+    )
+    experiment_id = tracking.setup_local_experiment(
+        experiment_name="selected-model",
+        tracking_uri=str(mlflow_test_setup["tracking_uri"]),
+        artifact_dir=tmp_path / "artifacts",
+    )
+    with mlflow.start_run(experiment_id=experiment_id) as run:
+        tracking.log_shap_plots(
+            model=result.trained_pipeline,
+            fit_df=fit,
+            validation_df=validation,
+            use_case=random_use_case,
+            config=config,
+        )
+        info = tracking.log_experiment_result(
+            use_case=random_use_case,
+            result=result,
+            config=config,
+            config_file_path=sample_config_yaml,
+            calibration_method="sigmoid",
+            tune_model=False,
+            register_model=False,
+            promote_model=False,
+        )
+        loaded = mlflow.sklearn.load_model(info.model_uri)
+    inputs = test.loc[:, list(random_use_case.feature_columns)]
+    np.testing.assert_allclose(
+        loaded.predict_proba(inputs), result.trained_pipeline.predict_proba(inputs)
+    )
+    client = MlflowClient(tracking_uri=str(mlflow_test_setup["tracking_uri"]))
+    artifacts = client.list_artifacts(run_id=run.info.run_id, path="shap")
+    assert len(artifacts) == 3
+    assert all(artifact.path.endswith(".png") for artifact in artifacts)
+    assert client.get_run(run.info.run_id).data.tags["shap_status"] == "complete"
+    assert client.list_artifacts(run.info.run_id, "feature_selection")[0].path.endswith(
+        "importances.json"
+    )
+
+
+@pytest.mark.unit
+def test_shap_logging_handles_all_classes_and_closes_figures(
+    multiclass_use_case: UseCase,
+    config_factory: Callable[..., TrainingConfig],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    config = config_factory()
+    data = pd.DataFrame({name: [1, 2] for name in multiclass_use_case.feature_columns})
+    figures = []
+
+    def plots(*args, **kwargs):
+        figures.extend([plt.figure(), plt.figure()])
+        return [
+            SimpleNamespace(fold=i, figure=figure)
+            for i, figure in enumerate(figures[-2:])
+        ]
+
+    generate = MagicMock(side_effect=plots)
+    log_figure = MagicMock()
+    monkeypatch.setattr(tracking, "shap_beeswarm", generate)
+    monkeypatch.setattr(mlflow, "log_figure", log_figure)
+    set_tag = MagicMock()
+    monkeypatch.setattr(mlflow, "set_tag", set_tag)
+    log_shap_plots(
+        model=MagicMock(),
+        fit_df=data,
+        validation_df=data,
+        use_case=multiclass_use_case,
+        config=config,
+    )
+    assert [call.kwargs["class_label"] for call in generate.call_args_list] == list(
+        multiclass_use_case.target_classes
+    )
+    assert all(call.kwargs["max_samples"] == 25 for call in generate.call_args_list)
+    assert log_figure.call_count == 2 * len(multiclass_use_case.target_classes)
+    assert log_figure.call_args_list[0].args[1] == "shap/class_0_fold_0.png"
+    assert all(not plt.fignum_exists(figure.number) for figure in figures)
+    set_tag.assert_called_with("shap_status", "complete")
+
+
+@pytest.mark.unit
+def test_shap_failure_is_recorded_and_figures_closed(
+    binary_use_case: UseCase,
+    config_factory: Callable[..., TrainingConfig],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    data = pd.DataFrame({name: [1, 2] for name in binary_use_case.feature_columns})
+    figure = plt.figure()
+    monkeypatch.setattr(
+        tracking,
+        "shap_beeswarm",
+        MagicMock(return_value=[SimpleNamespace(fold=None, figure=figure)]),
+    )
+    monkeypatch.setattr(
+        mlflow, "log_figure", MagicMock(side_effect=RuntimeError("failure"))
+    )
+    set_tag = MagicMock()
+    log_dict = MagicMock()
+    monkeypatch.setattr(mlflow, "set_tag", set_tag)
+    monkeypatch.setattr(mlflow, "log_dict", log_dict)
+    log_shap_plots(
+        model=MagicMock(),
+        fit_df=data,
+        validation_df=data,
+        use_case=binary_use_case,
+        config=config_factory(),
+    )
+    assert "SHAP generation or logging failed" in caplog.text
+    assert not plt.fignum_exists(figure.number)
+    set_tag.assert_called_with("shap_status", "failed")
+    log_dict.assert_called_once()
 
 
 @pytest.mark.unit

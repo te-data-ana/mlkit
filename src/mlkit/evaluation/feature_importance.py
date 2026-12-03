@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import shap
+from joblib import parallel_backend
 from matplotlib import pyplot as plt
 from matplotlib.figure import Figure
 from sklearn.base import BaseEstimator, ClassifierMixin
@@ -16,6 +17,7 @@ from sklearn.inspection import permutation_importance
 from sklearn.metrics import get_scorer
 from sklearn.pipeline import Pipeline
 from sklearn.utils.validation import check_is_fitted
+from threadpoolctl import threadpool_limits
 
 
 @dataclass(frozen=True)
@@ -133,6 +135,7 @@ def permutation_feature_importance(
     scoring: str | None = None,
     n_repeats: int = 5,
     random_state: int = 42,
+    n_jobs: int = 1,
 ) -> list[FeatureImportance]:
     """Measure held-out permutation score decreases for each transformed feature.
 
@@ -144,6 +147,7 @@ def permutation_feature_importance(
             macro one-vs-rest multiclass ROC AUC.
         n_repeats: Number of permutations per feature.
         random_state: Seed used for permutation.
+        n_jobs: CPU budget for feature-wise parallel permutation.
 
     Returns:
         One result per calibrated fold, or one result with ``fold=None``.
@@ -155,6 +159,8 @@ def permutation_feature_importance(
     """
     if type(n_repeats) is not int or n_repeats < 1:
         raise ValueError("n_repeats must be a positive integer.")
+    if type(n_jobs) is not int or n_jobs == 0 or n_jobs < -1:
+        raise ValueError("n_jobs must be a positive integer or -1.")
     labels = np.asarray(y)
     if labels.ndim != 1 or len(labels) != len(X):
         raise ValueError("y must contain one label per input row.")
@@ -165,14 +171,19 @@ def permutation_feature_importance(
         get_scorer(scorer)
         if set(labels) != set(adapter.classes_):
             raise ValueError("The holdout labels must contain every model class.")
-        values = permutation_importance(
-            adapter,
-            frame,
-            labels,
-            scoring=scorer,
-            n_repeats=n_repeats,
-            random_state=random_state,
-        )
+        with (
+            threadpool_limits(limits=1),
+            parallel_backend("loky", inner_max_num_threads=1),
+        ):
+            values = permutation_importance(
+                adapter,
+                frame,
+                labels,
+                scoring=scorer,
+                n_repeats=n_repeats,
+                random_state=random_state,
+                n_jobs=n_jobs,
+            )
         results.append(
             FeatureImportance(
                 fold=fold,
@@ -235,30 +246,39 @@ def shap_beeswarm(
     )
     X = X.sample(n=min(len(X), max_samples), random_state=random_state)
     results = []
-    for fold, pipeline, predictor in _folds(model):
-        bg, adapter = _transformed(pipeline, predictor, background)
-        frame, _ = _transformed(pipeline, predictor, X)
-        if list(bg.columns) != list(frame.columns):
-            raise ValueError("Background and explanation features do not match.")
-        classes = adapter.classes_
-        if class_label is None and len(classes) != 2:
-            raise ValueError("class_label is required for multiclass models.")
-        label = classes[1] if class_label is None else class_label
-        matches = np.flatnonzero(classes == label)
-        if len(matches) != 1:
-            raise ValueError(f"Unknown class label: {label!r}.")
-        index = int(matches[0])
+    try:
+        for fold, pipeline, predictor in _folds(model):
+            bg, adapter = _transformed(pipeline, predictor, background)
+            frame, _ = _transformed(pipeline, predictor, X)
+            if list(bg.columns) != list(frame.columns):
+                raise ValueError("Background and explanation features do not match.")
+            classes = adapter.classes_
+            if class_label is None and len(classes) != 2:
+                raise ValueError("class_label is required for multiclass models.")
+            label = classes[1] if class_label is None else class_label
+            matches = np.flatnonzero(classes == label)
+            if len(matches) != 1:
+                raise ValueError(f"Unknown class label: {label!r}.")
+            index = int(matches[0])
 
-        explainer = shap.Explainer(
-            partial(_class_probability, adapter=adapter, index=index),
-            bg,
-            algorithm="permutation",
-            seed=random_state,
-        )
-        explanation = explainer(frame)
-        figure, axes = plt.subplots()
-        shap.plots.beeswarm(
-            explanation, max_display=max_display, ax=axes, show=False, plot_size=None
-        )
-        results.append(BeeswarmPlot(fold=fold, class_label=label, figure=figure))
+            explainer = shap.Explainer(
+                partial(_class_probability, adapter=adapter, index=index),
+                bg,
+                algorithm="permutation",
+                seed=random_state,
+            )
+            explanation = explainer(frame)
+            figure, axes = plt.subplots()
+            results.append(BeeswarmPlot(fold=fold, class_label=label, figure=figure))
+            shap.plots.beeswarm(
+                explanation,
+                max_display=max_display,
+                ax=axes,
+                show=False,
+                plot_size=None,
+            )
+    except Exception:
+        for result in results:
+            plt.close(result.figure)
+        raise
     return results

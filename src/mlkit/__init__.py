@@ -236,6 +236,22 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="Disable hyperparameter tuning for this run.",
     )
     train_parser.set_defaults(tune_model=None)
+    selection_group = train_parser.add_mutually_exclusive_group()
+    selection_group.add_argument(
+        "--select-features",
+        nargs="?",
+        const=True,
+        type=_parse_boolean,
+        default=None,
+        help="Override transformed feature selection (optionally true/false).",
+    )
+    selection_group.add_argument(
+        "--no-select-features",
+        dest="select_features",
+        action="store_false",
+        help="Disable transformed feature selection for this run.",
+    )
+    train_parser.set_defaults(select_features=None)
     register_model_group = train_parser.add_mutually_exclusive_group()
     register_model_group.add_argument(
         "--register-model",
@@ -627,6 +643,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             calibration_method=args.calibration_method,
             n_jobs=args.n_jobs,
             tune_model=args.tune_model,
+            select_features=args.select_features,
             register_model=args.register_model,
             promote_model=args.promote_model,
             settings=settings,

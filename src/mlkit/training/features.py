@@ -100,6 +100,42 @@ def select_influential_features(
     )
 
 
+def aggregate_fold_importances(
+    importances: list[FeatureImportance],
+) -> tuple[FeatureImportance, tuple[str, ...]]:
+    """Average fold importances for features present in every fold.
+
+    Args:
+        importances: List of fold importances.
+
+    Returns:
+        The aggregate and names excluded.
+    """
+    if not importances:
+        raise ValueError("At least one importance result is required.")
+    tables = [item.importances.set_index("feature") for item in importances]
+    common = set(tables[0].index)
+    all_names = set(common)
+    for table in tables[1:]:
+        common.intersection_update(table.index)
+        all_names.update(table.index)
+    names = [name for name in tables[0].index if name in common]
+    if not names:
+        raise ValueError("No transformed features are shared across calibration folds.")
+    means = np.mean([table.loc[names, "mean"].to_numpy() for table in tables], axis=0)
+    stds = np.sqrt(
+        np.mean([table.loc[names, "std"].to_numpy() ** 2 for table in tables], axis=0)
+    )
+    return (
+        FeatureImportance(
+            fold=None,
+            importances=pd.DataFrame({"feature": names, "mean": means, "std": stds}),
+            scorer=importances[0].scorer,
+        ),
+        tuple(sorted(all_names - common)),
+    )
+
+
 class _SelectedPreprocessor(TransformerMixin, BaseEstimator):
     """Selects specific transformed features.
     Selects only the chosen features from the transformed output.

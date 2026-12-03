@@ -87,6 +87,10 @@ class ModelCardBuilder:
             if context.training.threshold is not None
             else ("The predicted class is the class with the highest probability.")
         )
+        if config.feature_selection.enabled:
+            threshold_note += (
+                " The validation cohort was also used for feature selection."
+            )
         threshold_value = (
             f"{context.training.threshold:.6f}"
             if context.training.threshold is not None

@@ -81,11 +81,8 @@ class SplitMetadata(BaseModel):
             any(frac < 0 for frac in requested_fractions)
             or abs(sum(requested_fractions) - 1) > 1e-9
             or any(count < 0 for count in requested_counts)
-            or any((requested_fractions[i] == 0) for i in [0, 2])
-            or any(
-                (requested_fractions[i] == 0) != (requested_counts[i] == 0)
-                for i in [1, 3]
-            )
+            or any((requested_fractions[i] == 0) for i in [0, 1, 2])
+            or (requested_fractions[3] == 0) != (requested_counts[3] == 0)
         ):
             raise ValueError("Invalid requested fractions or cohort counts.")
         total = sum(requested_counts)

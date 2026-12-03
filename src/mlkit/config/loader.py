@@ -6,8 +6,10 @@ import yaml
 from mlkit.config.schemas import (
     CalibrationConfig,
     ClassifierConfig,
+    FeatureSelectionConfig,
     PreprocessingConfig,
     PromotionConfig,
+    ShapConfig,
     TrainingConfig,
     TrainingSeedOverrides,
     TuningConfig,
@@ -64,6 +66,8 @@ def load_config(
         "preprocessing",
         "training",
         "tuning",
+        "feature_selection",
+        "shap",
         "calibration",
         "registration",
         "promotion",
@@ -115,6 +119,8 @@ def load_config(
         ),
         preprocessing=PreprocessingConfig(**_section(raw, "preprocessing")),
         tuning=TuningConfig(**_section(raw, "tuning")),
+        feature_selection=FeatureSelectionConfig(**_section(raw, "feature_selection")),
+        shap=ShapConfig(**_section(raw, "shap")),
         calibration=CalibrationConfig(**_section(raw, "calibration")),
         promotion=PromotionConfig(**_section(raw, "promotion")),
     ), config_file_path

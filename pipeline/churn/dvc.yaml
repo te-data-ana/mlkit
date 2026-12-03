@@ -122,6 +122,8 @@ stages:
           - preprocessing
           - training
           - tuning
+          - feature_selection
+          - shap
           - calibration
           - registration
           - promotion

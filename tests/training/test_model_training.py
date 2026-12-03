@@ -1,5 +1,6 @@
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Literal
 from unittest.mock import Mock
 
@@ -8,7 +9,7 @@ import pytest
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.pipeline import Pipeline
 
-from mlkit.config.schemas import TrainingConfig
+from mlkit.config.schemas import FeatureSelectionConfig, TrainingConfig
 from mlkit.evaluation import select_f1_threshold
 from mlkit.training import TrainingResult, model_training, train_model
 from mlkit.use_cases import UseCase
@@ -27,6 +28,40 @@ def assert_training_result(result) -> None:
     assert 0 <= metrics["accuracy"] <= 1
     assert 0 <= metrics["brier_score"] <= 1
     assert metrics["fit_time_sec"] >= 0
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("method", ["none", "sigmoid"])
+def test_training_refits_selected_features(
+    binary_use_case: UseCase,
+    config_factory: Callable[..., TrainingConfig],
+    sample_training_df: pd.DataFrame,
+    method: str,
+) -> None:
+    config = replace(
+        config_factory(classifier="dt"),
+        feature_selection=FeatureSelectionConfig(
+            enabled=True, threshold=-1.0, n_repeats=1
+        ),
+    )
+    data = pd.concat([sample_training_df] * 8, ignore_index=True)
+    data["reference_date"] = pd.date_range("2026-01-01", periods=len(data))
+    result = train_model(
+        use_case=binary_use_case,
+        config=config,
+        fit_df=data.iloc[:60],
+        validation_df=data.iloc[60:70],
+        test_df=data.iloc[70:],
+        calibration_method=method,
+        model_params_override={"max_depth": 2},
+    )
+    assert result.feature_selection is not None
+    assert result.feature_names_out == list(result.feature_selection.selected)
+    assert result.classifier_config["max_depth"] == 2
+    assert len(result.fold_importances or []) == (1 if method == "none" else 3)
+    assert result.trained_pipeline.predict_proba(
+        data.iloc[70:].loc[:, list(binary_use_case.feature_columns)]
+    ).shape == (10, 2)
 
 
 @pytest.mark.unit

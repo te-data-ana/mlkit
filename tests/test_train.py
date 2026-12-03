@@ -82,6 +82,7 @@ def test_training_cli_passes_run_time_options(
             "--n_jobs",
             "2",
             "--tune-model",
+            "--select-features",
             *registration_args,
         ]
     )
@@ -90,6 +91,7 @@ def test_training_cli_passes_run_time_options(
     assert training_job.call_args.kwargs["calibration_method"] == "isotonic"
     assert training_job.call_args.kwargs["n_jobs"] == 2
     assert training_job.call_args.kwargs["tune_model"] is True
+    assert training_job.call_args.kwargs["select_features"] is True
 
 
 @pytest.mark.unit
@@ -108,6 +110,7 @@ def test_training_cli_requires_config(capsys: pytest.CaptureFixture[str]) -> Non
         ({"n_jobs": 0}, ValueError, "n_jobs"),
         ({"register_model": "true"}, TypeError, "boolean"),
         ({"tune_model": "true"}, TypeError, "boolean"),
+        ({"select_features": "true"}, TypeError, "boolean"),
     ],
 )
 def test_run_training_job_rejects_invalid_run_time_options(
@@ -123,6 +126,43 @@ def test_run_training_job_rejects_invalid_run_time_options(
         train.run_training_job(
             config_file=sample_config_yaml,
             **options,
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("validation", "selection", "message"),
+    [
+        (pd.DataFrame(), False, "nonempty validation"),
+        (pd.DataFrame({"label": [0, 0]}), True, "every target class"),
+    ],
+)
+def test_training_requires_valid_selection_and_shap_holdout(
+    validation: pd.DataFrame,
+    selection: bool,
+    message: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    config_factory: Callable[..., TrainingConfig],
+) -> None:
+    write_temporal_metadata(tmp_path / "splits")
+    config = config_factory()
+    monkeypatch.setattr(train, "configure_logging", MagicMock())
+    monkeypatch.setattr(train, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
+    monkeypatch.setattr(
+        train,
+        "load_and_validate_training_splits",
+        lambda **_: (pd.DataFrame(), validation, pd.DataFrame()),
+    )
+    with pytest.raises(ValueError, match=message):
+        train.run_training_job(
+            "c.yaml",
+            select_features=selection,
+            settings=SimpleNamespace(
+                data_dir=tmp_path,
+                artifact_dir=tmp_path,
+                mlflow_tracking_uri="sqlite:///unused",
+            ),
         )
 
 
@@ -179,6 +219,7 @@ def test_run_training_job_derives_experiment_from_use_case_and_split(
     config_file = "train.yaml"
     split_name = "temporal"
     fit_df, validation_df = MagicMock(), MagicMock()
+    validation_df.empty = False
     load_splits = MagicMock(return_value=(fit_df, validation_df, MagicMock()))
     training_result = MagicMock()
     training_result.metrics = {
@@ -199,6 +240,7 @@ def test_run_training_job_derives_experiment_from_use_case_and_split(
     monkeypatch.setattr(train, "load_config", lambda **_: (config, Path(config_file)))
     monkeypatch.setattr(train, "load_and_validate_training_splits", load_splits)
     monkeypatch.setattr(train, "train_model", train_model_mock)
+    monkeypatch.setattr(train, "log_shap_plots", MagicMock())
     monkeypatch.setattr(train, "setup_local_experiment", setup_experiment)
     monkeypatch.setattr(train, "log_experiment_result", MagicMock())
     monkeypatch.setattr(train.mlflow, "get_experiment", MagicMock())
@@ -280,6 +322,7 @@ def test_run_training_job_uses_run_time_options_and_writes_unregistered_manifest
         seed_overrides=TrainingSeedOverrides(training=41, classifier=42),
     )
     training_result = SimpleNamespace(
+        trained_pipeline=MagicMock(),
         metrics={
             "roc_auc": 0.84,
             "pr_auc": 0.82,
@@ -310,8 +353,11 @@ def test_run_training_job_uses_run_time_options_and_writes_unregistered_manifest
     monkeypatch.setattr(
         train,
         "load_and_validate_training_splits",
-        MagicMock(return_value=(pd.DataFrame(), pd.DataFrame(), pd.DataFrame())),
+        MagicMock(
+            return_value=(pd.DataFrame(), pd.DataFrame({"value": [1]}), pd.DataFrame())
+        ),
     )
+    monkeypatch.setattr(train, "log_shap_plots", MagicMock())
     monkeypatch.setattr(train, "train_model", train_model_mock)
     monkeypatch.setattr(train, "setup_local_experiment", MagicMock(return_value="exp"))
     monkeypatch.setattr(
@@ -452,6 +498,7 @@ def test_run_training_job_logs_tuning_result_and_fits_final_model(
     monkeypatch.setattr(train, "load_and_validate_training_splits", load_splits)
     monkeypatch.setattr(train, "optimize_hyperparameters", optimizer)
     monkeypatch.setattr(train, "train_model", train_model)
+    monkeypatch.setattr(train, "log_shap_plots", MagicMock())
     monkeypatch.setattr(train, "setup_local_experiment", MagicMock(return_value="id"))
     monkeypatch.setattr(train, "log_experiment_result", log_experiment_result)
     monkeypatch.setattr(train.mlflow, "get_experiment", MagicMock())
@@ -574,6 +621,7 @@ def test_tuning_excludes_threshold_validation(
     )
     monkeypatch.setattr(train, "optimize_hyperparameters", optimizer)
     monkeypatch.setattr(train, "train_model", MagicMock(return_value=model))
+    monkeypatch.setattr(train, "log_shap_plots", MagicMock())
     monkeypatch.setattr(train, "setup_local_experiment", lambda **_: "id")
     monkeypatch.setattr(train, "log_experiment_result", MagicMock())
     monkeypatch.setattr(train.mlflow, "get_experiment", MagicMock())
@@ -668,6 +716,7 @@ def test_registration_uses_derived_name_and_only_promotion_aliases(
         mlflow_experiment_name="experiment",
     )
     training_result = SimpleNamespace(
+        trained_pipeline=MagicMock(),
         metrics={
             "roc_auc": 0.84,
             "pr_auc": 0.82,
@@ -708,8 +757,11 @@ def test_registration_uses_derived_name_and_only_promotion_aliases(
     monkeypatch.setattr(
         train,
         "load_and_validate_training_splits",
-        MagicMock(return_value=(pd.DataFrame(), pd.DataFrame(), pd.DataFrame())),
+        MagicMock(
+            return_value=(pd.DataFrame(), pd.DataFrame({"value": [1]}), pd.DataFrame())
+        ),
     )
+    monkeypatch.setattr(train, "log_shap_plots", MagicMock())
     monkeypatch.setattr(train, "train_model", MagicMock(return_value=training_result))
     monkeypatch.setattr(train, "setup_local_experiment", MagicMock(return_value="exp"))
     monkeypatch.setattr(

@@ -11,9 +11,9 @@ seeds:
 
 split:
   name: oos-42
-  validation_fraction: 0.0
+  validation_fraction: 0.1
   test_fraction: 0.2
-  monitoring_fraction: 0.2
+  monitoring_fraction: 0.1
 
 model:
   classifier: lr
@@ -32,6 +32,16 @@ tuning:
   n_trials: 32
   n_splits: 4
   metric: roc_auc
+
+feature_selection:
+  enabled: false
+  threshold: 0.0
+  n_repeats: 5
+
+shap:
+  max_background: 25
+  max_samples: 25
+  max_display: 10
 
 calibration:
   method: isotonic

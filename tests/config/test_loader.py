@@ -63,6 +63,9 @@ def test_training_rejects_classifier_seed_in_model_params(
     ("field", "value", "error"),
     [
         ("tuning", {"enabled": "false"}, "boolean"),
+        ("feature_selection", {"enabled": "false"}, "boolean"),
+        ("feature_selection", {"threshold": float("inf")}, "finite"),
+        ("shap", {"max_samples": 0}, "positive"),
         ("calibration", {"method": "temperature"}, "calibration.method"),
         ("training", {"n_jobs": 0}, "n_jobs"),
         (

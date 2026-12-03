@@ -38,7 +38,9 @@ def test_permutation_importance_is_reproducible(data, classifier):
         X.iloc[:80], y[:80]
     )
     first = permutation_feature_importance(model, X.iloc[80:], y[80:], random_state=8)
-    second = permutation_feature_importance(model, X.iloc[80:], y[80:], random_state=8)
+    second = permutation_feature_importance(
+        model, X.iloc[80:], y[80:], random_state=8, n_jobs=2
+    )
     pd.testing.assert_frame_equal(first[0].importances, second[0].importances)
     assert first[0].importances.set_index("feature").loc["signal", "mean"] > 0
     assert "category_a" in first[0].importances["feature"].values
@@ -131,6 +133,8 @@ def test_importance_rejects_bad_inputs(data):
     ).fit(X, y)
     with pytest.raises(ValueError, match="n_repeats"):
         permutation_feature_importance(model, X, y, n_repeats=0)
+    with pytest.raises(ValueError, match="n_jobs"):
+        permutation_feature_importance(model, X, y, n_jobs=0)
     with pytest.raises(ValueError, match="every model class"):
         permutation_feature_importance(model, X.iloc[:3], np.zeros(3))
     with pytest.raises(ValueError, match="Unknown class"):

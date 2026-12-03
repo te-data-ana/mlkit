@@ -8,11 +8,17 @@ from typing import TYPE_CHECKING
 
 import mlflow
 import mlflow.sklearn
+import pandas as pd
+from matplotlib import pyplot as plt
 from mlflow.exceptions import MlflowException
 from mlflow.models.model import ModelInfo
+from sklearn.base import BaseEstimator
 
+from mlkit.config.schemas import TrainingConfig
 from mlkit.config.settings import RuntimeSettings
+from mlkit.evaluation import shap_beeswarm
 from mlkit.models.catalog import MODEL_CATALOG
+from mlkit.training.features import select_feature_columns
 from mlkit.use_cases import UseCase
 
 logger = logging.getLogger(__name__)
@@ -162,13 +168,37 @@ def log_experiment_result(
         class_parameters["class_metric_profile"] = "macro_ovr"
     mlflow.log_params(class_parameters)
     # log invocation parameters
+    feature_selection = config.feature_selection.enabled
     promotion_enabled = register_model and promote_model
     invocation_parameters: dict[str, bool] = {
         "model_tuning_enabled": tune_model,
+        "feature_selection_enabled": feature_selection,
         "model_registration_enabled": register_model,
         "model_promotion_enabled": promotion_enabled,
     }
     mlflow.log_params(invocation_parameters)
+    if feature_selection:
+        selection = result.feature_selection
+        if selection is None or result.fold_importances is None:
+            raise ValueError("Enabled feature selection has no recorded results.")
+        mlflow.log_dict(
+            {
+                "selected": list(selection.selected),
+                "dropped": list(selection.dropped),
+                "excluded_not_shared": list(result.excluded_features),
+                "threshold": selection.threshold,
+                "scorer": result.fold_importances[0].scorer,
+                "aggregate": selection.importances.to_dict(orient="records"),
+                "folds": [
+                    {
+                        "fold": item.fold,
+                        "importances": item.importances.to_dict(orient="records"),
+                    }
+                    for item in result.fold_importances
+                ],
+            },
+            "feature_selection/importances.json",
+        )
     # log promotion parameters
     if register_model and promote_model:
         promotion_parameters = {
@@ -193,20 +223,23 @@ def log_experiment_result(
     )
 
     logger.info("Logging fitted model pipeline to MLflow.")
+    trusted_types = [
+        feature_builder_trusted_type,
+        "numpy.dtype",
+        "numpy.number",
+        "sklearn.compose._column_transformer.make_column_selector",
+        "sklearn.calibration._CalibratedClassifier",
+        "sklearn.calibration._SigmoidCalibration",
+        "sklearn.isotonic.IsotonicRegression",
+        "sklearn.tree._tree.Tree",
+        "sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor",
+    ]
+    if feature_selection:
+        trusted_types.append("mlkit.training.features._SelectedPreprocessor")
     model_info = mlflow.sklearn.log_model(
         result.trained_pipeline,
         name="model",
-        skops_trusted_types=[
-            feature_builder_trusted_type,
-            "numpy.dtype",
-            "numpy.number",
-            "sklearn.compose._column_transformer.make_column_selector",
-            "sklearn.calibration._CalibratedClassifier",
-            "sklearn.calibration._SigmoidCalibration",
-            "sklearn.isotonic.IsotonicRegression",
-            "sklearn.tree._tree.Tree",
-            "sklearn.ensemble._hist_gradient_boosting.predictor.TreePredictor",
-        ],
+        skops_trusted_types=trusted_types,
     )
     logger.info("Logged fitted model pipeline at '%s'.", model_info.model_uri)
 
@@ -232,3 +265,72 @@ def log_experiment_result(
     )
 
     return model_info
+
+
+def log_shap_plots(
+    model: BaseEstimator,
+    fit_df: pd.DataFrame,
+    validation_df: pd.DataFrame,
+    use_case: UseCase,
+    config: TrainingConfig,
+) -> None:
+    """Log bounded class and fold SHAP plots without failing training.
+    Failures are recorded but do not stop training.
+
+    Args:
+        model: Trained model.
+        fit_df: Training data.
+        validation_df: Validation data.
+        use_case: Use case info.
+        config: Training config.
+
+    Returns:
+        None
+    """
+    logger = logging.getLogger(__name__)
+    failures: list[str] = []
+    labels = (
+        use_case.target_classes[1:]
+        if len(use_case.target_classes) == 2
+        else use_case.target_classes
+    )
+    try:
+        background = select_feature_columns(
+            fit_df, use_case.feature_columns, data_name="Training"
+        )
+        validation = select_feature_columns(
+            validation_df, use_case.feature_columns, data_name="Validation"
+        )
+        for label in labels:
+            plots = []
+            try:
+                plots = shap_beeswarm(
+                    model,
+                    background,
+                    validation,
+                    class_label=label,
+                    max_background=config.shap.max_background,
+                    max_samples=config.shap.max_samples,
+                    max_display=config.shap.max_display,
+                    random_state=config.training_seed,
+                )
+                for plot in plots:
+                    fold = "model" if plot.fold is None else f"fold_{plot.fold}"
+                    mlflow.log_figure(plot.figure, f"shap/class_{label}_{fold}.png")
+            except Exception:
+                logger.exception(
+                    "SHAP generation or logging failed for class %s.", label
+                )
+                failures.append(f"class {label}")
+            finally:
+                for plot in plots:
+                    plt.close(plot.figure)
+    except Exception:
+        logger.exception("Preparing SHAP input failed.")
+        failures.append("input preparation")
+    try:
+        mlflow.set_tag("shap_status", "failed" if failures else "complete")
+        if failures:
+            mlflow.log_dict({"failed": failures}, "shap/failures.json")
+    except Exception:
+        logger.exception("Unable to record SHAP diagnostic status in MLflow.")

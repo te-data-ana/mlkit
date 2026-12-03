@@ -23,6 +23,7 @@ from mlkit.tracking import (
     TrainingManifest,
     log_experiment_result,
     log_model_card,
+    log_shap_plots,
     setup_local_experiment,
 )
 from mlkit.tracking.manifest import (
@@ -43,16 +44,17 @@ from mlkit.use_cases import get_use_case
 
 def run_training_job(
     config_file: str | Path,
+    *,
     split_dir: Path | None = None,
     tracking_uri: str | None = None,
     artifact_dir: Path | None = None,
     calibration_method: str | None = None,
     n_jobs: int | None = None,
     tune_model: bool | None = None,
+    select_features: bool | None = None,
     register_model: bool | None = None,
     promote_model: bool | None = None,
     write_manifest: bool = True,
-    *,
     settings: RuntimeSettings | None = None,
     random_state: int | None = None,
     training_random_state: int | Literal["inherit"] | None = None,
@@ -69,6 +71,7 @@ def run_training_job(
             Options are "none", "sigmoid", or "isotonic".
         n_jobs: Optional CPU job budget override.
         tune_model: Optional tuning override.
+        select_features: Optional transformed feature selection override.
         register_model: Optional registration override.
         promote_model: Optional promotion override.
         write_manifest: Boolean flag for writing manifest JSON file, which
@@ -142,6 +145,14 @@ def run_training_job(
                 config.tuning,
                 enabled=config.tuning.enabled if tune_model is None else tune_model,
             ),
+            feature_selection=replace(
+                config.feature_selection,
+                enabled=(
+                    config.feature_selection.enabled
+                    if select_features is None
+                    else select_features
+                ),
+            ),
             calibration=replace(
                 config.calibration,
                 method=(
@@ -198,6 +209,17 @@ def run_training_job(
             split_dir=resolved_split_dir,
             metadata=metadata,
         )
+        if validation_df.empty:
+            raise ValueError(
+                "Training requires a nonempty validation cohort for SHAP; "
+                "set split.validation_fraction > 0 and regenerate the splits."
+            )
+        if config.feature_selection.enabled and set(
+            validation_df[use_case.target_column]
+        ) != set(use_case.target_classes):
+            raise ValueError(
+                "Feature selection requires every target class in the validation cohort."
+            )
         logger.info(
             "Loaded validated split '%s': %d fit, %d validation and %d test rows.",
             split_name,
@@ -311,6 +333,13 @@ def run_training_job(
                 model_params_override=model_params_override,
                 calibration_method=calibration_method,
                 n_jobs=n_jobs,
+            )
+            log_shap_plots(
+                model=result.trained_pipeline,
+                fit_df=fit_df,
+                validation_df=validation_df,
+                use_case=use_case,
+                config=config,
             )
             result.metrics["promotion_score"] = round(
                 PromotionService.calculate_weighted_score(
