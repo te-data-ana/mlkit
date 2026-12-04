@@ -145,7 +145,7 @@ This writes `<split_name>_fit.parquet`, `<split_name>_validation.parquet`,
 `<split_name>_test.parquet`, `<split_name>_monitoring.parquet`, and
 `<split_name>.json` under `data/<use_case>/splits`. Training checks the
 metadata and file counts. The same metadata is logged with `split_` MLflow
-parameter names and included in the manifest. Python callers receive an
+parameter names and in the run's training facts. Python callers receive an
 immutable `SplitMetadata` model.
 
 The three fractions refer to the full input and each defaults to 0.1; fit
@@ -1066,24 +1066,27 @@ controlled with `--promote-model` / `--no-promote-model`.
 
 ### Manifests and model cards
 
-Training writes a manifest linking the MLflow run and its split and evaluation
-results. The manifest contains a JSON-safe logged-model reference and identifies
-either an exact registered model version or the logged model URI for an
-unregistered run. Use the manifest for reproducible batch scoring or serving
-instead of relying on a mutable alias. Its versioned JSON groups run and model
-identity (including the use case), target/time columns, split metadata, training
-details (including calibration method and CPU job budget), evaluation, and
-registration/promotion settings. Promotion is marked enabled only when both
-registration and promotion are enabled for that run.
+Training writes a compact manifest identifying the MLflow run, use case, exact
+logged model URI and ID, optional registered model version, target classes,
+class-selection strategy and threshold. Use it for reproducible batch scoring
+or serving instead of relying on a mutable alias.
 
-Serving validates the manifest's use case against the selected `USE_CASE`;
-older manifest schema versions are rejected, so retrain models and regenerate
-manifests to use the latest schema.
+Serving checks the logged model and run identities and prediction contract
+against MLflow. It also validates the manifest's use case against the selected
+`USE_CASE`. For a registered model it also checks the selected version.
+Monitoring requires a registered version.
 
-MLflow runs also include a Markdown model card with model, data, feature,
-evaluation, and promotion details, including calibration method, calibration
-error, optimal threshold, and threshold-selection strategy. See the
-[tracking package](src/mlkit/tracking).
+MLflow is the authoritative training record, including resolved configuration,
+split and feature metadata, metrics and lifecycle decisions. Every successful
+training run includes a Markdown model card derived from those facts, even when
+registration and manifest writing are disabled. For more details see the
+[tracking submodule](src/mlkit/tracking).
+
+Training finalizes the MLflow run before atomically publishing the local
+manifest. Registry registration and promotion are not transactional with run
+logging: if a later step fails, the run fails and the error log reports any
+completed registration and possible alias changes. Existing registry changes
+are not automatically rolled back.
 
 ### MLflow logged artifacts and run metadata
 
@@ -1097,12 +1100,12 @@ count. Logged files and models include:
 | Training artifact | MLflow location or details |
 | --- | --- |
 | Fitted scikit-learn pipeline | Logged model named `model`; the manifest records its logged-model URI |
-| Training configuration | `config/` |
+| Original and resolved training configuration | `config/` and `config/resolved_training.json` |
 | Reliability diagram | `calibration/reliability_diagram.png` |
 | SHAP beeswarms | `shap/class_<label>_model.png` or `shap/class_<label>_fold_<index>.png` |
 | Feature selection details | `feature_selection/importances.json` when enabled |
 | Training manifest JSON | `manifest/` when manifest writing is enabled (enabled by default) |
-| Markdown model card | `documentation/` |
+| Model card and source facts | `documentation/model_card.md` and `documentation/training_facts.json` |
 
 When `monitor` is run with `--mlflow_experiment_name` or `--run_name` (as in the
 DVC monitoring pipeline), it logs the summary CSV under `monitoring/` and adds

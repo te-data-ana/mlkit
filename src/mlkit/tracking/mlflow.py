@@ -1,10 +1,17 @@
 from __future__ import annotations
 
+import json
 import logging
 import math
+import os
+import subprocess
+import tempfile
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import mlflow
 import mlflow.sklearn
@@ -18,6 +25,14 @@ from mlkit.config.schemas import TrainingConfig
 from mlkit.config.settings import RuntimeSettings
 from mlkit.evaluation import shap_beeswarm
 from mlkit.models.catalog import MODEL_CATALOG
+from mlkit.tracking.manifest import (
+    LoggedModelReference,
+    ManifestModel,
+    ManifestRun,
+    ManifestTraining,
+    TrainingManifest,
+)
+from mlkit.tracking.model_card import ModelCardBuilder, ModelCardContext
 from mlkit.training.features import select_feature_columns
 from mlkit.use_cases import UseCase
 
@@ -26,6 +41,7 @@ logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from mlkit.config.schemas import TrainingConfig
     from mlkit.training import TrainingResult
+    from mlkit.training.tuning import TuningResult
 
 
 def setup_local_experiment(
@@ -81,15 +97,234 @@ def setup_local_experiment(
     return experiment_id
 
 
+class TrainingTracker:
+    """Track one training run and publish its optional scoring manifest."""
+
+    def __init__(self, run_id: str, run_name: str, start_time: int) -> None:
+        self.run_id = run_id
+        self.run_name = run_name
+        self.run_start = datetime.fromtimestamp(start_time / 1000, tz=UTC).isoformat(
+            timespec="seconds"
+        )
+        self._manifest_path: Path | None = None
+        self._manifest_text: str | None = None
+
+    def log_context(
+        self,
+        *,
+        config_file: str | Path,
+        classifier: str,
+        split_name: str,
+        split_metadata: dict[str, Any],
+    ) -> None:
+        """Log invocation, version-control provenance, and split metadata."""
+        mlflow.set_tags(
+            {
+                "config_file": str(config_file),
+                "run_name": self.run_name,
+                "classifier": classifier,
+                "split_name": split_name,
+            }
+        )
+        try:
+            revision = subprocess.run(
+                ["git", "rev-parse", "HEAD"],
+                check=True,
+                capture_output=True,
+                text=True,
+                cwd=Path(__file__).resolve().parents[3],
+            ).stdout.strip()
+        except (OSError, subprocess.CalledProcessError) as exc:
+            logger.warning("Unable to resolve Git revision for the run: %s", exc)
+        else:
+            mlflow.set_tag("git_commit", revision)
+        for env_name, tag_name in (
+            ("DVC_EXP_NAME", "dvc_experiment_name"),
+            ("DVC_EXP_REV", "dvc_experiment_revision"),
+        ):
+            if env_value := os.environ.get(env_name):
+                mlflow.set_tag(tag_name, env_value)
+        mlflow.log_params(split_metadata)
+        logger.info("Logged split metadata to MLflow: %s.", split_metadata)
+
+    def log_tuning(self, result: TuningResult, n_jobs: int) -> None:
+        """Log the outcome of hyperparameter tuning."""
+        mlflow.log_params(
+            {
+                "tuning_n_trials": result.n_trials,
+                "tuning_n_splits": result.n_splits,
+                "tuning_n_jobs": n_jobs,
+                "tuning_metric": result.metric,
+                "tuning_best_params": json.dumps(result.best_params, sort_keys=True),
+            }
+        )
+        mlflow.log_metric(f"tuning_cv_{result.metric}", result.best_score)
+
+    def log_documentation(
+        self,
+        *,
+        use_case: UseCase,
+        config: TrainingConfig,
+        result: TrainingResult,
+        split_metadata: dict[str, Any],
+        model_info: ModelInfo,
+        model_name: str,
+        model_version: int | None,
+        promotion_decision: dict[str, Any],
+        manifest_path: Path | None,
+    ) -> str:
+        """Log the model card, its source facts, and optional scoring manifest."""
+        context = ModelCardContext(
+            use_case=use_case,
+            result=result,
+            split_metadata=split_metadata,
+            run_id=self.run_id,
+            run_name=self.run_name,
+            run_start=self.run_start,
+            model_uri=model_info.model_uri,
+            model_name=model_name,
+            model_version=model_version,
+            promotion_decision=promotion_decision,
+        )
+        mlflow.log_dict(
+            dictionary={
+                "run": {
+                    "id": self.run_id,
+                    "name": self.run_name,
+                    "start": self.run_start,
+                },
+                "model": {
+                    "name": model_name,
+                    "version": model_version,
+                    "uri": model_info.model_uri,
+                    "use_case": use_case.name,
+                    "description": use_case.description,
+                },
+                "data": {
+                    "target_column": use_case.target_column,
+                    "time_column": use_case.time_column,
+                    "split_metadata": split_metadata,
+                },
+                "training": {
+                    "classifier": result.classifier_config,
+                    "feature_names_in": result.feature_names_in,
+                    "feature_names_out": result.feature_names_out,
+                    "target_classes": list(use_case.target_classes),
+                    "class_selection_strategy": use_case.class_selection_strategy,
+                    "threshold": result.threshold,
+                    "threshold_data": result.threshold_data,
+                },
+                "evaluation": {"metrics": result.metrics},
+                "lifecycle": {
+                    "registration_enabled": config.register_model,
+                    "promotion_enabled": config.register_model
+                    and config.promotion.enabled,
+                    "promotion_decision": promotion_decision,
+                },
+            },
+            artifact_file="documentation/training_facts.json",
+        )
+        model_card = ModelCardBuilder().build(config=config, context=context)
+        mlflow.log_text(text=model_card, artifact_file="documentation/model_card.md")
+        if manifest_path is not None:
+            manifest = TrainingManifest(
+                run=ManifestRun(run_id=self.run_id),
+                model=ManifestModel(
+                    use_case=use_case.name,
+                    model_name=model_name,
+                    model_version=model_version,
+                    model_reference=LoggedModelReference.from_model_info(model_info),
+                ),
+                training=ManifestTraining(
+                    target_classes=use_case.target_classes,
+                    class_selection_strategy=use_case.class_selection_strategy,
+                    threshold=result.threshold,
+                ),
+            )
+            text = manifest.serialize()
+            mlflow.log_text(text=text, artifact_file=f"manifest/{manifest_path.name}")
+            self._manifest_path = manifest_path
+            self._manifest_text = text
+        return model_card
+
+    def publish_manifest(self) -> None:
+        """Atomically publish the prepared manifest after successful finalization."""
+        if self._manifest_path is None or self._manifest_text is None:
+            return
+        self._manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=self._manifest_path.parent, delete=False
+            ) as output:
+                temporary_path = Path(output.name)
+                output.write(self._manifest_text)
+            os.replace(temporary_path, self._manifest_path)
+        finally:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
+
+
+@contextmanager
+def training_run(
+    experiment_name: str,
+    run_name: str,
+    tracking_uri: str,
+    artifact_dir: Path,
+) -> Generator[TrainingTracker, None, None]:
+    """Manage a training run and publish its manifest only after it finishes."""
+    experiment_id = setup_local_experiment(
+        experiment_name=experiment_name,
+        tracking_uri=tracking_uri,
+        artifact_dir=artifact_dir,
+    )
+    experiment = mlflow.get_experiment(experiment_id)
+    logger.info(
+        "MLflow experiment '%s' initialized with id '%s'.",
+        experiment_name,
+        experiment_id,
+    )
+    logger.info("Tracking URI: %s", mlflow.get_tracking_uri())
+    logger.info("MLflow artifact location: %s", experiment.artifact_location)
+    logger.info(
+        "Starting MLflow run '%s' in experiment '%s'.", run_name, experiment_name
+    )
+    run = mlflow.start_run(experiment_id=experiment_id, run_name=run_name)
+    tracker = TrainingTracker(
+        run_id=run.info.run_id,
+        run_name=run_name,
+        start_time=run.info.start_time,
+    )
+    logger.info("Started MLflow run '%s'.", tracker.run_id)
+    try:
+        yield tracker
+    except BaseException:
+        try:
+            mlflow.end_run(status="FAILED")
+        except Exception:
+            logger.exception("Could not end failed training run '%s'.", tracker.run_id)
+            _mark_run_failed(tracker.run_id)
+        raise
+    try:
+        mlflow.end_run(status="FINISHED")
+        tracker.publish_manifest()
+    except Exception:
+        _mark_run_failed(tracker.run_id)
+        raise
+
+
+def _mark_run_failed(run_id: str) -> None:
+    try:
+        mlflow.MlflowClient().set_terminated(run_id, status="FAILED")
+    except Exception:
+        logger.exception("Could not mark run '%s' as failed.", run_id)
+
+
 def log_experiment_result(
     use_case: UseCase,
     result: TrainingResult,
     config: TrainingConfig,
     config_file_path: Path,
-    calibration_method: str,
-    tune_model: bool,
-    register_model: bool,
-    promote_model: bool,
 ) -> ModelInfo:
     """Log training parameters, metrics, artifacts, and the fitted pipeline.
 
@@ -99,10 +334,6 @@ def log_experiment_result(
             classifier configuration, and feature metadata.
         config: Training configuration whose settings are logged as parameters.
         config_file_path: Path to the full configuration file artifact.
-        calibration_method: Calibration method selected for this run.
-        tune_model: Whether hyperparameter tuning was run.
-        register_model: Whether the run registers its model.
-        promote_model: Whether a registered model is evaluated for promotion.
 
     Returns:
         MLflow model metadata for the logged scikit-learn model.
@@ -110,6 +341,10 @@ def log_experiment_result(
     Raises:
         ValueError: If the result threshold conflicts with the use case.
     """
+    calibration_method = config.calibration.method
+    tune_model = config.tuning.enabled
+    register_model = config.register_model
+    promote_model = config.promotion.enabled
     if use_case.class_selection_strategy == "argmax":
         valid_threshold = result.threshold is None and result.threshold_data == "N/A"
     else:

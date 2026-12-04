@@ -116,7 +116,13 @@ def test_load_model_uses_manifest_threshold_for_registered_version(
 ) -> None:
     model = Mock()
     registry = Mock()
-    registry.load_registered_model.return_value = SimpleNamespace(model=model)
+    registry.load_registered_model.return_value = SimpleNamespace(
+        model=model,
+        model_version=SimpleNamespace(
+            run_id="run-123", model_id="model-123", source="runs:/run-123/model"
+        ),
+        model_threshold=0.5,
+    )
     settings = SimpleNamespace(
         model_name="configured-model",
         model_alias="champion",
@@ -139,7 +145,10 @@ def test_load_model_uses_manifest_threshold_for_registered_version(
         model_name=manifest.model.model_name,
         expected_use_case=binary_use_case,
         model_version=manifest.model.model_version,
+        manifest=manifest,
     )
+    registry.get_model_version.assert_not_called()
+    registry.validate_manifest_identity.assert_not_called()
 
 
 @pytest.mark.unit
@@ -161,7 +170,6 @@ def test_load_model_uses_logged_model_reference_without_registry(
     monkeypatch.setattr(model_loader, "ServingSettings", lambda: settings)
     monkeypatch.setattr(model_loader.mlflow, "set_tracking_uri", Mock())
     monkeypatch.setattr(model_loader.mlflow.sklearn, "load_model", load_mlflow_model)
-    registry.validate_run_use_case = Mock()
 
     manifest = training_manifest_factory()
     manifest = replace(
@@ -177,10 +185,7 @@ def test_load_model_uses_logged_model_reference_without_registry(
     assert loaded_model.metadata.model_alias is None
     assert loaded_model.metadata.model_threshold == 0.37
     load_mlflow_model.assert_called_once_with("runs:/run-123/model")
-    registry.validate_run_use_case.assert_called_once_with(
-        run_id=manifest.run.run_id,
-        expected_use_case="binary_uc",
-    )
+    registry.validate_manifest_identity.assert_called_once_with(manifest)
     registry.load_registered_model.assert_not_called()
 
 
@@ -240,6 +245,10 @@ def test_load_model_loads_logged_mlflow_model_using_manifest(
 
     with model_loader.mlflow.start_run(experiment_id=experiment_id) as run:
         model_loader.mlflow.set_tag("use_case_name", "binary_uc")
+        model_loader.mlflow.set_tag("target_classes", "0,1")
+        model_loader.mlflow.log_params(
+            {"class_selection_strategy": "max_f1", "class_threshold": 0.5}
+        )
         model_info = model_loader.mlflow.sklearn.log_model(
             estimator,
             name="model",

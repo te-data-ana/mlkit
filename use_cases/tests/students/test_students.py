@@ -227,7 +227,6 @@ def test_students_registered_model_and_manifest_use_argmax(
         settings=settings,
     )
     manifest = TrainingManifest.read(tmp_path / "manifests/students-lr-s.json")
-    assert manifest.schema_version == 5
     assert manifest.training.class_selection_strategy == "argmax"
     assert manifest.training.threshold is None
     params = (

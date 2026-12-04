@@ -1,13 +1,7 @@
-import json
 import logging
-import os
-import subprocess
 from dataclasses import replace
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
-
-import mlflow
 
 from mlkit.config import (
     configure_logging,
@@ -16,23 +10,11 @@ from mlkit.config import (
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data.splitting import load_and_validate_training_splits, load_split_metadata
 from mlkit.tracking import (
-    LoggedModelReference,
-    ModelCardBuilder,
     ModelRegistry,
     PromotionService,
-    TrainingManifest,
     log_experiment_result,
-    log_model_card,
     log_shap_plots,
-    setup_local_experiment,
-)
-from mlkit.tracking.manifest import (
-    ManifestData,
-    ManifestEvaluation,
-    ManifestLifecycle,
-    ManifestModel,
-    ManifestRun,
-    ManifestTraining,
+    training_run,
 )
 from mlkit.training import (
     TrainingResult,
@@ -74,9 +56,7 @@ def run_training_job(
         select_features: Optional transformed feature selection override.
         register_model: Optional registration override.
         promote_model: Optional promotion override.
-        write_manifest: Boolean flag for writing manifest JSON file, which
-            contains experiment details like run and registered model version
-            (default: True).
+        write_manifest: Write the exact-model manifest locally and to MLflow.
         settings: Runtime snapshot used for unspecified directories and
             tracking locations.
         random_state: Optional root seed overriding the training config.
@@ -232,289 +212,188 @@ def run_training_job(
             for key, value in metadata.model_dump(exclude_none=True).items()
         }
 
-        experiment_id = setup_local_experiment(
-            experiment_name=experiment_name,
-            tracking_uri=resolved_tracking_uri,
-            artifact_dir=resolved_artifact_dir,
-        )
-        experiment = mlflow.get_experiment(experiment_id)
-        logger.info(
-            "MLflow experiment '%s' initialized with id '%s'.",
-            experiment_name,
-            experiment_id,
-        )
-        logger.info("Tracking URI: %s", mlflow.get_tracking_uri())
-        logger.info("MLflow artifact location: %s", experiment.artifact_location)
-
-        # Start an MLflow run for the training job and log the results
-        logger.info(
-            "Starting MLflow run '%s' in experiment '%s'.",
-            run_name,
-            experiment_name,
-        )
-        with mlflow.start_run(
-            experiment_id=experiment_id,
-            run_name=run_name,
-        ):
-            active_run = mlflow.active_run()
-            if active_run is None:
-                raise RuntimeError("MLflow did not create an active training run.")
-            run_id = active_run.info.run_id
-            logger.info("Started MLflow run '%s'.", run_id)
-            mlflow.set_tags(
-                {
-                    "config_file": str(config_file),
-                    "run_name": run_name,
-                    "classifier": classifier_alias,
-                    "split_name": split_name,
-                }
-            )
-            try:
-                git_revision = subprocess.run(
-                    ["git", "rev-parse", "HEAD"],
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                    cwd=Path(__file__).resolve().parents[2],
-                ).stdout.strip()
-            except (OSError, subprocess.CalledProcessError) as exc:
-                logger.warning("Unable to resolve Git revision for the run: %s", exc)
-            else:
-                mlflow.set_tag("git_commit", git_revision)
-            for env_name, tag_name in (
-                ("DVC_EXP_NAME", "dvc_experiment_name"),
-                ("DVC_EXP_REV", "dvc_experiment_revision"),
-            ):
-                if env_value := os.environ.get(env_name):
-                    mlflow.set_tag(tag_name, env_value)
-            mlflow.log_params(split_metadata)
-            logger.info("Logged split metadata to MLflow: %s.", split_metadata)
-            model_params_override = None
-            if tune_model:
-                tuning_result = optimize_hyperparameters(
-                    use_case=use_case,
-                    config=config,
-                    train_df=fit_df,
-                    n_jobs=n_jobs,
-                )
-                tuning_params = {
-                    "tuning_n_trials": tuning_result.n_trials,
-                    "tuning_n_splits": tuning_result.n_splits,
-                    "tuning_n_jobs": n_jobs,
-                    "tuning_metric": tuning_result.metric,
-                    "tuning_best_params": json.dumps(
-                        tuning_result.best_params,
-                        sort_keys=True,
-                    ),
-                }
-                mlflow.log_params(tuning_params)
-                mlflow.log_metric(
-                    f"tuning_cv_{tuning_result.metric}",
-                    tuning_result.best_score,
-                )
-                logger.info(
-                    "Logged tuning results to MLflow: %s=%.6f; best parameters=%s.",
-                    tuning_result.metric,
-                    tuning_result.best_score,
-                    tuning_result.best_params,
-                )
-                model_params_override = tuning_result.best_params
-            else:
-                logger.info(
-                    "Hyperparameter tuning is disabled for this run; using configured "
-                    "classifier parameters."
-                )
-            result = train_model(
-                use_case=use_case,
-                config=config,
-                fit_df=fit_df,
-                validation_df=validation_df,
-                test_df=test_df,
-                model_params_override=model_params_override,
-                calibration_method=calibration_method,
-                n_jobs=n_jobs,
-            )
-            log_shap_plots(
-                model=result.trained_pipeline,
-                fit_df=fit_df,
-                validation_df=validation_df,
-                use_case=use_case,
-                config=config,
-            )
-            result.metrics["promotion_score"] = round(
-                PromotionService.calculate_weighted_score(
-                    result.metrics,
-                    config.promotion.metric_weights,
-                ),
-                5,
-            )
-            model_info = log_experiment_result(
-                use_case=use_case,
-                result=result,
-                config=config,
-                config_file_path=config_file_path,
-                calibration_method=calibration_method,
-                tune_model=tune_model,
-                register_model=register_model,
-                promote_model=promote_model,
-            )
-            logger.info(
-                "Training results logged to MLflow run '%s' (model URI: '%s').",
-                run_id,
-                model_info.model_uri,
-            )
         registered_model_version = None
-        promotion_decision_dict = {}
-        if register_model:
-            registry = ModelRegistry()
-            registered_version = registry.register_model(
-                model_info=model_info,
-                model_name=model_name,
-            )
-            registered_model_version = int(registered_version.version)
-            if promote_model:
-                champion = registry.get_champion_version(model_name=model_name)
-
-                if champion:
-                    logger.info("Retrieving metric for current champion model.")
-                    if len(use_case.target_classes) > 2:
-                        registry.validate_multiclass_comparison(
-                            run_id=champion.run_id,
-                            expected_use_case=use_case.name,
-                            target_classes=use_case.target_classes,
-                        )
-                    champion_metrics = registry.get_metrics_by_alias(
-                        model_name=model_name,
-                        model_alias="champion",
-                    )
-                else:
-                    logger.info(
-                        "No champion model exists in registry for '%s'.",
-                        model_name,
-                    )
-                    champion_metrics = None
-
-                # Promotion requires a strict weighted-score improvement.
-                promotion_service = PromotionService()
-                promotion_decision = promotion_service.evaluate_weighted_candidate(
-                    candidate_metrics=result.metrics,
-                    champion_metrics=champion_metrics,
-                    metric_weights=config.promotion.metric_weights,
-                    min_delta=config.promotion.min_delta,
-                )
-                promotion_decision_dict = promotion_decision.model_dump()
-
-                if promotion_decision.promote:
-                    logger.info(
-                        "Promoting candidate model to champion: %s",
-                        promotion_decision.reason,
-                    )
-                    if promotion_decision.score_delta is not None:
-                        logger.info(
-                            "The weighted quality score delta was '%.4f'.",
-                            promotion_decision.score_delta,
-                        )
-                    promotion_service.promote_candidate(
-                        decision=promotion_decision,
-                        registry=registry,
-                        model_name=model_name,
-                        candidate_version=registered_model_version,
-                    )
-                    logger.info(
-                        "Candidate model '%s' version %s was promoted to champion.",
-                        model_name,
-                        registered_model_version,
-                    )
-                else:
-                    logger.warning(
-                        "No promotion of candidate model: %s",
-                        promotion_decision.reason,
-                    )
-            else:
-                logger.info(
-                    "Model promotion is disabled; registered model has no alias."
-                )
-        else:
-            logger.info(
-                "Model registration is disabled; skipping registry and promotion steps."
-            )
-
-        if register_model or write_manifest:
-            run = mlflow.get_run(run_id)
-            run_start = datetime.fromtimestamp(
-                run.info.start_time / 1000, tz=UTC
-            ).isoformat(timespec="seconds")
-            run_end = datetime.fromtimestamp(
-                run.info.end_time / 1000, tz=UTC
-            ).isoformat(timespec="seconds")
-
-            manifest = TrainingManifest(
-                run=ManifestRun(
-                    run_id=run_id,
-                    run_name=run_name,
-                    run_start=run_start,
-                    run_end=run_end,
-                ),
-                model=ManifestModel(
-                    use_case=use_case.name,
-                    model_name=model_name,
-                    model_version=registered_model_version,
-                    model_reference=LoggedModelReference.from_model_info(model_info),
-                    description=use_case.description,
-                ),
-                data=ManifestData(
-                    target_column=use_case.target_column,
-                    time_column=use_case.time_column,
+        promotion_attempted = False
+        promoted = False
+        try:
+            with training_run(
+                experiment_name=experiment_name,
+                run_name=run_name,
+                tracking_uri=resolved_tracking_uri,
+                artifact_dir=resolved_artifact_dir,
+            ) as tracker:
+                run_id = tracker.run_id
+                tracker.log_context(
+                    config_file=config_file,
+                    classifier=classifier_alias,
                     split_name=split_name,
                     split_metadata=split_metadata,
-                ),
-                training=ManifestTraining(
-                    classifier_name=result.classifier_config["model_name"],
-                    classifier_alias=classifier_alias,
-                    target_classes=use_case.target_classes,
-                    feature_count=len(result.feature_names_out),
-                    feature_names_in=result.feature_names_in,
-                    feature_names_out=result.feature_names_out,
-                    calibration=calibration_method,
+                )
+                model_params_override = None
+                if tune_model:
+                    tuning_result = optimize_hyperparameters(
+                        use_case=use_case,
+                        config=config,
+                        train_df=fit_df,
+                        n_jobs=n_jobs,
+                    )
+                    tracker.log_tuning(result=tuning_result, n_jobs=n_jobs)
+                    logger.info(
+                        "Logged tuning results to MLflow: %s=%.6f; best parameters=%s.",
+                        tuning_result.metric,
+                        tuning_result.best_score,
+                        tuning_result.best_params,
+                    )
+                    model_params_override = tuning_result.best_params
+                else:
+                    logger.info(
+                        "Hyperparameter tuning is disabled for this run; using configured "
+                        "classifier parameters."
+                    )
+                result = train_model(
+                    use_case=use_case,
+                    config=config,
+                    fit_df=fit_df,
+                    validation_df=validation_df,
+                    test_df=test_df,
+                    model_params_override=model_params_override,
+                    calibration_method=calibration_method,
                     n_jobs=n_jobs,
-                    tuning_enabled=tune_model,
-                    class_selection_strategy=use_case.class_selection_strategy,
-                    threshold_data=result.threshold_data,
-                    threshold=result.threshold,
-                ),
-                evaluation=ManifestEvaluation(metrics=result.metrics),
-                lifecycle=ManifestLifecycle(
-                    registration_enabled=register_model,
-                    promotion_enabled=(register_model and promote_model),
-                    promotion_decision=promotion_decision_dict,
-                ),
-            )
+                )
+                log_shap_plots(
+                    model=result.trained_pipeline,
+                    fit_df=fit_df,
+                    validation_df=validation_df,
+                    use_case=use_case,
+                    config=config,
+                )
+                result.metrics["promotion_score"] = round(
+                    PromotionService.calculate_weighted_score(
+                        result.metrics,
+                        config.promotion.metric_weights,
+                    ),
+                    5,
+                )
+                model_info = log_experiment_result(
+                    use_case=use_case,
+                    result=result,
+                    config=config,
+                    config_file_path=config_file_path,
+                )
+                logger.info(
+                    "Training results logged to MLflow run '%s' (model URI: '%s').",
+                    run_id,
+                    model_info.model_uri,
+                )
+                promotion_decision_dict = {}
+                if register_model:
+                    registry = ModelRegistry()
+                    registered_version = registry.register_model(
+                        model_info=model_info,
+                        model_name=model_name,
+                    )
+                    registered_model_version = int(registered_version.version)
+                    if promote_model:
+                        champion = registry.get_champion_version(model_name=model_name)
 
-            model_card = ModelCardBuilder().build(
-                config=config,
-                context=manifest,
-            )
+                        if champion:
+                            logger.info("Retrieving metric for current champion model.")
+                            if len(use_case.target_classes) > 2:
+                                registry.validate_multiclass_comparison(
+                                    run_id=champion.run_id,
+                                    expected_use_case=use_case.name,
+                                    target_classes=use_case.target_classes,
+                                )
+                            champion_metrics = registry.get_metrics_by_alias(
+                                model_name=model_name,
+                                model_alias="champion",
+                            )
+                        else:
+                            logger.info(
+                                "No champion model exists in registry for '%s'.",
+                                model_name,
+                            )
+                            champion_metrics = None
 
-            if register_model:
-                registry.update_model_description(
+                        promotion_service = PromotionService()
+                        promotion_decision = (
+                            promotion_service.evaluate_weighted_candidate(
+                                candidate_metrics=result.metrics,
+                                champion_metrics=champion_metrics,
+                                metric_weights=config.promotion.metric_weights,
+                                min_delta=config.promotion.min_delta,
+                            )
+                        )
+                        promotion_decision_dict = promotion_decision.model_dump()
+
+                        if promotion_decision.promote:
+                            logger.info(
+                                "Promoting candidate model to champion: %s",
+                                promotion_decision.reason,
+                            )
+                            if promotion_decision.score_delta is not None:
+                                logger.info(
+                                    "The weighted quality score delta was '%.4f'.",
+                                    promotion_decision.score_delta,
+                                )
+                            promotion_attempted = True
+                            promotion_service.promote_candidate(
+                                decision=promotion_decision,
+                                registry=registry,
+                                model_name=model_name,
+                                candidate_version=registered_model_version,
+                            )
+                            promoted = True
+                            logger.info(
+                                "Candidate model '%s' version %s was promoted to champion.",
+                                model_name,
+                                registered_model_version,
+                            )
+                        else:
+                            logger.warning(
+                                "No promotion of candidate model: %s",
+                                promotion_decision.reason,
+                            )
+                    else:
+                        logger.info(
+                            "Model promotion is disabled; registered model has no alias."
+                        )
+                else:
+                    logger.info(
+                        "Model registration is disabled; skipping registry and promotion steps."
+                    )
+
+                model_card = tracker.log_documentation(
+                    use_case=use_case,
+                    config=config,
+                    result=result,
+                    split_metadata=split_metadata,
+                    model_info=model_info,
                     model_name=model_name,
                     model_version=registered_model_version,
-                    description=model_card,
+                    promotion_decision=promotion_decision_dict,
+                    manifest_path=manifest_file if write_manifest else None,
                 )
 
-            with mlflow.start_run(run_id=run_id):
-                logger.info("Logging model card to MLflow.")
-                log_model_card(model_card)
-                if write_manifest:
-                    manifest.write(manifest_file)
-                    mlflow.log_artifact(
-                        local_path=str(manifest_file),
-                        artifact_path="manifest",
+                if register_model:
+                    registry.update_model_description(
+                        model_name=model_name,
+                        model_version=registered_model_version,
+                        description=model_card,
                     )
-                    logger.info(
-                        "Wrote training manifest to '%s' and logged it to MLflow.",
-                        manifest_file,
-                    )
+
+        except Exception:
+            if registered_model_version is not None:
+                logger.error(
+                    "Training failed after registering model '%s' version %s. "
+                    "Promotion attempted=%s, completed=%s; registry aliases may "
+                    "have changed and are not rolled back.",
+                    model_name,
+                    registered_model_version,
+                    promotion_attempted,
+                    promoted,
+                )
+            raise
 
         logger.info(
             "Training job completed for classifier '%s' on split '%s' "

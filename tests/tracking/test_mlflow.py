@@ -27,6 +27,137 @@ from mlkit.use_cases import UseCase
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("write_manifest", [True, False])
+def test_training_run_logs_card_and_publishes_manifest(
+    tmp_path: Path,
+    binary_use_case: UseCase,
+    config_factory: Callable[..., TrainingConfig],
+    mock_training_result: TrainingResult,
+    mlflow_test_setup: dict[str, object],
+    write_manifest: bool,
+) -> None:
+    config = config_factory()
+    result = mock_training_result
+    result.classifier_config = {"model_name": "LogisticRegression"}
+    result.metrics = {
+        name: 0.8
+        for name in (
+            "roc_auc",
+            "pr_auc",
+            "accuracy",
+            "precision",
+            "recall",
+            "f1",
+            "brier_score",
+            "calibration_error",
+        )
+    }
+    manifest_path = tmp_path / "manifests" / "model.json"
+    tracking_uri = str(mlflow_test_setup["tracking_uri"])
+    with tracking.training_run(
+        "documentation-test", "example", tracking_uri, tmp_path / "artifacts"
+    ) as tracker:
+        run_id = tracker.run_id
+        tracker.log_documentation(
+            use_case=binary_use_case,
+            config=config,
+            result=result,
+            split_metadata={"split_strategy": "temporal"},
+            model_info=SimpleNamespace(
+                model_uri="models:/m-example", model_uuid="m-example"
+            ),
+            model_name="example",
+            model_version=None,
+            promotion_decision={},
+            manifest_path=manifest_path if write_manifest else None,
+        )
+        assert not manifest_path.exists()
+    client = MlflowClient(tracking_uri=tracking_uri)
+    assert client.get_run(run_id).info.status == "FINISHED"
+    card_path = Path(client.download_artifacts(run_id, "documentation/model_card.md"))
+    assert "# Model Card" in card_path.read_text(encoding="utf-8")
+    assert manifest_path.exists() is write_manifest
+    if write_manifest:
+        artifact = Path(client.download_artifacts(run_id, "manifest/model.json"))
+        assert artifact.read_bytes() == manifest_path.read_bytes()
+
+
+@pytest.mark.integration
+def test_manifest_publication_failure_marks_run_failed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mlflow_test_setup: dict[str, object],
+) -> None:
+    tracking_uri = str(mlflow_test_setup["tracking_uri"])
+    manifest_path = tmp_path / "manifests" / "model.json"
+    with (
+        pytest.raises(OSError, match="disk failure"),
+        tracking.training_run(
+            "publication-test", "example", tracking_uri, tmp_path / "artifacts"
+        ) as tracker,
+    ):
+        run_id = tracker.run_id
+        tracker._manifest_path = manifest_path
+        tracker._manifest_text = "{}"
+        monkeypatch.setattr(
+            tracking.os, "replace", MagicMock(side_effect=OSError("disk failure"))
+        )
+    assert (
+        MlflowClient(tracking_uri=tracking_uri).get_run(run_id).info.status == "FAILED"
+    )
+    assert not manifest_path.exists()
+    assert list(manifest_path.parent.iterdir()) == []
+
+
+@pytest.mark.integration
+def test_training_failure_marks_run_failed(
+    tmp_path: Path, mlflow_test_setup: dict[str, object]
+) -> None:
+    tracking_uri = str(mlflow_test_setup["tracking_uri"])
+    with (
+        pytest.raises(RuntimeError, match="training failed"),
+        tracking.training_run(
+            "failure-test", "example", tracking_uri, tmp_path / "artifacts"
+        ) as tracker,
+    ):
+        run_id = tracker.run_id
+        raise RuntimeError("training failed")
+    assert (
+        MlflowClient(tracking_uri=tracking_uri).get_run(run_id).info.status == "FAILED"
+    )
+
+
+@pytest.mark.integration
+def test_finalization_failure_does_not_publish_manifest(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mlflow_test_setup: dict[str, object],
+) -> None:
+    tracking_uri = str(mlflow_test_setup["tracking_uri"])
+    manifest_path = tmp_path / "manifests" / "model.json"
+    original_end_run = mlflow.end_run
+
+    def fail_finalization(status: str) -> None:
+        original_end_run(status="FAILED")
+        raise RuntimeError("finalization failed")
+
+    with (
+        pytest.raises(RuntimeError, match="finalization failed"),
+        tracking.training_run(
+            "finalization-test", "example", tracking_uri, tmp_path / "artifacts"
+        ) as tracker,
+    ):
+        run_id = tracker.run_id
+        tracker._manifest_path = manifest_path
+        tracker._manifest_text = "{}"
+        monkeypatch.setattr(mlflow, "end_run", fail_finalization)
+    assert (
+        MlflowClient(tracking_uri=tracking_uri).get_run(run_id).info.status == "FAILED"
+    )
+    assert not manifest_path.exists()
+
+
+@pytest.mark.integration
 def test_selected_model_and_shap_artifacts_round_trip(
     random_use_case: UseCase,
     tmp_path: Path,
@@ -37,6 +168,7 @@ def test_selected_model_and_shap_artifacts_round_trip(
 ) -> None:
     config = replace(
         config_factory(classifier="dt"),
+        calibration=replace(config_factory().calibration, method="sigmoid"),
         feature_selection=FeatureSelectionConfig(
             enabled=True, threshold=-1.0, n_repeats=1
         ),
@@ -65,10 +197,6 @@ def test_selected_model_and_shap_artifacts_round_trip(
             result=result,
             config=config,
             config_file_path=sample_config_yaml,
-            calibration_method="sigmoid",
-            tune_model=False,
-            register_model=False,
-            promote_model=False,
         )
         loaded = mlflow.sklearn.load_model(info.model_uri)
     inputs = test.loc[:, list(random_use_case.feature_columns)]
@@ -238,15 +366,19 @@ def test_log_experiment_result_logs_metrics_parameters_model_and_artifacts(
     monkeypatch.setattr(tracking.mlflow, "log_figure", mock_log_figure)
 
     mock_training_result.classifier_config["random_state"] = 42
+    config = config_factory()
+    config = replace(
+        config,
+        calibration=replace(config.calibration, method="sigmoid"),
+        tuning=replace(config.tuning, enabled=True),
+        register_model=True,
+        promotion=replace(config.promotion, enabled=True),
+    )
     tracking.log_experiment_result(
         use_case=binary_use_case,
         result=mock_training_result,
-        config=config_factory(),
+        config=config,
         config_file_path=sample_config_yaml,
-        calibration_method="sigmoid",
-        tune_model=True,
-        register_model=True,
-        promote_model=True,
     )
 
     mock_log_metrics.assert_called_once()
@@ -303,10 +435,6 @@ def test_log_experiment_result_uses_multiclass_strategy(
         result=result,
         config=config_factory(),
         config_file_path=sample_config_yaml,
-        calibration_method="none",
-        tune_model=False,
-        register_model=False,
-        promote_model=False,
     )
     params = {
         key: value
@@ -338,10 +466,6 @@ def test_log_experiment_result_rejects_inconsistent_threshold(
             result=replace(mock_training_result, threshold=threshold),
             config=config_factory(),
             config_file_path=sample_config_yaml,
-            calibration_method="none",
-            tune_model=False,
-            register_model=False,
-            promote_model=False,
         )
 
 
@@ -383,10 +507,6 @@ def test_log_experiment_result_trusts_selected_use_case_feature_builder(
         result=mock_training_result,
         config=config,
         config_file_path=sample_config_yaml,
-        calibration_method="none",
-        tune_model=False,
-        register_model=False,
-        promote_model=False,
     )
 
     expected_trusted_type = (
@@ -414,6 +534,7 @@ def test_logged_calibrated_model_can_be_reloaded(
     use_case = binary_use_case
     config = config_factory(classifier="lr")
     config.calibration.n_splits = 2
+    config.calibration.method = method
     train_df = sample_training_df.copy()
     train_df["reference_date"] = pd.date_range(
         "2026-01-01",
@@ -477,10 +598,6 @@ def test_logged_calibrated_model_can_be_reloaded(
             result=result,
             config=config,
             config_file_path=config_path,
-            calibration_method=method,
-            tune_model=False,
-            register_model=False,
-            promote_model=False,
         )
         reloaded_model = mlflow.sklearn.load_model(model_info.model_uri)
 

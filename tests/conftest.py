@@ -18,12 +18,8 @@ from mlkit.config.schemas import (
     PromotionConfig,
     TrainingConfig,
 )
-from mlkit.evaluation import metrics
 from mlkit.tracking.manifest import (
     LoggedModelReference,
-    ManifestData,
-    ManifestEvaluation,
-    ManifestLifecycle,
     ManifestModel,
     ManifestRun,
     ManifestTraining,
@@ -113,22 +109,8 @@ def training_manifest_factory(
     binary_use_case: UseCase,
 ) -> Callable[..., TrainingManifest]:
     def _create(promotion_decision: dict | None = None) -> TrainingManifest:
-
-        evaluation = metrics.evaluate_model(
-            y_true=np.array([0, 0, 1, 1]),
-            y_prob=np.array([0.1, 0.4, 0.6, 0.9]),
-            threshold=0.5,
-            fit_time_sec=1.2,
-            pred_time_sec=0.3,
-        )
-
         return TrainingManifest(
-            run=ManifestRun(
-                run_id="run-123",
-                run_name="rf__oot_26q1",
-                run_start="2026-12-01T00:00:00",
-                run_end="2026-12-01T01:00:00",
-            ),
+            run=ManifestRun(run_id="run-123"),
             model=ManifestModel(
                 use_case=binary_use_case.name,
                 model_name="churn-risk",
@@ -136,45 +118,12 @@ def training_manifest_factory(
                 model_reference=LoggedModelReference(
                     model_uri="runs:/run-123/model",
                     model_uuid="model-123",
-                    artifact_path="model",
-                    mlflow_version="3.16.0",
                 ),
-                description="Binary classification use case",
-            ),
-            data=ManifestData(
-                target_column="label",
-                time_column="reference_date",
-                split_name="oot_26q1",
-                split_metadata={
-                    "split_strategy": "temporal",
-                    "split_fit_rows": 80,
-                    "split_validation_rows": 20,
-                    "split_test_rows": 25,
-                    "split_fit_start": "2025-01-01T00:00:00",
-                    "split_fit_end": "2025-12-31T00:00:00",
-                    "split_test_start": "2026-01-01T00:00:00",
-                    "split_test_end": "2026-03-31T00:00:00",
-                },
             ),
             training=ManifestTraining(
-                classifier_name="clf_name",
-                classifier_alias="clf_alias",
                 target_classes=(0, 1),
-                feature_count=2,
-                feature_names_in=["feature_in_1", "feature_in_2"],
-                feature_names_out=["feature_out_1", "feature_out_2"],
-                tuning_enabled=False,
-                n_jobs=1,
-                calibration="none",
                 class_selection_strategy="max_f1",
-                threshold_data="validation split",
                 threshold=0.5,
-            ),
-            evaluation=ManifestEvaluation(metrics=vars(evaluation)),
-            lifecycle=ManifestLifecycle(
-                registration_enabled=True,
-                promotion_enabled=bool(promotion_decision),
-                promotion_decision=promotion_decision or {},
             ),
         )
 
