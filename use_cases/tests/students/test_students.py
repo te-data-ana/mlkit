@@ -86,6 +86,7 @@ def _frame(rows: int) -> pd.DataFrame:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_contract_and_snapshot_mapping(tmp_path: Path) -> None:
     assert get_use_case("students") is STUDENTS_USE_CASE
     assert len(STUDENTS_USE_CASE.feature_columns) == 36
@@ -108,6 +109,7 @@ def test_contract_and_snapshot_mapping(tmp_path: Path) -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.unit
 @pytest.mark.parametrize(
     ("field", "value"),
     [
@@ -126,6 +128,7 @@ def test_schema_rejects_invalid_values(field: str, value: object) -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.unit
 def test_builder_marks_categories_without_mutating_input() -> None:
     source = _frame(6).drop(columns="target")
     original = source.copy()
@@ -139,6 +142,7 @@ def test_builder_marks_categories_without_mutating_input() -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'future.no_silent_downcasting' is deprecated",
     "ignore:The resulting number of chunks is too low.",
@@ -209,6 +213,7 @@ def test_students_training_batch_api_and_monitoring(
 
 
 @pytest.mark.integration
+@pytest.mark.usecase
 def test_students_registered_model_and_manifest_use_argmax(
     tmp_path: Path, experiment_config: Callable[[str], Path]
 ) -> None:

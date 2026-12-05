@@ -1,5 +1,7 @@
 """Tests for selecting transformed features and refitting a pipeline."""
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -21,8 +23,8 @@ def importance(names, means):
     )
 
 
-@pytest.mark.unit
-def test_select_features_exclusive_threshold_and_refit():
+@pytest.mark.integration
+def test_select_features_exclusive_threshold_and_refit() -> None:
     selection = select_influential_features(importance(["x", "z"], [0.2, 0.0]))
     assert selection.selected == ("x",)
     assert selection.dropped == ("z",)
@@ -38,7 +40,7 @@ def test_select_features_exclusive_threshold_and_refit():
 
 
 @pytest.mark.unit
-def test_selection_rejects_empty_duplicate_and_missing_features():
+def test_selection_rejects_empty_duplicate_and_missing_features() -> None:
     with pytest.raises(ValueError, match="No transformed features"):
         select_influential_features(importance(["x"], [0.0]))
     with pytest.raises(ValueError, match="unique"):
@@ -53,7 +55,7 @@ def test_selection_rejects_empty_duplicate_and_missing_features():
 
 
 @pytest.mark.unit
-def test_aggregate_importances_uses_only_shared_features():
+def test_aggregate_importances_uses_only_shared_features() -> None:
     first = importance(["x", "only_first", "z"], [0.2, 0.9, 0.1])
     second = importance(["z", "x", "only_second"], [0.3, 0.4, 0.8])
     aggregate, excluded = aggregate_fold_importances([first, second])
@@ -64,8 +66,10 @@ def test_aggregate_importances_uses_only_shared_features():
         aggregate_fold_importances([first, importance(["other"], [0.1])])
 
 
-@pytest.mark.unit
-def test_selected_pipeline_works_in_calibration_and_survives_serialization(tmp_path):
+@pytest.mark.integration
+def test_selected_pipeline_works_in_calibration_and_survives_serialization(
+    tmp_path: Path,
+) -> None:
     X = pd.DataFrame({"x": np.arange(60), "z": np.arange(60) % 2})
     y = np.array([0, 1] * 30)
     selection = select_influential_features(importance(["x", "z"], [0, 1]))

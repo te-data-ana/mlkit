@@ -58,6 +58,7 @@ def _record() -> dict[str, int]:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_contract_is_discovered() -> None:
     assert get_use_case("diabetes") is DIABETES_USE_CASE
     assert DIABETES_USE_CASE.target_column == "diabetes_binary"
@@ -69,6 +70,7 @@ def test_contract_is_discovered() -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.unit
 @pytest.mark.parametrize(
     ("field", "valid", "invalid"),
     [
@@ -92,6 +94,7 @@ def test_schema_bounds(field: str, valid: int, invalid: float) -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.unit
 def test_schema_rejects_missing_and_nonfinite_values() -> None:
     record = _record()
     del record["income"]
@@ -102,6 +105,7 @@ def test_schema_rejects_missing_and_nonfinite_values() -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_snapshot_preparation_preserves_target_and_filters_extras(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -131,6 +135,7 @@ def test_snapshot_preparation_preserves_target_and_filters_extras(
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_identifier_metadata_is_validated_when_present() -> None:
     record = _record()
     result = DIABETES_USE_CASE.validate(pd.DataFrame([record | {"id": 42}]))
@@ -140,6 +145,7 @@ def test_identifier_metadata_is_validated_when_present() -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 @pytest.mark.parametrize("overlap", [False, True])
 def test_snapshot_rejects_invalid_target(tmp_path: Path, overlap: bool) -> None:
     features = _features(2)
@@ -157,6 +163,7 @@ def test_snapshot_rejects_invalid_target(tmp_path: Path, overlap: bool) -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_feature_builder_and_shared_preprocessor_handle_categories() -> None:
     source = DIABETES_USE_CASE.validate(
         pd.DataFrame([_record(), _record() | {"high_bp": 1}])

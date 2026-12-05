@@ -703,7 +703,8 @@ def test_undated_reference_filters_model_versions(
 @pytest.mark.unit
 def test_assigned_chunker_preserves_chunk_ids() -> None:
     df = pd.DataFrame({"chunk": ["a", "b", "a"], "value": range(3)})
-    chunks = core._AssignedChunker().split(df)
+    with pytest.warns(UserWarning, match="The resulting number of chunks is too low"):
+        chunks = core._AssignedChunker().split(df)
     assert [chunk.key for chunk in chunks] == ["a", "b"]
     assert [chunk.data["value"].tolist() for chunk in chunks] == [[0, 2], [1]]
 

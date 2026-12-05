@@ -64,7 +64,7 @@ def test_ready_endpoint_returns_ready_status(client: TestClient) -> None:
     assert response.json()["status"] == "ready"
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_predict_endpoint_returns_prediction_payload(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -100,7 +100,7 @@ def test_predict_logs_error_when_prediction_fails(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
     sample_dict: dict[str, Any],
-):
+) -> None:
     class FailingPredictor:
         def predict(self, *args, **kwargs):
             raise RuntimeError("prediction failed")
@@ -153,7 +153,7 @@ def test_predict_handles_log_error_failure(
     assert "Failed to persist prediction error event." in caplog.text
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_predictor_loads_once_per_api_lifetime(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -224,7 +224,7 @@ def test_api_loads_model_from_manifest_at_startup(
     )
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("model_version", "expected_alias"),
     [(None, "champion"), (9, None)],
@@ -294,7 +294,7 @@ def test_predict_endpoint_rejects_invalid_features(client: TestClient) -> None:
     assert response.status_code == 422
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("field", "value", "valid"),
     [

@@ -469,7 +469,7 @@ def test_stop_api_server() -> None:
 
 
 @pytest.mark.unit
-def test_stop_api_server_kills_when_timeout_occurs():
+def test_stop_api_server_kills_when_timeout_occurs() -> None:
     process = Mock()
     process.wait.side_effect = [
         subprocess.TimeoutExpired("cmd", 10),
@@ -517,7 +517,7 @@ def test_custom_parser_requires_exactly_one_input() -> None:
 def test_configure_model_environment_from_manifest(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-):
+) -> None:
     monkeypatch.setattr(os, "environ", {})
     args = Namespace(
         model_manifest=Path("manifest.json"),
@@ -547,7 +547,7 @@ def test_configure_model_environment_from_manifest_without_settings(
 @pytest.mark.unit
 def test_configure_model_environment_from_model_name_version(
     monkeypatch: pytest.MonkeyPatch,
-):
+) -> None:
     monkeypatch.setattr(os, "environ", {})
     args = Namespace(
         model_manifest=None,

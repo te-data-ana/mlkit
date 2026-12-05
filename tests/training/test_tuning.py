@@ -18,7 +18,7 @@ from mlkit.training.tuning import (
 from mlkit.use_cases import UseCase
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_optimize_multiclass_pr_auc(
     multiclass_use_case: UseCase,
     multiclass_data_factory: Callable[[int], pd.DataFrame],
@@ -87,8 +87,8 @@ def test_catalog_search_space_suggestions_build_each_model(
     assert set(suggested) == set(search_space)
 
 
-@pytest.mark.unit
-def test_optimize_hyperparameters_returns_reproducible_study_result(
+@pytest.mark.integration
+def test_optimize_hyperparameters_returns_study_result_and_limits_parallel_jobs(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
     config_factory: Callable[..., TrainingConfig],

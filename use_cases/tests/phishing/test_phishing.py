@@ -64,6 +64,7 @@ def _features(rows: int) -> pd.DataFrame:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_snapshot_normalizes_numeric_features_and_inverts_target(
     tmp_path: Path,
 ) -> None:
@@ -86,6 +87,7 @@ def test_snapshot_normalizes_numeric_features_and_inverts_target(
 
 
 @pytest.mark.usecase
+@pytest.mark.unit
 def test_schema_rejects_missing_or_invalid_features() -> None:
     record = {name: 0 for name in PhishingInputFeatures.model_fields}
     record["letter_ratio_in_url"] = 0.5
@@ -100,6 +102,7 @@ def test_schema_rejects_missing_or_invalid_features() -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_snapshot_rejects_invalid_target(tmp_path: Path) -> None:
     _features(2).to_parquet(tmp_path / "features.parquet")
     pd.DataFrame({"label": [0, 2]}).to_parquet(tmp_path / "targets.parquet")
@@ -113,6 +116,7 @@ def test_snapshot_rejects_invalid_target(tmp_path: Path) -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_snapshot_rejects_target_as_feature(tmp_path: Path) -> None:
     _features(2).assign(label=[0, 1]).to_parquet(tmp_path / "features.parquet")
     pd.DataFrame({"label": [0, 1]}).to_parquet(tmp_path / "targets.parquet")

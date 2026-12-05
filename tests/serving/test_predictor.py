@@ -78,6 +78,7 @@ def test_predict_classifies_depending_on_threshold(
     assert result.predicted_class == expected_class
 
 
+@pytest.mark.unit
 def test_binary_predictions_align_classes_and_preserve_threshold(
     binary_use_case: UseCase, sample_input: BaseModel
 ) -> None:
@@ -99,6 +100,7 @@ def test_binary_predictions_align_classes_and_preserve_threshold(
     assert batch["predicted_class"].tolist() == [0]
 
 
+@pytest.mark.unit
 def test_one_dimensional_binary_probabilities_are_rejected(
     binary_use_case: UseCase, sample_input: BaseModel
 ) -> None:
@@ -187,6 +189,7 @@ def test_predict_batch_opt_in_preserves_existing_event_times(
     clock.assert_not_called()
 
 
+@pytest.mark.unit
 def test_timestamp_returns_utc_datetime() -> None:
     ts = Predictor._timestamp()
 

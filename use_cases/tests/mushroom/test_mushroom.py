@@ -73,6 +73,7 @@ def _features(rows: int) -> pd.DataFrame:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_contract_discovery_and_schema() -> None:
     assert get_use_case("mushroom") is MUSHROOM_USE_CASE
     assert MUSHROOM_USE_CASE.target_column == "class"
@@ -91,6 +92,7 @@ def test_contract_discovery_and_schema() -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.unit
 @pytest.mark.parametrize(
     ("field", "value"),
     [
@@ -108,6 +110,7 @@ def test_schema_rejects_invalid_values(field: str, value: object) -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_snapshot_mapping_and_validation(tmp_path: Path) -> None:
     source = _features(4)
     source.columns = source.columns.str.replace("_", "-")
@@ -138,6 +141,7 @@ def test_snapshot_mapping_and_validation(tmp_path: Path) -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_features_and_preprocessor_handle_missing_categories() -> None:
     source = MUSHROOM_USE_CASE.validate(_features(40))
     source["veil_type"] = None

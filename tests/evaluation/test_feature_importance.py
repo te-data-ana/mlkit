@@ -28,11 +28,16 @@ def data() -> tuple[pd.DataFrame, np.ndarray]:
     return X, (X["signal"].to_numpy() > 0).astype(int)
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
-    "classifier", [LogisticRegression(), DecisionTreeClassifier(random_state=0)]
+    "classifier",
+    [LogisticRegression(), DecisionTreeClassifier(random_state=0)],
+    ids=["logistic-regression", "decision-tree"],
 )
-def test_permutation_importance_is_reproducible(data, classifier):
+def test_permutation_importance_is_reproducible(
+    data: tuple[pd.DataFrame, np.ndarray],
+    classifier: LogisticRegression | DecisionTreeClassifier,
+) -> None:
     X, y = data
     model = build_classifier_pipeline(classifier, IdentityFeatureBuilder()).fit(
         X.iloc[:80], y[:80]
@@ -47,8 +52,10 @@ def test_permutation_importance_is_reproducible(data, classifier):
     assert first[0].scorer == "roc_auc"
 
 
-@pytest.mark.unit
-def test_calibrated_fold_adapters_preserve_predictions_with_different_categories(data):
+@pytest.mark.integration
+def test_calibrated_fold_adapters_preserve_predictions_with_different_categories(
+    data: tuple[pd.DataFrame, np.ndarray],
+) -> None:
     X, y = data
     a = np.flatnonzero(X["category"] != "a")
     b = np.flatnonzero(X["category"] != "b")
@@ -75,8 +82,10 @@ def test_calibrated_fold_adapters_preserve_predictions_with_different_categories
     )
 
 
-@pytest.mark.unit
-def test_calibrated_binary_shap_for_classifier_without_predict_proba(data):
+@pytest.mark.integration
+def test_calibrated_binary_shap_for_classifier_without_predict_proba(
+    data: tuple[pd.DataFrame, np.ndarray],
+) -> None:
     X, y = data
     base = build_classifier_pipeline(LinearSVC(), IdentityFeatureBuilder())
     model = CalibratedClassifierCV(estimator=base, cv=2).fit(X, y)
@@ -87,8 +96,10 @@ def test_calibrated_binary_shap_for_classifier_without_predict_proba(data):
         plt.close(item.figure)
 
 
-@pytest.mark.unit
-def test_multiclass_calibration_and_engineered_features(data):
+@pytest.mark.integration
+def test_multiclass_calibration_and_engineered_features(
+    data: tuple[pd.DataFrame, np.ndarray],
+) -> None:
     X, _ = data
     X = X.rename(columns={"signal": "tenure"})
     y = np.digitize(X["tenure"], [-0.5, 0.5])
@@ -101,8 +112,8 @@ def test_multiclass_calibration_and_engineered_features(data):
     assert all(result.scorer == "roc_auc_ovr" for result in results)
 
 
-@pytest.mark.unit
-def test_multiclass_shap_and_importance(data):
+@pytest.mark.integration
+def test_multiclass_shap_and_importance(data: tuple[pd.DataFrame, np.ndarray]) -> None:
     X, _ = data
     y = np.digitize(X["signal"], [-0.5, 0.5])
     model = build_classifier_pipeline(
@@ -125,8 +136,8 @@ def test_multiclass_shap_and_importance(data):
     plt.close(plots[0].figure)
 
 
-@pytest.mark.unit
-def test_importance_rejects_bad_inputs(data):
+@pytest.mark.integration
+def test_importance_rejects_bad_inputs(data: tuple[pd.DataFrame, np.ndarray]) -> None:
     X, y = data
     model = build_classifier_pipeline(
         DecisionTreeClassifier(random_state=0), IdentityFeatureBuilder()

@@ -8,6 +8,8 @@ from mlkit.serving.schemas import (
     PredictionEvent,
 )
 
+pytestmark = pytest.mark.unit
+
 
 def test_prediction_event_has_default_event_name(
     sample_prediction_event: PredictionEvent,
@@ -53,18 +55,34 @@ def test_prediction_event_rejects_invalid_threshold(
         )
 
 
-def test_prediction_event_is_immutable(
-    sample_prediction_error_event: PredictionErrorEvent,
+@pytest.mark.parametrize(
+    "event_fixture",
+    ["sample_prediction_event", "sample_prediction_error_event"],
+    ids=["prediction", "prediction-error"],
+)
+def test_prediction_events_are_immutable(
+    request: pytest.FixtureRequest, event_fixture: str
 ) -> None:
-    event = sample_prediction_error_event
+    event: PredictionEvent | PredictionErrorEvent = request.getfixturevalue(
+        event_fixture
+    )
 
     with pytest.raises(ValidationError):
         event.request_id = "new-id"
 
 
-def test_prediction_event_allows_missing_features(
-    sample_prediction_error_event: PredictionErrorEvent,
+@pytest.mark.parametrize(
+    "event_fixture",
+    ["sample_prediction_event", "sample_prediction_error_event"],
+    ids=["prediction", "prediction-error"],
+)
+def test_prediction_events_allow_missing_features(
+    request: pytest.FixtureRequest, event_fixture: str
 ) -> None:
-    event = sample_prediction_error_event
+    event: PredictionEvent | PredictionErrorEvent = request.getfixturevalue(
+        event_fixture
+    )
 
     assert event.features is None
+    restored = type(event).model_validate(event.model_dump(exclude={"features"}))
+    assert restored.features is None

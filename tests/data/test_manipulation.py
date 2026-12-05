@@ -96,7 +96,7 @@ def test_assign_split_values_is_reproducible() -> None:
     )
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_preprocess_raw_data_creates_output_file(
     binary_use_case: UseCase,
     generated_training_csv: Path,

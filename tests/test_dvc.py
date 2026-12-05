@@ -9,7 +9,8 @@ from dvc.repo import Repo
 
 
 @pytest.mark.dvc
-def test_dvc_seed_parameters_reach_and_invalidate_consuming_stages() -> None:
+@pytest.mark.integration
+def test_dvc_stages_track_and_configure_seed_parameters() -> None:
     root = Path(__file__).resolve().parents[1]
     expected = {
         "pipeline/churn/dvc.yaml:add_reference_dates": ("preparation",),
@@ -47,6 +48,7 @@ def test_dvc_seed_parameters_reach_and_invalidate_consuming_stages() -> None:
 
 
 @pytest.mark.dvc
+@pytest.mark.integration
 def test_diabetes_pipeline_targets_and_outputs() -> None:
     root = Path(__file__).resolve().parents[1]
     with Repo(str(root)) as repo:
@@ -85,6 +87,7 @@ def test_diabetes_pipeline_targets_and_outputs() -> None:
 
 
 @pytest.mark.dvc
+@pytest.mark.integration
 def test_all_pipelines_track_training_config_sections() -> None:
     root = Path(__file__).resolve().parents[1]
     with Repo(str(root)) as repo:
@@ -122,6 +125,7 @@ def test_all_pipelines_track_training_config_sections() -> None:
 
 
 @pytest.mark.dvc
+@pytest.mark.integration
 def test_dvc_parameter_changes_invalidate_only_consuming_stages(tmp_path: Path) -> None:
     root = Path(__file__).resolve().parents[1]
     source = root / "pipeline/churn/params.yaml"

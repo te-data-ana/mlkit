@@ -106,13 +106,13 @@ def test_explicit_values_win_and_settings_are_immutable(
 
 @pytest.mark.unit
 @pytest.mark.parametrize("port", [0, 8000, 65535])
-def test_valid_port(port: int) -> None:
+def test_runtime_settings_accepts_valid_api_port(port: int) -> None:
     assert RuntimeSettings(api_port=port).api_port == port
 
 
 @pytest.mark.unit
 @pytest.mark.parametrize("port", [-1, 65536])
-def test_invalid_port(port: int) -> None:
+def test_runtime_settings_rejects_invalid_api_port(port: int) -> None:
     with pytest.raises(ValidationError):
         RuntimeSettings(api_port=port)
 

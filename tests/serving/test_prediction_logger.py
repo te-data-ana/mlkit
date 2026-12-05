@@ -13,6 +13,8 @@ from mlkit.serving.prediction_logger import PredictionLogger
 from mlkit.serving.predictor import PredictionResult
 from mlkit.use_cases import UseCase
 
+pytestmark = pytest.mark.unit
+
 
 def test_log_prediction_writes_prediction_event(
     binary_use_case: UseCase,

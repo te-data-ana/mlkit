@@ -64,7 +64,7 @@ def test_training_refits_selected_features(
     ).shape == (10, 2)
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize("classifier", ["lr", "dt", "rf", "hgb"])
 def test_train_returns_valid_result_for_supported_classifier(
     binary_use_case: UseCase,
@@ -72,7 +72,7 @@ def test_train_returns_valid_result_for_supported_classifier(
     config_factory: Callable[..., TrainingConfig],
     temporal_sample_training_df: pd.DataFrame,
     caplog: pytest.LogCaptureFixture,
-):
+) -> None:
     caplog.set_level(logging.INFO)
     cfg = config_factory(classifier=classifier)
     train_df = temporal_sample_training_df.iloc[:6]
@@ -137,7 +137,7 @@ def test_train_rejects_unknown_classifier(
         )
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_train_returns_reproducible_metrics_for_same_input(
     binary_use_case: UseCase,
     config_factory: Callable[..., TrainingConfig],
@@ -167,7 +167,7 @@ def test_train_returns_reproducible_metrics_for_same_input(
     assert result1.metrics["accuracy"] == result2.metrics["accuracy"]
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_train_uses_override_and_declared_feature_columns(
     binary_use_case: UseCase,
     config_factory: Callable[..., TrainingConfig],
@@ -215,7 +215,7 @@ def test_train_rejects_missing_use_case_feature(
         )
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize("method", ["sigmoid", "isotonic"])
 def test_train_fits_time_aware_calibrated_classifier(
     binary_use_case: UseCase,
@@ -254,7 +254,7 @@ def test_train_fits_time_aware_calibrated_classifier(
     assert 0 <= result.metrics["calibration_error"] <= 1
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_train_uses_job_budget_for_uncalibrated_classifier(
     binary_use_case: UseCase,
     config_factory: Callable[..., TrainingConfig],
@@ -278,7 +278,7 @@ def test_train_uses_job_budget_for_uncalibrated_classifier(
     assert result.classifier_config["n_jobs"] == 2
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_train_fits_once_and_selects_threshold_from_validation(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,

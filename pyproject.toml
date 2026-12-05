@@ -74,16 +74,17 @@ testpaths = ["tests", "use_cases/tests"]
 addopts = [
     # Importlib mode creates a shadow use_cases namespace during test collection.
     "--import-mode=prepend",
+    "--strict-markers",
     "--cov=src/mlkit",
     "--cov-report=term-missing",
     "--cov-report=html",
 ]
 markers = [
-    "unit: fast isolated tests",
-    "smoke: quick integration tests",
-    "integration: end-to-end workflow tests",
-    "dvc: isolated tests for DVC pipelines",
-    "usecase: isolated tests for use-cases",
+    "unit: focused tests with external dependencies isolated",
+    "integration: tests spanning production components or real service/tool boundaries",
+    "smoke: fast, representative critical-path checks",
+    "dvc: tests covering DVC pipeline behavior",
+    "usecase: tests covering bundled use cases",
 ]
 
 [tool.coverage.report]

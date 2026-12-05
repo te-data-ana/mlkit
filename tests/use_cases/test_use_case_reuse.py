@@ -71,6 +71,7 @@ def test_use_case_rejects_negative_multiclass_label(
         replace(multiclass_use_case, target_classes=(-1, 0, 1))
 
 
+@pytest.mark.unit
 def test_split_strategy_contract_validates_time_and_event_metadata() -> None:
     random_case = replace(
         ALTERNATE_USE_CASE, time_column=None, split_strategy="stratified_random"
@@ -96,7 +97,7 @@ def _alternate_df(rows: int = 12) -> pd.DataFrame:
     )
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_alternate_use_case_runs_training_batch_api_and_monitoring(
     config_factory,
     monkeypatch: pytest.MonkeyPatch,

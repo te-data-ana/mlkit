@@ -27,6 +27,7 @@ from mlkit.models.pipelines import _requires_scaling
         KNeighborsClassifier(),
         SVC(),
     ],
+    ids=["logistic-regression", "knn", "svc"],
 )
 def test_requires_scaling_returns_true_for_scaling_classifiers(
     classifier: LogisticRegression | KNeighborsClassifier | SVC,
@@ -45,6 +46,14 @@ def test_requires_scaling_returns_true_for_scaling_classifiers(
         GaussianNB(),
         DecisionTreeClassifier(),
     ],
+    ids=[
+        "dummy",
+        "extra-trees",
+        "hist-gradient-boosting",
+        "random-forest",
+        "gaussian-nb",
+        "decision-tree",
+    ],
 )
 def test_requires_scaling_returns_false_for_non_scaling_classifiers(
     classifier: DummyClassifier
@@ -57,7 +66,8 @@ def test_requires_scaling_returns_false_for_non_scaling_classifiers(
     assert _requires_scaling(classifier) is False
 
 
-@pytest.mark.unit
+@pytest.mark.integration
+@pytest.mark.smoke
 def test_classifier_pipeline_predicts_after_fitting(
     sample_training_data: tuple[Any, Series],
 ) -> None:
@@ -78,6 +88,7 @@ def test_classifier_pipeline_predicts_after_fitting(
     predictions = pipeline.predict(X)
 
     assert len(predictions) == len(X)
+    assert set(predictions).issubset({0, 1})
 
 
 @pytest.mark.unit

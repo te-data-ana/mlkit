@@ -60,6 +60,7 @@ def test_evaluate_model_uses_threshold_for_classification_metrics() -> None:
     assert evaluation.f1 == pytest.approx(0.5)
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize(
     ("labels", "probabilities", "bins", "expected"),
     [
