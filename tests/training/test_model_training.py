@@ -1,5 +1,6 @@
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from typing import Literal
 from unittest.mock import Mock
 
@@ -8,7 +9,7 @@ import pytest
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.pipeline import Pipeline
 
-from mlkit.config.schemas import TrainingConfig
+from mlkit.config.schemas import FeatureSelectionConfig, TrainingConfig
 from mlkit.evaluation import select_f1_threshold
 from mlkit.training import TrainingResult, model_training, train_model
 from mlkit.use_cases import UseCase
@@ -29,7 +30,41 @@ def assert_training_result(result) -> None:
     assert metrics["fit_time_sec"] >= 0
 
 
-@pytest.mark.unit
+@pytest.mark.integration
+@pytest.mark.parametrize("method", ["none", "sigmoid"])
+def test_training_refits_selected_features(
+    binary_use_case: UseCase,
+    config_factory: Callable[..., TrainingConfig],
+    sample_training_df: pd.DataFrame,
+    method: str,
+) -> None:
+    config = replace(
+        config_factory(classifier="dt"),
+        feature_selection=FeatureSelectionConfig(
+            enabled=True, threshold=-1.0, n_repeats=1
+        ),
+    )
+    data = pd.concat([sample_training_df] * 8, ignore_index=True)
+    data["reference_date"] = pd.date_range("2026-01-01", periods=len(data))
+    result = train_model(
+        use_case=binary_use_case,
+        config=config,
+        fit_df=data.iloc[:60],
+        validation_df=data.iloc[60:70],
+        test_df=data.iloc[70:],
+        calibration_method=method,
+        model_params_override={"max_depth": 2},
+    )
+    assert result.feature_selection is not None
+    assert result.feature_names_out == list(result.feature_selection.selected)
+    assert result.classifier_config["max_depth"] == 2
+    assert len(result.fold_importances or []) == (1 if method == "none" else 3)
+    assert result.trained_pipeline.predict_proba(
+        data.iloc[70:].loc[:, list(binary_use_case.feature_columns)]
+    ).shape == (10, 2)
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize("classifier", ["lr", "dt", "rf", "hgb"])
 def test_train_returns_valid_result_for_supported_classifier(
     binary_use_case: UseCase,
@@ -37,7 +72,7 @@ def test_train_returns_valid_result_for_supported_classifier(
     config_factory: Callable[..., TrainingConfig],
     temporal_sample_training_df: pd.DataFrame,
     caplog: pytest.LogCaptureFixture,
-):
+) -> None:
     caplog.set_level(logging.INFO)
     cfg = config_factory(classifier=classifier)
     train_df = temporal_sample_training_df.iloc[:6]
@@ -102,7 +137,7 @@ def test_train_rejects_unknown_classifier(
         )
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_train_returns_reproducible_metrics_for_same_input(
     binary_use_case: UseCase,
     config_factory: Callable[..., TrainingConfig],
@@ -132,7 +167,7 @@ def test_train_returns_reproducible_metrics_for_same_input(
     assert result1.metrics["accuracy"] == result2.metrics["accuracy"]
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_train_uses_override_and_declared_feature_columns(
     binary_use_case: UseCase,
     config_factory: Callable[..., TrainingConfig],
@@ -180,7 +215,7 @@ def test_train_rejects_missing_use_case_feature(
         )
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize("method", ["sigmoid", "isotonic"])
 def test_train_fits_time_aware_calibrated_classifier(
     binary_use_case: UseCase,
@@ -219,7 +254,7 @@ def test_train_fits_time_aware_calibrated_classifier(
     assert 0 <= result.metrics["calibration_error"] <= 1
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_train_uses_job_budget_for_uncalibrated_classifier(
     binary_use_case: UseCase,
     config_factory: Callable[..., TrainingConfig],
@@ -243,7 +278,7 @@ def test_train_uses_job_budget_for_uncalibrated_classifier(
     assert result.classifier_config["n_jobs"] == 2
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_train_fits_once_and_selects_threshold_from_validation(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -272,4 +307,4 @@ def test_train_fits_once_and_selects_threshold_from_validation(
     fit_spy.assert_called_once()
     assert fit_spy.call_args.kwargs["train_df"].equals(train_df.iloc[:4])
     assert result.threshold == pytest.approx(expected_threshold)
-    assert result.threshold_data == "training_validation"
+    assert result.threshold_data == "validation split"

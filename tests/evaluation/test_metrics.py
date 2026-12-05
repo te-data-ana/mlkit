@@ -60,6 +60,7 @@ def test_evaluate_model_uses_threshold_for_classification_metrics() -> None:
     assert evaluation.f1 == pytest.approx(0.5)
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize(
     ("labels", "probabilities", "bins", "expected"),
     [
@@ -103,8 +104,8 @@ def test_multiclass_probabilities_and_metrics() -> None:
         classes=(0, 1, 2),
         calibration_bins=2,
     )
-    assert metrics.brier_score == pytest.approx(0.58 / 6)
-    assert metrics.calibration_error == pytest.approx(7 / 45)
+    assert metrics.brier_score == pytest.approx(round(0.58 / 6, 5))
+    assert metrics.calibration_error == pytest.approx(round(7 / 45, 5))
 
 
 @pytest.mark.unit

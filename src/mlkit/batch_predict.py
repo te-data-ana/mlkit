@@ -21,6 +21,7 @@ def run_batch_prediction(
     manifest: TrainingManifest | None = None,
     *,
     settings: ServingSettings | None = None,
+    add_prediction_timestamp: bool = False,
 ) -> pd.DataFrame:
     """Validate input data and return a DataFrame containing predictions.
 
@@ -34,6 +35,8 @@ def run_batch_prediction(
         manifest: Optional manifest identifying an exact registered or logged
             model.
         settings: Serving snapshot used for unspecified model settings.
+        add_prediction_timestamp: Add a UTC prediction time when the input
+            does not contain the use-case event-time column.
 
     Returns:
         Validated input data with model predictions.
@@ -53,13 +56,16 @@ def run_batch_prediction(
         )
 
         predictor = Predictor(loaded_model)
-        df_pred = predictor.predict_batch(df=df)
+        df_pred = predictor.predict_batch(
+            df=df, add_prediction_timestamp=add_prediction_timestamp
+        )
 
         logger.info("Generated %d predictions.", len(df_pred))
-        if "predicted_probability" in df_pred:
+        for value in use_case.target_classes:
             logger.info(
-                "Average positive-class probability: %.4f",
-                df_pred["predicted_probability"].mean(),
+                "Average predicted probability for class %s: %.4f",
+                value,
+                df_pred[f"predicted_probability_{value}"].mean(),
             )
         return df_pred
     except Exception:

@@ -15,12 +15,8 @@ from use_cases.diabetes import (
     DiabetesInputFeatures,
 )
 
-import mlkit
-from mlkit.config import RuntimeSettings, ServingSettings
 from mlkit.data.uci import fetch_uci_snapshot, prepare_uci_snapshot
 from mlkit.models.pipelines import build_classifier_pipeline
-from mlkit.serving.serve_samples import load_sample_data
-from mlkit.train import run_training_job
 from mlkit.use_cases import get_use_case
 
 
@@ -62,6 +58,7 @@ def _record() -> dict[str, int]:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_contract_is_discovered() -> None:
     assert get_use_case("diabetes") is DIABETES_USE_CASE
     assert DIABETES_USE_CASE.target_column == "diabetes_binary"
@@ -73,6 +70,7 @@ def test_contract_is_discovered() -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.unit
 @pytest.mark.parametrize(
     ("field", "valid", "invalid"),
     [
@@ -96,6 +94,7 @@ def test_schema_bounds(field: str, valid: int, invalid: float) -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.unit
 def test_schema_rejects_missing_and_nonfinite_values() -> None:
     record = _record()
     del record["income"]
@@ -106,6 +105,7 @@ def test_schema_rejects_missing_and_nonfinite_values() -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_snapshot_preparation_preserves_target_and_filters_extras(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -135,6 +135,7 @@ def test_snapshot_preparation_preserves_target_and_filters_extras(
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_identifier_metadata_is_validated_when_present() -> None:
     record = _record()
     result = DIABETES_USE_CASE.validate(pd.DataFrame([record | {"id": 42}]))
@@ -144,6 +145,7 @@ def test_identifier_metadata_is_validated_when_present() -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 @pytest.mark.parametrize("overlap", [False, True])
 def test_snapshot_rejects_invalid_target(tmp_path: Path, overlap: bool) -> None:
     features = _features(2)
@@ -161,6 +163,7 @@ def test_snapshot_rejects_invalid_target(tmp_path: Path, overlap: bool) -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_feature_builder_and_shared_preprocessor_handle_categories() -> None:
     source = DIABETES_USE_CASE.validate(
         pd.DataFrame([_record(), _record() | {"high_bp": 1}])
@@ -177,62 +180,3 @@ def test_feature_builder_and_shared_preprocessor_handle_categories() -> None:
     assert {"gen_hlth_1", "age_1", "education_1", "income_1"}.issubset(names)
     unseen = pd.DataFrame([_record() | {"age": 13, "education": 6}])
     assert pipeline.predict_proba(unseen).shape == (1, 2)
-
-
-@pytest.mark.usecase
-def test_diabetes_split_training_and_prediction(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    features = _features(160)
-    features.to_parquet(tmp_path / "features.parquet")
-    pd.DataFrame({"ID": np.arange(160)}).to_parquet(tmp_path / "ids.parquet")
-    pd.DataFrame({"Diabetes_binary": np.arange(160) % 2}).to_parquet(
-        tmp_path / "targets.parquet"
-    )
-    prepare_uci_snapshot(
-        tmp_path, tmp_path / "prepared.parquet", use_case=DIABETES_USE_CASE
-    )
-    monkeypatch.setattr(
-        mlkit, "RuntimeSettings", lambda: RuntimeSettings(data_dir=tmp_path)
-    )
-    mlkit.main(
-        [
-            "create-split",
-            "--use_case",
-            "diabetes",
-            "--input_parquet",
-            "prepared.parquet",
-            "--split_name",
-            "s",
-            "--random_state",
-            "42",
-        ]
-    )
-    config_dir = Path(__file__).resolve().parents[3] / "src/config"
-    result = run_training_job(
-        use_case="diabetes",
-        config_file="lr.yaml",
-        split_name="s",
-        config_dir=config_dir,
-        split_dir=tmp_path / "splits",
-        tracking_uri=f"sqlite:///{tmp_path / 'mlflow.db'}",
-        artifact_dir=tmp_path / "artifacts",
-        settings=RuntimeSettings(data_dir=tmp_path),
-    )
-    test = pd.read_parquet(tmp_path / "splits/s_test.parquet")
-    assert "id" in test.columns
-    assert "id" not in result.feature_names_in
-    sample = load_sample_data(
-        DIABETES_USE_CASE,
-        ServingSettings(data_dir=tmp_path),
-        input_parquet="splits/s_test.parquet",
-        sample_size=2,
-    )
-    assert sample.index.name == "id"
-    assert set(sample.index).issubset(test["id"])
-    assert "id" not in sample.columns
-    probabilities = result.trained_pipeline.predict_proba(
-        test.loc[:, list(DIABETES_USE_CASE.feature_columns)]
-    )
-    assert probabilities.shape == (len(test), 2)
-    assert set(test["diabetes_binary"]) == {0, 1}

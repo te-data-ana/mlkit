@@ -7,6 +7,7 @@ from .schema import MushroomInputFeatures
 
 MUSHROOM_USE_CASE = UseCase(
     name="mushroom",
+    description="Binary classification task with the aim to predict the probability whether a mushroom is edible (class 1) or poisonous/unknown (class 0).",
     target_column="class",
     time_column=None,
     split_strategy="stratified_random",

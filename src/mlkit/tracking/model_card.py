@@ -1,10 +1,26 @@
-import tempfile
+from dataclasses import dataclass
 from textwrap import dedent
-
-import mlflow
+from typing import Any
 
 from mlkit.config.schemas import TrainingConfig
-from mlkit.tracking.manifest import TrainingManifest
+from mlkit.training import TrainingResult
+from mlkit.use_cases import UseCase
+
+
+@dataclass(frozen=True)
+class ModelCardContext:
+    """Actual run facts used to render a model card."""
+
+    use_case: UseCase
+    result: TrainingResult
+    split_metadata: dict[str, Any]
+    run_id: str
+    run_name: str
+    run_start: str
+    model_uri: str
+    model_name: str
+    model_version: int | None
+    promotion_decision: dict[str, Any]
 
 
 class ModelCardBuilder:
@@ -12,7 +28,7 @@ class ModelCardBuilder:
         self,
         *,
         config: TrainingConfig,
-        context: TrainingManifest,
+        context: ModelCardContext,
     ) -> str:
         """Build a Markdown model card for a trained model.
 
@@ -36,16 +52,18 @@ class ModelCardBuilder:
                 ``config``, ``context``, or the promotion decision object.
         """
 
-        metrics = context.evaluation.metrics
-        decision = context.lifecycle.promotion_decision
-        split_metadata = context.data.split_metadata
+        metrics = context.result.metrics
+        decision = context.promotion_decision
+        split_metadata = context.split_metadata
         strategy = split_metadata["split_strategy"]
         random_split = strategy == "stratified_random"
-        detail_rows = [f"| Target Column | {context.data.target_column} |"]
-        if not random_split and context.data.time_column is not None:
-            detail_rows.append(f"| Time Column | {context.data.time_column} |")
+        detail_rows = [f"| Target Column | {context.use_case.target_column} |"]
+        if not random_split and context.use_case.time_column is not None:
+            detail_rows.append(f"| Time Column | {context.use_case.time_column} |")
 
-        detail_rows.append(f"| Feature Count | {context.training.feature_count} |")
+        detail_rows.append(
+            f"| Feature Count | {len(context.result.feature_names_out)} |"
+        )
         detail_rows.append(
             f"| Split Strategy | {str(strategy).replace('_', ' ').capitalize()} |"
         )
@@ -84,17 +102,21 @@ class ModelCardBuilder:
                 "independent validation cohort. The estimator was fitted only on "
                 "the fitting cohort."
             )
-            if context.training.threshold is not None
+            if context.result.threshold is not None
             else ("The predicted class is the class with the highest probability.")
         )
+        if config.feature_selection.enabled:
+            threshold_note += (
+                " The validation cohort was also used for feature selection."
+            )
         threshold_value = (
-            f"{context.training.threshold:.6f}"
-            if context.training.threshold is not None
-            else "Not applicable"
+            f"{context.result.threshold:.6f}"
+            if context.result.threshold is not None
+            else "N/A"
         )
 
         features = "\n".join(
-            f"- {feature}" for feature in context.training.feature_names_out
+            f"- {feature}" for feature in context.result.feature_names_out
         )
 
         promotion_section = ""
@@ -129,26 +151,27 @@ class ModelCardBuilder:
         return f"""
 # Model Card
 
+## Use Case
+
+{context.use_case.description}
+
 ## Model Metadata
 
 | Property | Value |
 |----------|-------|
-| MLflow Run ID | {context.run.run_id} |
-| MLflow Run Name | {context.run.run_name} |
-| MLflow Model URI | {context.model.model_reference.model_uri} |
-| Model Name | {context.model.model_name} |
-| Model Version | {context.model.model_version if context.model.model_version is not None else "Not registered"} |
-| Classifier Name | {context.training.classifier_name} |
-| Classifier Alias | {context.training.classifier_alias} |
-| Split Name | {context.data.split_name} |
-
-## Intended Use
-
-Predict {context.model.use_case} probability / class label.
+| MLflow Run ID | {context.run_id} |
+| MLflow Run Name | {context.run_name} |
+| MLflow Run Start | {context.run_start} |
+| MLflow Model URI | {context.model_uri} |
+| Model Name | {context.model_name} |
+| Model Version | {context.model_version if context.model_version is not None else "Not registered"} |
+| Classifier Name | {context.result.classifier_config["model_name"]} |
+| Classifier Alias | {config.model.classifier} |
+| Split Name | {config.split_name} |
 
 ## Training Dataset
 
-Trained on {context.model.use_case} data.
+Trained on {context.use_case.name} data.
 
 | Property | Value |
 |----------|-------|
@@ -169,9 +192,9 @@ Trained on {context.model.use_case} data.
 
 | Property | Value |
 |----------|-------|
-| Calibration Method | {context.training.calibration} |
-| Class Selection Strategy | {context.training.class_selection_strategy} |
-| Threshold Selection Data | {context.training.threshold_data} |
+| Calibration Method | {config.calibration.method} |
+| Class Selection Strategy | {context.use_case.class_selection_strategy} |
+| Threshold Selection Data | {context.result.threshold_data} |
 | Optimal Class Threshold | {threshold_value} |
 
 Note: {threshold_note}
@@ -191,21 +214,3 @@ Note: {threshold_note}
 
 {promotion_section}
 """
-
-
-def log_model_card(
-    markdown: str,
-    artifact_path: str = "documentation",
-) -> None:
-    with tempfile.NamedTemporaryFile(
-        mode="w",
-        suffix=".md",
-        delete=False,
-        encoding="utf-8",
-    ) as f:
-        f.write(markdown)
-
-    mlflow.log_artifact(
-        f.name,
-        artifact_path=artifact_path,
-    )

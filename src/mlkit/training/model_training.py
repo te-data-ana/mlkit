@@ -15,17 +15,25 @@ from mlkit.evaluation import (
     Timer,
     evaluate_model,
     evaluate_multiclass_model,
+    permutation_feature_importance,
     reliability_diagram,
     select_f1_threshold,
     validate_and_align_probabilities,
 )
+from mlkit.evaluation.feature_importance import FeatureImportance
 from mlkit.models import (
     MODEL_CATALOG,
     build_classifier_pipeline,
     create_model,
 )
 from mlkit.training.calibration import fit_estimator_with_calibration
-from mlkit.training.features import select_feature_columns
+from mlkit.training.features import (
+    FeatureSelection,
+    aggregate_fold_importances,
+    build_selected_pipeline,
+    select_feature_columns,
+    select_influential_features,
+)
 from mlkit.use_cases import UseCase
 
 
@@ -41,6 +49,9 @@ class TrainingResult:
     threshold: float | None
     threshold_data: str
     calibration_figure: Figure
+    feature_selection: FeatureSelection | None = None
+    fold_importances: list[FeatureImportance] | None = None
+    excluded_features: tuple[str, ...] = ()
 
 
 def train_model(
@@ -141,18 +152,64 @@ def train_model(
             num_impute_strategy=config.preprocessing.numeric_impute_strategy,
             cat_impute_strategy=config.preprocessing.categorical_impute_strategy,
         )
-        logger.info(
-            "Starting model fit for classifier '%s' with calibration method '%s'.",
-            config.model.classifier,
-            calibration_method,
-        )
-
+        feature_selection = None
+        fold_importances = None
+        excluded_features: tuple[str, ...] = ()
         thread_limit = (
             1
             if calibration_method != "none"
             or MODEL_CATALOG[config.model.classifier].get("supports_n_jobs", False)
             else effective_n_jobs(n_jobs)
         )
+        if config.feature_selection.enabled:
+            if X_validation.empty or set(y_validation) != set(use_case.target_classes):
+                raise ValueError(
+                    "Feature selection requires a nonempty validation cohort "
+                    "containing every target class."
+                )
+            logger.info("Fitting preliminary model for validation feature selection.")
+            with threadpool_limits(limits=thread_limit):
+                preliminary = fit_estimator_with_calibration(
+                    estimator=model_pipeline,
+                    train_df=fit_df,
+                    use_case=use_case,
+                    method=calibration_method,
+                    n_splits=config.calibration.n_splits,
+                    n_jobs=n_jobs,
+                    random_state=config.training_seed,
+                )
+            fold_importances = permutation_feature_importance(
+                model=preliminary,
+                X=X_validation,
+                y=y_validation,
+                n_repeats=config.feature_selection.n_repeats,
+                random_state=config.training_seed,
+                n_jobs=n_jobs,
+            )
+            aggregate_importance, excluded_features = aggregate_fold_importances(
+                importances=fold_importances
+            )
+            feature_selection = select_influential_features(
+                importance=aggregate_importance,
+                threshold=config.feature_selection.threshold,
+            )
+            model_pipeline = build_selected_pipeline(
+                pipeline=model_pipeline,
+                selection=feature_selection,
+            )
+            logger.info(
+                "Selected %d transformed features; %d were dropped and %d "
+                "were not shared by every fold.",
+                len(feature_selection.selected),
+                len(feature_selection.dropped),
+                len(excluded_features),
+            )
+        logger.info(
+            "Starting model fit for classifier '%s' with calibration method '%s'.",
+            config.model.classifier,
+            calibration_method,
+        )
+
         with threadpool_limits(limits=thread_limit), Timer() as fit_timer:
             trained_model = fit_estimator_with_calibration(
                 estimator=model_pipeline,
@@ -168,7 +225,7 @@ def train_model(
         multiclass = use_case.class_selection_strategy == "argmax"
         if multiclass:
             threshold = None
-            threshold_data = "not_applicable"
+            threshold_data = "N/A"
         else:
             logger.info(
                 "Selecting decision threshold with strategy '%s' on training validation.",
@@ -178,8 +235,8 @@ def train_model(
             threshold = select_f1_threshold(
                 y_true=y_validation, y_prob=y_proba_validation
             )
-            threshold_data = "training_validation"
-            logger.info("Selected decision threshold %.6f.", threshold)
+            threshold_data = "validation split"
+            logger.info("Selected decision threshold %f.", threshold)
 
         fitted_base_pipeline = (
             trained_model.calibrated_classifiers_[0].estimator
@@ -252,6 +309,9 @@ def train_model(
             threshold=threshold,
             threshold_data=threshold_data,
             calibration_figure=calibration_figure,
+            feature_selection=feature_selection,
+            fold_importances=fold_importances,
+            excluded_features=excluded_features,
         )
     except Exception:
         logger.exception(

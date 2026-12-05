@@ -71,6 +71,7 @@ def test_use_case_rejects_negative_multiclass_label(
         replace(multiclass_use_case, target_classes=(-1, 0, 1))
 
 
+@pytest.mark.unit
 def test_split_strategy_contract_validates_time_and_event_metadata() -> None:
     random_case = replace(
         ALTERNATE_USE_CASE, time_column=None, split_strategy="stratified_random"
@@ -96,7 +97,7 @@ def _alternate_df(rows: int = 12) -> pd.DataFrame:
     )
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_alternate_use_case_runs_training_batch_api_and_monitoring(
     config_factory,
     monkeypatch: pytest.MonkeyPatch,
@@ -128,7 +129,7 @@ def test_alternate_use_case_runs_training_batch_api_and_monitoring(
         df=df.drop(columns="label"),
         use_case=ALTERNATE_USE_CASE,
     )
-    assert scored["predicted_probability"].between(0, 1).all()
+    assert scored["predicted_probability_1"].between(0, 1).all()
     assert scored["record_id"].tolist() == df["record_id"].tolist()
 
     api_settings = SimpleNamespace(
@@ -164,13 +165,15 @@ def test_alternate_use_case_runs_training_batch_api_and_monitoring(
     assert "reference_date" not in prediction_event
 
     reference = _alternate_df(4).assign(
-        predicted_probability=[0.1, 0.9, 0.2, 0.8],
+        predicted_probability_0=[0.9, 0.1, 0.8, 0.2],
+        predicted_probability_1=[0.1, 0.9, 0.2, 0.8],
         predicted_class=[0, 1, 0, 1],
         model_version=1,
     )
     analysis = _alternate_df(4).assign(
         event_date=pd.date_range("2026-02-01", periods=4),
-        predicted_probability=[0.1, 0.9, 0.2, 0.8],
+        predicted_probability_0=[0.9, 0.1, 0.8, 0.2],
+        predicted_probability_1=[0.1, 0.9, 0.2, 0.8],
         predicted_class=[0, 1, 0, 1],
         model_version=1,
     )

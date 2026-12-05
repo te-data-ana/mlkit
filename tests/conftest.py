@@ -18,12 +18,8 @@ from mlkit.config.schemas import (
     PromotionConfig,
     TrainingConfig,
 )
-from mlkit.evaluation import metrics
 from mlkit.tracking.manifest import (
     LoggedModelReference,
-    ManifestData,
-    ManifestEvaluation,
-    ManifestLifecycle,
     ManifestModel,
     ManifestRun,
     ManifestTraining,
@@ -111,22 +107,10 @@ def synthetic_use_case_registry(
 @pytest.fixture
 def training_manifest_factory(
     binary_use_case: UseCase,
-) -> Callable[..., TrainingManifest]:
-    def _create(promotion_decision: dict | None = None) -> TrainingManifest:
-
-        evaluation = metrics.evaluate_model(
-            y_true=np.array([0, 0, 1, 1]),
-            y_prob=np.array([0.1, 0.4, 0.6, 0.9]),
-            threshold=0.5,
-            fit_time_sec=1.2,
-            pred_time_sec=0.3,
-        )
-
+) -> Callable[[], TrainingManifest]:
+    def _create() -> TrainingManifest:
         return TrainingManifest(
-            run=ManifestRun(
-                run_id="run-123",
-                run_name="rf__oot_26q1",
-            ),
+            run=ManifestRun(run_id="run-123"),
             model=ManifestModel(
                 use_case=binary_use_case.name,
                 model_name="churn-risk",
@@ -134,44 +118,12 @@ def training_manifest_factory(
                 model_reference=LoggedModelReference(
                     model_uri="runs:/run-123/model",
                     model_uuid="model-123",
-                    artifact_path="model",
-                    mlflow_version="3.16.0",
                 ),
             ),
-            data=ManifestData(
-                target_column="label",
-                time_column="reference_date",
-                split_name="oot_26q1",
-                split_metadata={
-                    "split_strategy": "temporal",
-                    "split_fit_rows": 80,
-                    "split_validation_rows": 20,
-                    "split_test_rows": 25,
-                    "split_fit_start": "2025-01-01T00:00:00",
-                    "split_fit_end": "2025-12-31T00:00:00",
-                    "split_test_start": "2026-01-01T00:00:00",
-                    "split_test_end": "2026-03-31T00:00:00",
-                },
-            ),
             training=ManifestTraining(
-                classifier_name="clf_name",
-                classifier_alias="clf_alias",
                 target_classes=(0, 1),
-                feature_count=2,
-                feature_names_in=["feature_in_1", "feature_in_2"],
-                feature_names_out=["feature_out_1", "feature_out_2"],
-                tuning_enabled=False,
-                n_jobs=1,
-                calibration="none",
                 class_selection_strategy="max_f1",
-                threshold_data="training_validation",
                 threshold=0.5,
-            ),
-            evaluation=ManifestEvaluation(metrics=vars(evaluation)),
-            lifecycle=ManifestLifecycle(
-                registration_enabled=True,
-                promotion_enabled=bool(promotion_decision),
-                promotion_decision=promotion_decision or {},
             ),
         )
 
@@ -183,6 +135,8 @@ def config_factory() -> Callable[..., TrainingConfig]:
     def _create(**overrides) -> TrainingConfig:
 
         config = TrainingConfig(
+            use_case="binary_uc",
+            split_name="temporal",
             preprocessing=PreprocessingConfig(
                 numeric_impute_strategy="mean",
                 categorical_impute_strategy="most_frequent",
@@ -264,37 +218,6 @@ def temporal_sample_training_df(sample_training_df: pd.DataFrame) -> pd.DataFram
     df = sample_training_df.copy()
     df["reference_date"] = pd.date_range("2026-01-01", periods=len(df))
     return df
-
-
-@pytest.fixture
-def sample_features_df(sample_training_df: pd.DataFrame) -> pd.DataFrame:
-    """Return a feature subset with missing values for preprocessing tests."""
-    df = sample_training_df.iloc[:5][
-        [
-            "tenure",
-            "contract_length",
-            "usage_frequency",
-            "last_interaction",
-            "total_spend",
-            "support_calls",
-            "payment_delay",
-        ]
-    ].copy()
-    df.loc[df.index[-1], "contract_length"] = None
-    df.loc[df.index[-1], "usage_frequency"] = 5
-    df["contract_length"] = df["contract_length"].astype("str")
-    return df
-
-
-@pytest.fixture
-def sample_training_data(
-    sample_features_df: pd.DataFrame,
-    sample_training_df: pd.DataFrame,
-) -> tuple[pd.DataFrame, pd.Series]:
-    X = sample_features_df.copy()
-    y = sample_training_df.loc[X.index, "label"].copy()
-
-    return X, y
 
 
 @pytest.fixture
@@ -406,8 +329,10 @@ def sample_config_yaml(mlflow_test_setup: dict[str, Any]) -> Path:
     config_path.write_text(
         yaml.safe_dump(
             {
+                "use_case": "binary_uc",
+                "split": {"name": "integration"},
                 "random_state": 26,
-                "seed_overrides": {"classifier": 42},
+                "seeds": {"classifier": 42},
                 "model": {
                     "classifier": "lr",
                     "classifier_params": {},
@@ -483,10 +408,7 @@ def registered_model(
     )
 
     result = train.run_training_job(
-        use_case=use_case,
-        config_file=sample_config_yaml.name,
-        split_name=split_name,
-        config_dir=tmp_path,
+        config_file=sample_config_yaml,
         tracking_uri=tracking_uri,
         artifact_dir=artifact_dir,
         register_model=True,

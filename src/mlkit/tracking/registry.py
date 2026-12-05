@@ -4,10 +4,12 @@ from dataclasses import dataclass
 
 import mlflow
 from mlflow import MlflowClient, MlflowException
+from mlflow.entities import Run
 from mlflow.entities.model_registry import ModelVersion
 from mlflow.models.model import ModelInfo
 from sklearn.base import BaseEstimator
 
+from mlkit.tracking.manifest import TrainingManifest
 from mlkit.use_cases import UseCase
 
 logger = logging.getLogger(__name__)
@@ -215,23 +217,48 @@ class ModelRegistry:
                 f"'{expected_use_case}'."
             )
 
-    def validate_run_use_case(self, run_id: str, expected_use_case: str) -> None:
-        """Ensure an MLflow run belongs to the selected use case.
+    def validate_manifest_identity(self, manifest: TrainingManifest) -> None:
+        """Verify that the logged model, run, and prediction contract agree."""
+        run = self.client.get_run(manifest.run.run_id)
+        self._validate_manifest_identity(manifest, run)
 
-        Args:
-            run_id: MLflow run whose use case should be checked.
-            expected_use_case: Use-case name selected by the caller.
-
-        Raises:
-            ValueError: If the run has no use-case parameter or it does not
-                match the selected use case.
-        """
-        run = self.client.get_run(run_id=run_id)
+    def _validate_manifest_identity(
+        self, manifest: TrainingManifest, run: Run
+    ) -> float | None:
+        reference = manifest.model.model_reference
+        logged_model = self.client.get_logged_model(reference.model_uuid)
+        if (
+            logged_model.source_run_id != manifest.run.run_id
+            or logged_model.model_uri != reference.model_uri
+        ):
+            raise ValueError("Logged model does not match the training manifest.")
         self._ensure_run_use_case(
-            run_id=run_id,
+            run_id=manifest.run.run_id,
             recorded_use_case=run.data.tags.get("use_case_name"),
-            expected_use_case=expected_use_case,
+            expected_use_case=manifest.model.use_case,
         )
+        if (
+            run.data.tags.get("target_classes")
+            != ",".join(map(str, manifest.training.target_classes))
+            or run.data.params.get("class_selection_strategy")
+            != manifest.training.class_selection_strategy
+        ):
+            raise ValueError(
+                "Run prediction metadata does not match the training manifest."
+            )
+        recorded_threshold = run.data.params.get("class_threshold")
+        if manifest.training.threshold is None:
+            if recorded_threshold is not None:
+                raise ValueError("Run threshold does not match the training manifest.")
+            return None
+        else:
+            try:
+                threshold = float(recorded_threshold)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Run has an invalid prediction threshold.") from exc
+            if not math.isfinite(threshold) or threshold != manifest.training.threshold:
+                raise ValueError("Run threshold does not match the training manifest.")
+            return threshold
 
     def validate_multiclass_comparison(
         self, run_id: str, expected_use_case: str, target_classes: tuple[int, ...]
@@ -255,6 +282,8 @@ class ModelRegistry:
         expected_use_case: UseCase,
         model_alias: str | None = None,
         model_version: int | None = None,
+        *,
+        manifest: TrainingManifest | None = None,
     ) -> RegisteredModel:
         """Load a registry model and threshold with one version/run resolution.
 
@@ -263,6 +292,7 @@ class ModelRegistry:
             expected_use_case: Use-case contract selected by the caller.
             model_alias: Alias identifying the desired version.
             model_version: Exact registered version number.
+            manifest: Optional exact-model contract to validate before loading.
 
         Returns:
             Loaded estimator, its registry model version, and class threshold.
@@ -285,12 +315,37 @@ class ModelRegistry:
             )
         )
         resolved_version = int(model_version_object.version)
+        if manifest is not None:
+            reference = manifest.model.model_reference
+            if (
+                model_name != manifest.model.model_name
+                or resolved_version != manifest.model.model_version
+                or model_version_object.run_id != manifest.run.run_id
+                or model_version_object.source != reference.model_uri
+                or (
+                    model_version_object.model_id is not None
+                    and model_version_object.model_id != reference.model_uuid
+                )
+            ):
+                raise ValueError(
+                    "Registered model does not match the training manifest."
+                )
+            if (
+                manifest.model.use_case != expected_use_case.name
+                or manifest.training.target_classes != expected_use_case.target_classes
+                or manifest.training.class_selection_strategy
+                != expected_use_case.class_selection_strategy
+            ):
+                raise ValueError("Training manifest does not match the use case.")
         run = self.client.get_run(run_id=model_version_object.run_id)
-        self._ensure_run_use_case(
-            run_id=model_version_object.run_id,
-            recorded_use_case=run.data.tags.get("use_case_name"),
-            expected_use_case=expected_use_case.name,
-        )
+        if manifest is not None:
+            threshold = self._validate_manifest_identity(manifest, run)
+        else:
+            self._ensure_run_use_case(
+                run_id=model_version_object.run_id,
+                recorded_use_case=run.data.tags.get("use_case_name"),
+                expected_use_case=expected_use_case.name,
+            )
         strategy = run.data.params.get("class_selection_strategy")
         if strategy != expected_use_case.class_selection_strategy:
             raise ValueError(
@@ -304,11 +359,18 @@ class ModelRegistry:
                 raise ValueError("Registered model has invalid multiclass metadata.")
             threshold = None
         else:
-            try:
-                threshold = float(run.data.params["class_threshold"])
-            except (KeyError, TypeError, ValueError) as exc:
-                raise ValueError("Registered model has an invalid threshold.") from exc
-            if not math.isfinite(threshold) or not 0 <= threshold <= 1:
+            if manifest is None:
+                try:
+                    threshold = float(run.data.params["class_threshold"])
+                except (KeyError, TypeError, ValueError) as exc:
+                    raise ValueError(
+                        "Registered model has an invalid threshold."
+                    ) from exc
+            if (
+                threshold is None
+                or not math.isfinite(threshold)
+                or not 0 <= threshold <= 1
+            ):
                 raise ValueError("Registered model has an invalid threshold.")
         model = self.load_model_by_version(
             model_name=model_name,

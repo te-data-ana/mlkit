@@ -64,7 +64,7 @@ def test_ready_endpoint_returns_ready_status(client: TestClient) -> None:
     assert response.json()["status"] == "ready"
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_predict_endpoint_returns_prediction_payload(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -89,10 +89,10 @@ def test_predict_endpoint_returns_prediction_payload(
     payload = response.json()
 
     assert "predicted_class" in payload
-    assert "predicted_probability" in payload
+    assert set(payload["predicted_probabilities"]) == {"0", "1"}
     assert "metadata" in payload
     assert payload["predicted_class"] in {0, 1}
-    assert 0 <= payload["predicted_probability"] <= 1
+    assert 0 <= payload["predicted_probabilities"]["1"] <= 1
 
 
 @pytest.mark.unit
@@ -100,7 +100,7 @@ def test_predict_logs_error_when_prediction_fails(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
     sample_dict: dict[str, Any],
-):
+) -> None:
     class FailingPredictor:
         def predict(self, *args, **kwargs):
             raise RuntimeError("prediction failed")
@@ -153,7 +153,7 @@ def test_predict_handles_log_error_failure(
     assert "Failed to persist prediction error event." in caplog.text
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_predictor_loads_once_per_api_lifetime(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -224,7 +224,7 @@ def test_api_loads_model_from_manifest_at_startup(
     )
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("model_version", "expected_alias"),
     [(None, "champion"), (9, None)],
@@ -294,7 +294,7 @@ def test_predict_endpoint_rejects_invalid_features(client: TestClient) -> None:
     assert response.status_code == 422
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("field", "value", "valid"),
     [
@@ -356,4 +356,4 @@ def test_api_serves_predictions_from_registered_model(
     assert health_response.status_code == 200
     assert ready_response.status_code == 200
     assert predict_response.status_code == 200
-    assert 0 <= predict_response.json()["predicted_probability"] <= 1
+    assert 0 <= predict_response.json()["predicted_probabilities"]["1"] <= 1

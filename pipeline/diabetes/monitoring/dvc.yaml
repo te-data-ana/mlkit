@@ -1,21 +1,17 @@
 vars:
-  - ../../diabetes.yaml
+  - ../params.yaml
 
 stages:
-  serve_samples:
+  batch_predict:
     wdir: ../../..
     cmd: >-
       DATA_DIR=$PWD/data/${use_case}
-      LOGGING_DIR=$PWD/data/${use_case}/api_logs
-      LOG_FEATURES=True
-      uv run python -m mlkit.serving.serve_samples
+      uv run mlkit batch-predict
       --use_case ${use_case}
-      --input_parquet splits/${split.name}_monitoring.parquet
+      --input_dataset splits/${split.name}_monitoring.parquet
+      --output_dataset batch_predictions/${use_case}_${model.classifier}_${split.name}
       --model_manifest manifests/${use_case}-${model.classifier}-${split.name}.json
-      --sample_size 1000
-      --random_state ${random_state}
-      --monitoring_random_state ${seeds.monitoring}
-      --timestamp ${monitoring.sample_date}
+      --add_prediction_timestamp
     deps:
       - data/${use_case}/splits/${split.name}_monitoring.parquet
       - data/${use_case}/manifests/${use_case}-${model.classifier}-${split.name}.json
@@ -25,58 +21,13 @@ stages:
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/diabetes.yaml:
+      - pipeline/diabetes/params.yaml:
           - use_case
-          - split.name
           - model.classifier
-          - monitoring.sample_date
-          - random_state
-          - seeds.monitoring
+          - split.name
     outs:
-      - data/${use_case}/api_logs:
+      - data/${use_case}/batch_predictions:
           persist: true
-  ingest_prediction_logs:
-    wdir: ../../..
-    cmd: >-
-      DATA_DIR=$PWD/data/${use_case}
-      LOGGING_DIR=$PWD/data/${use_case}/api_logs
-      uv run mlkit ingest-prediction-logs
-      --use_case ${use_case}
-      --dataset_name ${monitoring.analysis_dataset}
-    deps:
-      - data/${use_case}/api_logs
-      - src/mlkit
-      - use_cases/src/use_cases/${use_case}
-      - use_cases/pyproject.toml
-      - pyproject.toml
-      - uv.lock
-    params:
-      - pipeline/diabetes.yaml:
-          - use_case
-          - monitoring.analysis_dataset
-    outs:
-      - data/${use_case}/${monitoring.analysis_dataset}
-  ingest_error_logs:
-    wdir: ../../..
-    cmd: >-
-      DATA_DIR=$PWD/data/${use_case}
-      LOGGING_DIR=$PWD/data/${use_case}/api_logs
-      uv run mlkit ingest-error-logs
-      --use_case ${use_case}
-      --dataset_name ${monitoring.error_dataset}
-    deps:
-      - data/${use_case}/api_logs
-      - src/mlkit/data
-      - use_cases/src/use_cases/${use_case}
-      - use_cases/pyproject.toml
-      - pyproject.toml
-      - uv.lock
-    params:
-      - pipeline/diabetes.yaml:
-          - use_case
-          - monitoring.error_dataset
-    outs:
-      - data/${use_case}/${monitoring.error_dataset}
   monitor:
     wdir: ../../..
     cmd: >-
@@ -84,8 +35,7 @@ stages:
       uv run mlkit monitor
       --use_case ${use_case}
       --reference_dataset ${monitoring.reference_dataset}/${use_case}_${model.classifier}_${split.name}
-      --analysis_dataset ${monitoring.analysis_dataset}
-      --error_dataset ${monitoring.error_dataset}
+      --analysis_dataset ${monitoring.analysis_dataset}/${use_case}_${model.classifier}_${split.name}
       --source_reference ${monitoring.source_reference}
       --source_analysis ${monitoring.source_analysis}
       --model_manifest manifests/${use_case}-${model.classifier}-${split.name}.json
@@ -94,8 +44,7 @@ stages:
       --run_name ${use_case}_${model.classifier}_${split.name}
     deps:
       - data/${use_case}/${monitoring.reference_dataset}/${use_case}_${model.classifier}_${split.name}
-      - data/${use_case}/${monitoring.analysis_dataset}
-      - data/${use_case}/${monitoring.error_dataset}
+      - data/${use_case}/${monitoring.analysis_dataset}/${use_case}_${model.classifier}_${split.name}
       - data/${use_case}/manifests/${use_case}-${model.classifier}-${split.name}.json
       - src/mlkit
       - use_cases/src/use_cases/${use_case}
@@ -103,7 +52,7 @@ stages:
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/diabetes.yaml:
+      - pipeline/diabetes/params.yaml:
           - use_case
           - model.classifier
           - split.name

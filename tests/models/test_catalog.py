@@ -21,6 +21,7 @@ def test_svm_catalog_returns_unwrapped_estimators(
         assert classifier.kernel == "rbf"
 
 
+@pytest.mark.unit
 def test_seed_is_applied_only_to_supported_classifiers() -> None:
     tree, tree_config = create_model("dt", {}, random_state=7)
     bayes, bayes_config = create_model("nb", {}, random_state=7)

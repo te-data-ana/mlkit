@@ -1,6 +1,6 @@
 [project]
 name = "mlkit"
-version = "0.3.0"
+version = "0.4.0"
 description = "Personal ML engineering and MLOps toolkit for building reusable machine learning solutions and continuously evolving production-grade practices."
 readme = "README.md"
 license = "MIT"
@@ -20,6 +20,7 @@ dependencies = [
     "pydantic>=2.0",
     "pydantic-settings>=2.15.0",
     "scikit-learn>=1.9.0",
+    "shap>=0.54.1",
     # MLflow 3.18 uses SQLAlchemy's noload strategy, deprecated in 2.1.
     "sqlalchemy>=2.0,<2.1",
     # NannyML imports statsmodels as part of its monitoring package.
@@ -73,15 +74,17 @@ testpaths = ["tests", "use_cases/tests"]
 addopts = [
     # Importlib mode creates a shadow use_cases namespace during test collection.
     "--import-mode=prepend",
+    "--strict-markers",
     "--cov=src/mlkit",
     "--cov-report=term-missing",
     "--cov-report=html",
 ]
 markers = [
-    "unit: fast isolated tests",
-    "smoke: quick integration tests",
-    "integration: end-to-end workflow tests",
-    "usecase: isolated tests for use-cases",
+    "unit: focused tests with external dependencies isolated",
+    "integration: tests spanning production components or real service/tool boundaries",
+    "smoke: fast, representative critical-path checks",
+    "dvc: tests covering DVC pipeline behavior",
+    "usecase: tests covering bundled use cases",
 ]
 
 [tool.coverage.report]

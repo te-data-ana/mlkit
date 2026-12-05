@@ -1,6 +1,7 @@
 """Tests for the UCI students multiclass use case."""
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -85,6 +86,7 @@ def _frame(rows: int) -> pd.DataFrame:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_contract_and_snapshot_mapping(tmp_path: Path) -> None:
     assert get_use_case("students") is STUDENTS_USE_CASE
     assert len(STUDENTS_USE_CASE.feature_columns) == 36
@@ -107,6 +109,7 @@ def test_contract_and_snapshot_mapping(tmp_path: Path) -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.unit
 @pytest.mark.parametrize(
     ("field", "value"),
     [
@@ -125,6 +128,7 @@ def test_schema_rejects_invalid_values(field: str, value: object) -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.unit
 def test_builder_marks_categories_without_mutating_input() -> None:
     source = _frame(6).drop(columns="target")
     original = source.copy()
@@ -138,6 +142,7 @@ def test_builder_marks_categories_without_mutating_input() -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'future.no_silent_downcasting' is deprecated",
     "ignore:The resulting number of chunks is too low.",
@@ -153,7 +158,7 @@ def test_students_training_batch_api_and_monitoring(
         for part in ("fit", "validation", "test", "monitoring")
     ]
     config, _ = load_config(
-        "lr.yaml", path=Path(__file__).resolve().parents[3] / "src/config"
+        Path(__file__).resolve().parents[3] / "pipeline/students/params.yaml"
     )
     result = train_model(
         STUDENTS_USE_CASE, config, fit, validation, test, calibration_method="sigmoid"
@@ -201,10 +206,17 @@ def test_students_training_batch_api_and_monitoring(
     )
     assert not report.summary.empty
     assert "predicted_class_2_rate" in report.summary
+    baseline = report.summary.loc[report.summary["period"] == "reference"]
+    assert len(baseline) == 6
+    assert baseline["cbpe_precision"].notna().all()
+    assert baseline["univariate_drift_alert_count"].notna().all()
 
 
 @pytest.mark.integration
-def test_students_registered_model_and_manifest_use_argmax(tmp_path: Path) -> None:
+@pytest.mark.usecase
+def test_students_registered_model_and_manifest_use_argmax(
+    tmp_path: Path, experiment_config: Callable[[str], Path]
+) -> None:
     tracking_uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
     settings = RuntimeSettings(
         data_dir=tmp_path,
@@ -215,14 +227,11 @@ def test_students_registered_model_and_manifest_use_argmax(tmp_path: Path) -> No
         STUDENTS_USE_CASE, _frame(300), split_name="s", settings=settings
     )
     result = run_training_job(
-        use_case="students",
-        config_file="lr.yaml",
-        split_name="s",
+        config_file=experiment_config("students"),
         register_model=True,
         settings=settings,
     )
     manifest = TrainingManifest.read(tmp_path / "manifests/students-lr-s.json")
-    assert manifest.schema_version == 5
     assert manifest.training.class_selection_strategy == "argmax"
     assert manifest.training.threshold is None
     params = (

@@ -46,5 +46,8 @@ def select_f1_threshold(
     predicted_positives = len(order) - indices
     f1_scores = 2 * true_positives / (actual_positives + predicted_positives)
     best_score = float(f1_scores.max())
-    best_threshold = float(thresholds[f1_scores == best_score][-1])
+    best_threshold = round(
+        number=float(thresholds[f1_scores == best_score][-1]),
+        ndigits=5,
+    )
     return best_threshold

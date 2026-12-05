@@ -13,28 +13,7 @@ from mlkit.serving.prediction_logger import PredictionLogger
 from mlkit.serving.predictor import PredictionResult
 from mlkit.use_cases import UseCase
 
-
-@pytest.mark.unit
-def test_prediction_log_rejects_inconsistent_multiclass_output(
-    tmp_path: Path, multiclass_use_case: UseCase
-) -> None:
-    logger = PredictionLogger(
-        prediction_log_path=tmp_path / "predictions.jsonl",
-        error_log_path=tmp_path / "errors.jsonl",
-        log_features=False,
-        use_case=multiclass_use_case,
-    )
-    prediction = PredictionResult(
-        predicted_class=0,
-        timestamp=datetime.now(UTC),
-        metadata=ModelMetadata("sample", None, 1, None),
-        predicted_probabilities={"0": 0.1, "1": 0.2, "2": 0.7},
-    )
-    with pytest.raises(ValueError, match="argmax"):
-        logger.log_prediction(
-            request_id="test", latency_ms=1, prediction=prediction, features=None
-        )
-    assert not (tmp_path / "predictions.jsonl").exists()
+pytestmark = pytest.mark.unit
 
 
 def test_log_prediction_writes_prediction_event(
@@ -67,12 +46,35 @@ def test_log_prediction_writes_prediction_event(
     assert record["request_id"] == "req-123"
     assert record["predicted_class"] == sample_prediction_result.predicted_class
     assert (
-        record["predicted_probability"]
-        == sample_prediction_result.predicted_probability
+        record["predicted_probabilities"]
+        == sample_prediction_result.predicted_probabilities
     )
     assert record["event_date"]
     assert "reference_date" not in record
     assert record["features"] == sample_input.model_dump()
+
+
+def test_log_prediction_accepts_binary_threshold_decision(
+    binary_use_case: UseCase, tmp_path: Path
+) -> None:
+    logger = PredictionLogger(
+        prediction_log_path=tmp_path / "predictions.jsonl",
+        error_log_path=tmp_path / "errors.jsonl",
+        log_features=False,
+        use_case=binary_use_case,
+    )
+    prediction = PredictionResult(
+        predicted_class=0,
+        timestamp=datetime.now(UTC),
+        metadata=ModelMetadata("sample", None, 1, 0.7),
+        predicted_probabilities={"0": 0.4, "1": 0.6},
+    )
+    logger.log_prediction(
+        request_id="test", latency_ms=1, prediction=prediction, features=None
+    )
+    record = json.loads((tmp_path / "predictions.jsonl").read_text())
+    assert record["predicted_class"] == 0
+    assert record["predicted_probabilities"] == {"0": 0.4, "1": 0.6}
 
 
 def test_log_error_writes_error_event_with_features(

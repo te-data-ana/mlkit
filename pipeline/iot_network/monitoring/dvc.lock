@@ -11,36 +11,36 @@ stages:
     deps:
     - path: data/iot_network/manifests/iot_network-lr-oos-42.json
       hash: md5
-      md5: 5bc599feb06d3e308f1e7cea882fbc7b
-      size: 7487
+      md5: 055aed4289d8f07af82740e8c68701f2
+      size: 7152
     - path: data/iot_network/splits/oos-42_monitoring.parquet
       hash: md5
-      md5: d65d46f8a453d11745d8207ca3616c80
-      size: 2040927
+      md5: 6c29c32f6fe1b5b81cb18be9603cf317
+      size: 1071793
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
-      nfiles: 51
+      md5: c90a819cfa32f67d38562b00ae9cf953.dir
+      size: 342407
+      nfiles: 52
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      md5: 2ce48609708cdc27b91c2ce755abfde3
       size: 726
     - path: use_cases/src/use_cases/iot_network
       hash: md5
-      md5: f329a63ea718da7d7b80afeef3a0d8be.dir
-      size: 3859
+      md5: e2972b6c6f0100bff3ab005270be42e9.dir
+      size: 3996
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
-      pipeline/iot_network.yaml:
+      pipeline/iot_network/params.yaml:
         model.classifier: lr
         monitoring.sample_date: '2026-12-01'
         random_state: 42
@@ -50,8 +50,8 @@ stages:
     outs:
     - path: data/iot_network/api_logs
       hash: md5
-      md5: aa5c0e2a8c7385af2ae95d4e5fd86d78.dir
-      size: 2145362
+      md5: f2c0a201a55648c6aba8ec84789f3583.dir
+      size: 8577951
       nfiles: 1
   ingest_prediction_logs:
     cmd: DATA_DIR=$PWD/data/iot_network
@@ -61,40 +61,40 @@ stages:
     deps:
     - path: data/iot_network/api_logs
       hash: md5
-      md5: aa5c0e2a8c7385af2ae95d4e5fd86d78.dir
-      size: 2145362
+      md5: f2c0a201a55648c6aba8ec84789f3583.dir
+      size: 8577951
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
-      nfiles: 51
+      md5: c90a819cfa32f67d38562b00ae9cf953.dir
+      size: 342407
+      nfiles: 52
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      md5: 2ce48609708cdc27b91c2ce755abfde3
       size: 726
     - path: use_cases/src/use_cases/iot_network
       hash: md5
-      md5: f329a63ea718da7d7b80afeef3a0d8be.dir
-      size: 3859
+      md5: e2972b6c6f0100bff3ab005270be42e9.dir
+      size: 3996
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
-      pipeline/iot_network.yaml:
+      pipeline/iot_network/params.yaml:
         monitoring.analysis_dataset: api_predictions
         use_case: iot_network
     outs:
     - path: data/iot_network/api_predictions
       hash: md5
-      md5: a5610ac27f700dc13b9cba5e5f1388b0.dir
-      size: 251438
+      md5: d856059cce0ef5c6dd4f6455f790c2f1.dir
+      size: 600194
       nfiles: 1
   ingest_error_logs:
     cmd: DATA_DIR=$PWD/data/iot_network
@@ -103,33 +103,33 @@ stages:
     deps:
     - path: data/iot_network/api_logs
       hash: md5
-      md5: aa5c0e2a8c7385af2ae95d4e5fd86d78.dir
-      size: 2145362
+      md5: f2c0a201a55648c6aba8ec84789f3583.dir
+      size: 8577951
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit/data
       hash: md5
-      md5: 07000d51e61f1490df54209765917a12.dir
-      size: 46927
+      md5: b4a9b25a16fd07ba32299525cc5ffe3c.dir
+      size: 47191
       nfiles: 9
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      md5: 2ce48609708cdc27b91c2ce755abfde3
       size: 726
     - path: use_cases/src/use_cases/iot_network
       hash: md5
-      md5: f329a63ea718da7d7b80afeef3a0d8be.dir
-      size: 3859
+      md5: e2972b6c6f0100bff3ab005270be42e9.dir
+      size: 3996
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
-      pipeline/iot_network.yaml:
+      pipeline/iot_network/params.yaml:
         monitoring.error_dataset: api_errors
         use_case: iot_network
     outs:
@@ -154,42 +154,42 @@ stages:
       nfiles: 0
     - path: data/iot_network/api_predictions
       hash: md5
-      md5: a5610ac27f700dc13b9cba5e5f1388b0.dir
-      size: 251438
+      md5: d856059cce0ef5c6dd4f6455f790c2f1.dir
+      size: 600194
       nfiles: 1
     - path: data/iot_network/manifests/iot_network-lr-oos-42.json
       hash: md5
-      md5: 5bc599feb06d3e308f1e7cea882fbc7b
-      size: 7487
+      md5: 055aed4289d8f07af82740e8c68701f2
+      size: 7152
     - path: data/iot_network/predictions/iot_network_lr_oos-42
       hash: md5
-      md5: cd4addf1fcc349a5150310e3af154214.dir
-      size: 4948389
+      md5: 85a3173d0dc366949604b71a17191531.dir
+      size: 4954511
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
-      nfiles: 51
+      md5: c90a819cfa32f67d38562b00ae9cf953.dir
+      size: 342407
+      nfiles: 52
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 1a551886e2f6dcb0c8705e88ecf7fb96
+      md5: 2ce48609708cdc27b91c2ce755abfde3
       size: 726
     - path: use_cases/src/use_cases/iot_network
       hash: md5
-      md5: f329a63ea718da7d7b80afeef3a0d8be.dir
-      size: 3859
+      md5: e2972b6c6f0100bff3ab005270be42e9.dir
+      size: 3996
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
-      pipeline/iot_network.yaml:
+      pipeline/iot_network/params.yaml:
         model.classifier: lr
         monitoring:
           sample_date: '2026-12-01'
@@ -203,6 +203,6 @@ stages:
     outs:
     - path: data/iot_network/monitoring/iot_network_lr_oos-42
       hash: md5
-      md5: f08b4118d48889670c7fb9c736f5d95f.dir
-      size: 1310
+      md5: b987ae42850c8fd5147dec4fad3c8327.dir
+      size: 3505
       nfiles: 1

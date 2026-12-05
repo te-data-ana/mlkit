@@ -7,6 +7,7 @@ from .schema import DiabetesInputFeatures
 
 DIABETES_USE_CASE = UseCase(
     name="diabetes",
+    description="Binary classification task with the aim to predict the probability whether a patient has diabetes/is pre-diabetic (class 1) or healthy (class 0).",
     target_column="diabetes_binary",
     time_column=None,
     split_strategy="stratified_random",

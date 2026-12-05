@@ -1,0 +1,70 @@
+use_case: students
+dataset_id: 697
+random_state: 42
+
+seeds:
+  preparation: inherit
+  split: inherit
+  training: inherit
+  classifier: inherit
+  monitoring: inherit
+
+split:
+  name: oos-42
+  validation_fraction: 0.1
+  test_fraction: 0.2
+  monitoring_fraction: 0.1
+
+model:
+  classifier: lr
+  classifier_params:
+    max_iter: 200
+
+preprocessing:
+  numeric_impute_strategy: median
+  categorical_impute_strategy: most_frequent
+
+training:
+  n_jobs: 8
+
+tuning:
+  enabled: true
+  n_trials: 32
+  n_splits: 4
+  metric: roc_auc
+
+feature_selection:
+  enabled: true
+  threshold: 0.0
+  n_repeats: 5
+
+shap:
+  max_background: 25
+  max_samples: 25
+  max_display: 10
+
+calibration:
+  method: isotonic
+  n_splits: 3
+  n_bins: 10
+
+registration:
+  enabled: true
+
+promotion:
+  enabled: false
+  min_delta: 0.005
+  metric_weights:
+    roc_auc: 0.2
+    pr_auc: 0.2
+    f1: 0.2
+    brier_score: 0.2
+    calibration_error: 0.2
+
+monitoring:
+  sample_date: '2026-11-01'
+  reference_dataset: predictions
+  analysis_dataset: api_predictions
+  error_dataset: api_errors
+  source_reference: batch
+  source_analysis: api

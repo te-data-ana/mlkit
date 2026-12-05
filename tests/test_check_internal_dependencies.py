@@ -7,6 +7,8 @@ import networkx as nx
 import plotly.graph_objects as go
 import pytest
 
+pytestmark = pytest.mark.unit
+
 SCRIPT_API = runpy.run_path(
     str(Path(__file__).parents[1] / "scripts" / "check_internal_dependencies.py")
 )

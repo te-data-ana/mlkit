@@ -8,24 +8,28 @@ stages:
     deps:
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
-      nfiles: 51
+      md5: c90a819cfa32f67d38562b00ae9cf953.dir
+      size: 342407
+      nfiles: 52
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 2ce48609708cdc27b91c2ce755abfde3
+      size: 726
     - path: use_cases/src/use_cases/phishing
       hash: md5
-      md5: 42be3e70e8397b2640877660e64e2c99.dir
-      size: 2561
+      md5: a2de2cae114e65ca2c26394d6f5645c2.dir
+      size: 2701
       nfiles: 2
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
-      pipeline/phishing.yaml:
+      pipeline/phishing/params.yaml:
         dataset_id: 967
         use_case: phishing
     outs:
@@ -50,24 +54,28 @@ stages:
       size: 5270414
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
-      nfiles: 51
+      md5: c90a819cfa32f67d38562b00ae9cf953.dir
+      size: 342407
+      nfiles: 52
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 2ce48609708cdc27b91c2ce755abfde3
+      size: 726
     - path: use_cases/src/use_cases/phishing
       hash: md5
-      md5: 42be3e70e8397b2640877660e64e2c99.dir
-      size: 2561
+      md5: a2de2cae114e65ca2c26394d6f5645c2.dir
+      size: 2701
       nfiles: 2
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
-      pipeline/phishing.yaml:
+      pipeline/phishing/params.yaml:
         random_state: 42
         seeds.split: inherit
         split:
@@ -79,63 +87,90 @@ stages:
     outs:
     - path: data/phishing/splits
       hash: md5
-      md5: c7d0a3272fd5de6af815e0971761aea5.dir
-      size: 5466978
+      md5: 89775e00dc5a40feba9a1b8a232a521f.dir
+      size: 5466918
       nfiles: 5
   train_model:
-    cmd: DATA_DIR=$PWD/data/phishing uv run mlkit train --use_case phishing
-      --config lr.yaml --random_state 42 --training_random_state inherit
-      --classifier_random_state inherit --split_name oos-42 --calibration_method
-      isotonic --n_jobs 16 --tune-model true --register-model true
-      --promote-model true
+    cmd: DATA_DIR=$PWD/data/phishing uv run mlkit train --config
+      pipeline/phishing/params.yaml
     deps:
     - path: data/phishing/splits
       hash: md5
-      md5: c7d0a3272fd5de6af815e0971761aea5.dir
-      size: 5466978
+      md5: 89775e00dc5a40feba9a1b8a232a521f.dir
+      size: 5466918
       nfiles: 5
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
-    - path: src/config/lr.yaml
-      hash: md5
-      md5: 2f71a94fe642bf10d7bdf6b4a59af243
-      size: 416
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
-      nfiles: 51
+      md5: c90a819cfa32f67d38562b00ae9cf953.dir
+      size: 342407
+      nfiles: 52
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 2ce48609708cdc27b91c2ce755abfde3
+      size: 726
     - path: use_cases/src/use_cases/phishing
       hash: md5
-      md5: 42be3e70e8397b2640877660e64e2c99.dir
-      size: 2561
+      md5: a2de2cae114e65ca2c26394d6f5645c2.dir
+      size: 2701
       nfiles: 2
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
-      pipeline/phishing.yaml:
-        calibration.method: isotonic
+      pipeline/phishing/params.yaml:
+        calibration:
+          method: isotonic
+          n_splits: 3
+          n_bins: 10
+        feature_selection:
+          enabled: true
+          threshold: 0.0
+          n_repeats: 5
         model:
           classifier: lr
-          register_model: true
-          promote_model: true
+          classifier_params:
+            max_iter: 200
+        preprocessing:
+          numeric_impute_strategy: median
+          categorical_impute_strategy: most_frequent
+        promotion:
+          enabled: false
+          min_delta: 0.005
+          metric_weights:
+            roc_auc: 0.2
+            pr_auc: 0.2
+            f1: 0.2
+            brier_score: 0.2
+            calibration_error: 0.2
         random_state: 42
+        registration:
+          enabled: true
         seeds.classifier: inherit
         seeds.training: inherit
+        shap:
+          max_background: 25
+          max_samples: 25
+          max_display: 10
         split.name: oos-42
-        training.n_jobs: 16
-        training.tune_model: true
+        training:
+          n_jobs: 8
+        tuning:
+          enabled: true
+          n_trials: 32
+          n_splits: 4
+          metric: roc_auc
         use_case: phishing
     outs:
     - path: data/phishing/manifests
       hash: md5
-      md5: de6a32836cb90951bf0672b10d2b3c27.dir
-      size: 14781
-      nfiles: 3
+      md5: 66ffc2807847740df183eb67671de40f.dir
+      size: 4860
+      nfiles: 1
   batch_predict:
     cmd: DATA_DIR=$PWD/data/phishing uv run mlkit batch-predict --use_case
       phishing --input_dataset splits/oos-42_test.parquet --output_dataset
@@ -144,38 +179,42 @@ stages:
     deps:
     - path: data/phishing/manifests/phishing-lr-oos-42.json
       hash: md5
-      md5: c56c78a29d225dda697b54f85bbad199
-      size: 5081
+      md5: a5e6bf0f0c1c21c244005535cd7f3402
+      size: 4860
     - path: data/phishing/splits/oos-42_test.parquet
       hash: md5
       md5: e40d814d812a340f37279fc5db3db828
       size: 587236
     - path: pyproject.toml
       hash: md5
-      md5: a6519f0a1cda8fb8f6a3172d4a974c54
-      size: 2309
+      md5: 6755256d0ba3058386e9f491c091876e
+      size: 2374
     - path: src/mlkit
       hash: md5
-      md5: 339618aa1238ed65a48ed93e97a9a935.dir
-      size: 309592
-      nfiles: 51
+      md5: c90a819cfa32f67d38562b00ae9cf953.dir
+      size: 342407
+      nfiles: 52
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 2ce48609708cdc27b91c2ce755abfde3
+      size: 726
     - path: use_cases/src/use_cases/phishing
       hash: md5
-      md5: 42be3e70e8397b2640877660e64e2c99.dir
-      size: 2561
+      md5: a2de2cae114e65ca2c26394d6f5645c2.dir
+      size: 2701
       nfiles: 2
     - path: uv.lock
       hash: md5
-      md5: 8a5a5f611096c7029936e42e0cac94fe
-      size: 403259
+      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      size: 407152
     params:
-      pipeline/phishing.yaml:
+      pipeline/phishing/params.yaml:
         model.classifier: lr
         split.name: oos-42
         use_case: phishing
     outs:
     - path: data/phishing/predictions
       hash: md5
-      md5: 89cfcd26d712ba11b92b06b41cdd515f.dir
-      size: 1815715
-      nfiles: 3
+      md5: f97d566c5207d793ba115db44a3bc200.dir
+      size: 627592
+      nfiles: 1

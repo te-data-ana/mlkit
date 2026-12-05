@@ -1,7 +1,9 @@
 import importlib
+import os
+from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import ANY, Mock
+from unittest.mock import ANY, Mock, patch
 
 import pytest
 
@@ -10,14 +12,21 @@ from mlkit.use_cases import UseCase
 pytestmark = pytest.mark.usefixtures("synthetic_use_case_registry")
 
 
+@pytest.fixture(autouse=True)
+def isolate_cli_environment() -> Iterator[None]:
+    with patch.dict(os.environ):
+        yield
+
+
 @pytest.mark.smoke
+@pytest.mark.unit
 def test_project_package_imports_successfully() -> None:
     import mlkit
 
     assert mlkit is not None
 
 
-@pytest.mark.smoke
+@pytest.mark.unit
 def test_package_main_dispatches_train_command(monkeypatch) -> None:
     import mlkit
 
@@ -36,8 +45,6 @@ def test_package_main_dispatches_train_command(monkeypatch) -> None:
     mlkit.main(
         [
             "train",
-            "--use_case",
-            "alternate",
             "--config",
             "config.yaml",
             "--random_state",
@@ -50,22 +57,22 @@ def test_package_main_dispatches_train_command(monkeypatch) -> None:
     )
 
     assert observed["kwargs"] == {
-        "use_case": "alternate",
         "config_file": "config.yaml",
-        "split_name": "default",
-        "calibration_method": "none",
-        "n_jobs": 1,
-        "tune_model": False,
-        "register_model": False,
-        "promote_model": False,
+        "calibration_method": None,
+        "n_jobs": None,
+        "tune_model": None,
+        "select_features": None,
+        "register_model": None,
+        "promote_model": None,
         "settings": ANY,
         "random_state": 19,
-        "training_random_state": None,
+        "training_random_state": "inherit",
         "classifier_random_state": 0,
     }
 
 
 @pytest.mark.smoke
+@pytest.mark.unit
 def test_package_main_prints_help_for_empty_args(capsys) -> None:
     import mlkit
 
@@ -86,7 +93,7 @@ def test_package_main_prints_help_for_empty_args(capsys) -> None:
     assert "serve" in captured.out
 
 
-@pytest.mark.smoke
+@pytest.mark.unit
 def test_package_main_dispatches_monitor_command(
     binary_use_case: UseCase, monkeypatch
 ) -> None:
@@ -124,7 +131,7 @@ def test_package_main_dispatches_monitor_command(
     }
 
 
-@pytest.mark.smoke
+@pytest.mark.unit
 def test_package_main_builds_report_from_partitioned_datasets(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -189,7 +196,7 @@ def test_package_main_builds_report_from_partitioned_datasets(
     }
 
 
-@pytest.mark.smoke
+@pytest.mark.unit
 def test_package_main_uses_monitoring_model_manifest(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -202,7 +209,6 @@ def test_package_main_uses_monitoring_model_manifest(
 
     settings = SimpleNamespace(
         data_dir=tmp_path,
-        output_dir=tmp_path / "reports",
         api_host="127.0.0.1",
         api_port=8000,
     )
@@ -261,7 +267,7 @@ def test_package_main_uses_monitoring_model_manifest(
         "source_reference": "batch",
         "source_analysis": "api",
         "errors": None,
-        "output_dir": settings.output_dir,
+        "output_dir": tmp_path / "monitoring",
         "model_version": 11,
     }
     assert observed_log == {
@@ -280,7 +286,7 @@ def test_package_main_uses_monitoring_model_manifest(
     }
 
 
-@pytest.mark.smoke
+@pytest.mark.unit
 def test_package_main_rejects_monitor_manifest_with_explicit_model(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -306,13 +312,11 @@ def test_package_main_rejects_monitor_manifest_with_explicit_model(
     assert "--model_manifest cannot be combined" in capsys.readouterr().err
 
 
-@pytest.mark.smoke
+@pytest.mark.unit
 def test_package_main_passes_manifest_to_api_for_serving(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    import os
-
     import uvicorn
 
     import mlkit
@@ -347,7 +351,7 @@ def test_package_main_passes_manifest_to_api_for_serving(
     )
 
 
-@pytest.mark.smoke
+@pytest.mark.unit
 def test_cli_port_override_wins_over_environment(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -374,7 +378,7 @@ def test_cli_port_override_wins_over_environment(
     assert run.call_args.kwargs["port"] == 9123
 
 
-@pytest.mark.smoke
+@pytest.mark.unit
 def test_non_serving_command_does_not_read_serving_settings(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -391,10 +395,10 @@ def test_non_serving_command_does_not_read_serving_settings(
             )
         ),
     )
-    mlkit.main(["train", "--use_case", "binary_uc", "--config", "config.yaml"])
+    mlkit.main(["train", "--config", "config.yaml"])
 
 
-@pytest.mark.smoke
+@pytest.mark.unit
 def test_package_main_dispatches_api_file_monitoring_with_configured_error_log(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -404,7 +408,7 @@ def test_package_main_dispatches_api_file_monitoring_with_configured_error_log(
     from mlkit.monitoring import core
 
     settings = SimpleNamespace(
-        output_dir=tmp_path / "reports",
+        data_dir=tmp_path,
         prediction_log_path=tmp_path / "predictions.jsonl",
         error_log_path=tmp_path / "errors.jsonl",
         api_host="127.0.0.1",
@@ -436,11 +440,11 @@ def test_package_main_dispatches_api_file_monitoring_with_configured_error_log(
         "prediction_log": Path("custom_predictions.jsonl"),
         "error_log": settings.error_log_path,
         "use_case": binary_use_case,
-        "output_dir": settings.output_dir,
+        "output_dir": tmp_path / "monitoring",
     }
 
 
-@pytest.mark.smoke
+@pytest.mark.unit
 def test_package_main_dispatches_serve_command(monkeypatch) -> None:
     import mlkit
 
@@ -481,7 +485,7 @@ def test_package_main_dispatches_serve_command(monkeypatch) -> None:
     }
 
 
-@pytest.mark.smoke
+@pytest.mark.unit
 def test_package_main_dispatches_prepare_data(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -542,7 +546,7 @@ def test_package_main_dispatches_prepare_data(
     }
 
 
-@pytest.mark.smoke
+@pytest.mark.unit
 def test_package_main_dispatches_create_split(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -605,7 +609,7 @@ def test_package_main_dispatches_create_split(
     }
 
 
-@pytest.mark.smoke
+@pytest.mark.unit
 @pytest.mark.parametrize(
     ("use_case", "args", "message"),
     [
@@ -628,6 +632,7 @@ def test_create_split_rejects_incompatible_arguments(
     assert message in capsys.readouterr().err
 
 
+@pytest.mark.integration
 @pytest.mark.smoke
 def test_create_split_cli_applies_random_fractions(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -669,7 +674,7 @@ def test_create_split_cli_applies_random_fractions(
     assert pd.read_parquet(tmp_path / "splits/s_monitoring.parquet").empty
 
 
-@pytest.mark.smoke
+@pytest.mark.unit
 def test_package_main_uses_selected_use_case_time_columns_for_monitoring(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -716,7 +721,7 @@ def test_package_main_uses_selected_use_case_time_columns_for_monitoring(
     ]
 
 
-@pytest.mark.smoke
+@pytest.mark.unit
 @pytest.mark.parametrize(
     ("override", "expected_reference", "expected_analysis"),
     [(None, None, "timestamp"), ("event_date", "event_date", "event_date")],
@@ -766,7 +771,7 @@ def test_monitor_loads_undated_reference_and_dated_analysis(
     ]
 
 
-@pytest.mark.smoke
+@pytest.mark.unit
 @pytest.mark.parametrize(
     ("command", "function_name", "dataset_name"),
     [

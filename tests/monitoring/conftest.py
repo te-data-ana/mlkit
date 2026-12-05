@@ -23,7 +23,8 @@ def valid_reference_df() -> pd.DataFrame:
             "reference_date": pd.to_datetime(
                 ["2026-01-01", "2026-01-02", "2026-01-03"]
             ),
-            "predicted_probability": [0.2, 0.7, 0.8],
+            "predicted_probability_0": [0.8, 0.3, 0.2],
+            "predicted_probability_1": [0.2, 0.7, 0.8],
             "predicted_class": [0, 1, 1],
             "model_version": [1, 1, 1],
         }
@@ -46,7 +47,8 @@ def valid_analysis_df() -> pd.DataFrame:
             "subscription_type": ["Basic", "Premium"],
             "contract_length": ["Monthly", "Annual"],
             "reference_date": pd.to_datetime(["2026-02-01", "2026-02-02"]),
-            "predicted_probability": [0.35, 0.75],
+            "predicted_probability_0": [0.65, 0.25],
+            "predicted_probability_1": [0.35, 0.75],
             "predicted_class": [0, 1],
             "model_version": [1, 1],
         }
@@ -67,7 +69,7 @@ def valid_prediction_log_path(tmp_path: Path) -> Path:
             "model_alias": "champion",
             "model_version": 1,
             "predicted_class": 0,
-            "predicted_probability": 0.35,
+            "predicted_probabilities": {"0": 0.65, "1": 0.35},
             "class_threshold": 0.5,
             "features": {
                 "age": 31,
@@ -91,7 +93,7 @@ def valid_prediction_log_path(tmp_path: Path) -> Path:
             "model_alias": "champion",
             "model_version": 1,
             "predicted_class": 1,
-            "predicted_probability": 0.75,
+            "predicted_probabilities": {"0": 0.25, "1": 0.75},
             "class_threshold": 0.5,
             "features": {
                 "age": 48,

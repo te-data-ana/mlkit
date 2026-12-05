@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["main"]
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 
 def _parse_boolean(value: str) -> bool:
@@ -53,7 +53,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         ),
         epilog=(
             "Examples:\n"
-            "  mlkit train --config sample_training_config.yaml\n"
+            "  mlkit train --config pipeline/churn/params.yaml\n"
             "  mlkit batch-predict --use_case churn --input_csv customer.csv --output_csv predictions.csv\n"
             "  mlkit serve --use_case churn --host 127.0.0.1 --port 8000 --reload"
         ),
@@ -188,17 +188,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="Train and evaluate a model from a YAML config.",
     )
     train_parser.add_argument(
-        "--use_case",
-        required=True,
-        help="Registered use_case contract for this training run.",
-    )
-    train_parser.add_argument(
         "--config", required=True, help="Training config file path."
-    )
-    train_parser.add_argument(
-        "--split_name",
-        default="default",
-        help="Name prefix of prepared train/test Parquet files in data/splits.",
     )
     train_parser.add_argument(
         "--random_state",
@@ -207,24 +197,24 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     train_parser.add_argument(
         "--training_random_state",
-        type=parse_seed_override,
+        type=lambda value: "inherit" if value == "inherit" else parse_seed(value),
         help="Tuning and CV seed override, or 'inherit'.",
     )
     train_parser.add_argument(
         "--classifier_random_state",
-        type=parse_seed_override,
+        type=lambda value: "inherit" if value == "inherit" else parse_seed(value),
         help="Classifier seed override, or 'inherit'.",
     )
     train_parser.add_argument(
         "--calibration_method",
         choices=("none", "sigmoid", "isotonic"),
-        default="none",
+        default=None,
         help="Calibration method for this training run.",
     )
     train_parser.add_argument(
         "--n_jobs",
         type=int,
-        default=1,
+        default=None,
         help=(
             "Total CPU job budget for this training run "
             "(positive integer or -1 for all available CPUs)."
@@ -236,10 +226,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         nargs="?",
         const=True,
         type=_parse_boolean,
-        default=False,
-        help=(
-            "Run hyperparameter tuning (optionally provide true/false; default: false)."
-        ),
+        default=None,
+        help=("Override hyperparameter tuning (optionally provide true/false)."),
     )
     tuning_group.add_argument(
         "--no-tune-model",
@@ -247,14 +235,30 @@ def main(argv: Sequence[str] | None = None) -> None:
         action="store_false",
         help="Disable hyperparameter tuning for this run.",
     )
-    train_parser.set_defaults(tune_model=False)
+    train_parser.set_defaults(tune_model=None)
+    selection_group = train_parser.add_mutually_exclusive_group()
+    selection_group.add_argument(
+        "--select-features",
+        nargs="?",
+        const=True,
+        type=_parse_boolean,
+        default=None,
+        help="Override transformed feature selection (optionally true/false).",
+    )
+    selection_group.add_argument(
+        "--no-select-features",
+        dest="select_features",
+        action="store_false",
+        help="Disable transformed feature selection for this run.",
+    )
+    train_parser.set_defaults(select_features=None)
     register_model_group = train_parser.add_mutually_exclusive_group()
     register_model_group.add_argument(
         "--register-model",
         nargs="?",
         const=True,
         type=_parse_boolean,
-        default=False,
+        default=None,
         help=(
             "Register the trained model (optionally provide true/false; "
             "without a value, this enables registration)."
@@ -266,14 +270,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         action="store_false",
         help="Disable model registration for this run.",
     )
-    train_parser.set_defaults(register_model=False)
+    train_parser.set_defaults(register_model=None)
     promote_model_group = train_parser.add_mutually_exclusive_group()
     promote_model_group.add_argument(
         "--promote-model",
         nargs="?",
         const=True,
         type=_parse_boolean,
-        default=False,
+        default=None,
         help=(
             "En-/disable model promotion (optionally provide true/false; "
             "without a value, promotion is enabled)."
@@ -285,7 +289,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         action="store_false",
         help="Disable model promotion for this run.",
     )
-    train_parser.set_defaults(promote_model=False)
+    train_parser.set_defaults(promote_model=None)
 
     batch_parser = subparsers.add_parser(
         "batch-predict",
@@ -302,7 +306,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     batch_parser.add_argument(
         "--output_csv",
-        help="Output CSV filename under configured output directory.",
+        help="Output CSV filename under DATA_DIR/<use_case>/predictions.",
     )
     batch_parser.add_argument(
         "--output_dataset",
@@ -332,7 +336,16 @@ def main(argv: Sequence[str] | None = None) -> None:
         default=None,
         help="Timestamp column for partitioned input/output (defaults to the use-case time column).",
     )
-    batch_parser.add_argument("--use_case", required=True)
+    batch_parser.add_argument(
+        "--add_prediction_timestamp",
+        action="store_true",
+        help="Add the UTC prediction time if the use-case event-time column is absent.",
+    )
+    batch_parser.add_argument(
+        "--use_case",
+        required=True,
+        help="Name of the use case.",
+    )
     batch_parser.add_argument(
         "--model_name",
         help="Registered model name (defaults to the configured serving model).",
@@ -531,7 +544,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--output_dir",
         type=Path,
         default=None,
-        help="Directory for monitoring reports (default: configured output directory).",
+        help="Directory for monitoring reports.",
     )
 
     args = parser.parse_args(argv)
@@ -626,12 +639,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         from .train import run_training_job
 
         result = run_training_job(
-            use_case=args.use_case,
             config_file=args.config,
-            split_name=args.split_name,
             calibration_method=args.calibration_method,
             n_jobs=args.n_jobs,
             tune_model=args.tune_model,
+            select_features=args.select_features,
             register_model=args.register_model,
             promote_model=args.promote_model,
             settings=settings,
@@ -702,10 +714,11 @@ def main(argv: Sequence[str] | None = None) -> None:
                 model_version=None if manifest is not None else args.model_version,
                 manifest=manifest,
                 settings=settings,
+                add_prediction_timestamp=args.add_prediction_timestamp,
             )
 
-            output_path = settings.output_dir / args.output_csv
-            settings.output_dir.mkdir(parents=True, exist_ok=True)
+            output_path = settings.data_dir / "csv_predictions" / args.output_csv
+            output_path.parent.mkdir(parents=True, exist_ok=True)
             df_pred.to_csv(output_path)
             logger.info("Batch prediction output written to '%s'.", output_path)
         else:
@@ -716,7 +729,11 @@ def main(argv: Sequence[str] | None = None) -> None:
 
             df = read_parquet_dataset(
                 dataset_name=args.input_dataset,
-                timestamp_column=timestamp_column,
+                timestamp_column=(
+                    None
+                    if args.add_prediction_timestamp and args.start_date is None
+                    else timestamp_column
+                ),
                 start=args.start_date,
                 end=args.end_date,
                 settings=settings,
@@ -728,6 +745,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 model_version=None if manifest is not None else args.model_version,
                 manifest=manifest,
                 settings=settings,
+                add_prediction_timestamp=args.add_prediction_timestamp,
             )
             write_parquet_dataset(
                 df=df_pred,
@@ -850,7 +868,11 @@ def main(argv: Sequence[str] | None = None) -> None:
 
         use_case = get_use_case(args.use_case)
 
-        output_dir = args.output_dir or settings.output_dir
+        output_dir = (
+            args.output_dir
+            if args.output_dir is not None
+            else settings.data_dir / "monitoring"
+        )
         if dataset_mode:
             from .data import read_parquet_dataset
             from .monitoring.core import build_monitoring_report

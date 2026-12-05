@@ -11,7 +11,7 @@ import mlflow
 import nannyml as nml
 import numpy as np
 import pandas as pd
-from nannyml.chunk import Chunk, Chunker, PeriodBasedChunker
+from nannyml.chunk import Chunk, Chunker
 from sklearn.metrics import precision_score, recall_score, roc_auc_score
 
 from mlkit.config import RuntimeSettings
@@ -21,38 +21,22 @@ from mlkit.use_cases import UseCase
 
 logger = logging.getLogger(__name__)
 
-PRED_PROBA_COLUMN = "predicted_probability"
 PRED_CLASS_COLUMN = "predicted_class"
-PREDICTION_COLUMNS = [PRED_PROBA_COLUMN, PRED_CLASS_COLUMN]
 PERIOD_COLUMN = "period"
 MODEL_VERSION_COLUMN = "model_version"
+CHUNK_COLUMN = "chunk"
+AGGREGATION_COLUMNS = [PERIOD_COLUMN, MODEL_VERSION_COLUMN, CHUNK_COLUMN]
 UNDATED_REFERENCE_CHUNKS = 6
 
 
-class _UndatedReferenceChunker(Chunker):
-    """Split undated references by rows and dated analysis by month."""
-
-    def __init__(self, time_column: str) -> None:
-        super().__init__()
-        self.time_column = time_column
+class _AssignedChunker(Chunker):
+    """Split data using the chunk assignments made during preparation."""
 
     def _split(self, data: pd.DataFrame) -> list[Chunk]:
-        if data[self.time_column].isna().all():
-            if len(data) < UNDATED_REFERENCE_CHUNKS:
-                raise ValueError("Undated references need at least six rows.")
-            return [
-                Chunk(key=f"reference_{index}", data=data.iloc[positions])
-                for index, positions in enumerate(
-                    np.array_split(np.arange(len(data)), UNDATED_REFERENCE_CHUNKS)
-                )
-            ]
-        return PeriodBasedChunker(
-            timestamp_column_name=self.time_column, offset="M"
-        ).split(data)
-
-
-def _aggregation_columns(time_column: str) -> list[str]:
-    return [PERIOD_COLUMN, MODEL_VERSION_COLUMN, time_column]
+        return [
+            Chunk(key=str(key), data=group)
+            for key, group in data.groupby(CHUNK_COLUMN, sort=True)
+        ]
 
 
 @dataclass(frozen=True)
@@ -96,7 +80,7 @@ def _event_log_to_df(path: Path | None, event: str, use_case: UseCase) -> pd.Dat
         use_case: Contract defining the timestamp field in the event records.
 
     Returns:
-        A DataFrame with normalized event data, including a UTC timestamp
+        A DataFrame with normalized event data, including any UTC timestamp
         converted to a naive datetime and numeric latency values.
 
     Raises:
@@ -123,18 +107,19 @@ def _event_log_to_df(path: Path | None, event: str, use_case: UseCase) -> pd.Dat
             raise ValueError(f"Log '{path}' contains events other than {event}.")
 
     time_column = use_case.event_time_column
-    required = {time_column, MODEL_VERSION_COLUMN, "latency_ms"}
+    required = {MODEL_VERSION_COLUMN, "latency_ms"}
     missing = required.difference(df.columns)
     if missing:
         raise ValueError(
             f"{event} event is missing columns: {', '.join(sorted(missing))}."
         )
 
-    df[time_column] = pd.to_datetime(
-        df[time_column],
-        utc=True,
-        errors="raise",
-    ).dt.tz_localize(None)
+    if time_column in df:
+        df[time_column] = pd.to_datetime(
+            df[time_column],
+            utc=True,
+            errors="raise",
+        ).dt.tz_localize(None)
     df["latency_ms"] = pd.to_numeric(df["latency_ms"], errors="coerce")
     return df
 
@@ -147,31 +132,30 @@ def _prepare_validated_df(
     require_predictions: bool = True,
     require_target: bool = False,
     require_features: bool = False,
-    allow_undated_reference: bool = False,
 ) -> pd.DataFrame:
-    """Normalize and validate a monitoring DataFrame for a single cohort.
+    """Normalize, validate, and assign chunks to a monitoring cohort.
 
     Args:
         df: Input DataFrame to sanitize and validate.
-        name: Label used in logging messages to differentiate inputs and
-            function runs.
+        name: Cohort period, either "reference" or "analysis".
         source: Source label for the cohort, such as "batch" or "api".
         use_case: Input, target, and timestamp contract to validate.
         require_predictions: Whether prediction columns must exist and satisfy
             probability/class constraints.
         require_target: Whether the target column is required and must contain
-            both classes.
+            all declared classes.
         require_features: Whether feature columns must be present and validated.
-        allow_undated_reference: Whether an entirely undated reference is permitted.
 
     Returns:
-        The validated DataFrame with standardized source, period, timestamp, and
-        model version columns.
+        A DataFrame with source, period, model version, optional monthly
+        timestamp, and a chunk identifier shared by all report calculations.
 
     Raises:
         ValueError: If required inputs, labels, or model features are missing or
-            invalid.
+            invalid, timestamps are partially missing, or an undated reference
+            has fewer than six rows per model.
     """
+    df = df.reset_index(drop=True)
     df.columns = normalize_strings(df.columns)
 
     df.insert(0, "source", source)
@@ -187,19 +171,17 @@ def _prepare_validated_df(
         _ = validate_data(df, use_case)
 
     time_column = use_case.event_time_column
-    if allow_undated_reference and time_column not in df:
+    if CHUNK_COLUMN in df:
+        raise ValueError(f"{name} data contains reserved column '{CHUNK_COLUMN}'.")
+    if time_column not in df:
         df[time_column] = pd.NaT
-    required = set(_aggregation_columns(time_column=time_column))
+    required = {MODEL_VERSION_COLUMN}
     multiclass = len(use_case.target_classes) > 2
     probability_columns = [
         f"predicted_probability_{value}" for value in use_case.target_classes
     ]
     if require_predictions:
-        required.update(
-            [PRED_CLASS_COLUMN, *probability_columns]
-            if multiclass
-            else PREDICTION_COLUMNS
-        )
+        required.update([PRED_CLASS_COLUMN, *probability_columns])
     if require_target:
         required.add(use_case.target_column)
     missing = required.difference(set(df.columns))
@@ -209,18 +191,13 @@ def _prepare_validated_df(
         )
 
     if require_predictions:
-        if multiclass:
-            for column in probability_columns:
-                df[column] = pd.to_numeric(df[column], errors="raise")
-            probabilities = validate_and_align_probabilities(
-                probabilities=df[probability_columns].to_numpy(),
-                model_classes=use_case.target_classes,
-                target_classes=use_case.target_classes,
-            )
-        else:
-            df[PRED_PROBA_COLUMN] = pd.to_numeric(df[PRED_PROBA_COLUMN], errors="raise")
-            if not df[PRED_PROBA_COLUMN].between(0, 1).all():
-                raise ValueError(f"{name} data contains probabilities outside [0, 1].")
+        for column in probability_columns:
+            df[column] = pd.to_numeric(df[column], errors="raise")
+        probabilities = validate_and_align_probabilities(
+            probabilities=df[probability_columns].to_numpy(),
+            model_classes=use_case.target_classes,
+            target_classes=use_case.target_classes,
+        )
         df[PRED_CLASS_COLUMN] = pd.to_numeric(df[PRED_CLASS_COLUMN], errors="raise")
         if not df[PRED_CLASS_COLUMN].isin(use_case.target_classes).all():
             raise ValueError(
@@ -242,11 +219,6 @@ def _prepare_validated_df(
     if require_target and set(df[use_case.target_column]) != set(
         use_case.target_classes
     ):
-        # description = (
-        #     "both target classes for binary classification"
-        #     if use_case.target_classes == (0, 1)
-        #     else f"all target classes {use_case.target_classes}"
-        # )
         raise ValueError(
             f"{name} data must contain all target classes {use_case.target_classes}."
         )
@@ -256,14 +228,28 @@ def _prepare_validated_df(
     ):
         raise ValueError(f"{name} data contains unknown target labels.")
 
-    timestamps = pd.to_datetime(df[time_column], errors="raise")
-    if timestamps.isna().any() and not (
-        allow_undated_reference and timestamps.isna().all()
-    ):
+    timestamps = pd.to_datetime(df[time_column], errors="raise", utc=True)
+    if timestamps.isna().any() and timestamps.notna().any():
         raise ValueError(f"{name} data contains missing timestamps.")
-    df[time_column] = timestamps.dt.to_period("M").dt.to_timestamp()
-
+    df[time_column] = (
+        timestamps.dt.tz_localize(None).dt.to_period("M").dt.to_timestamp()
+    )
     df[MODEL_VERSION_COLUMN] = df[MODEL_VERSION_COLUMN].astype(int)
+
+    if timestamps.notna().any():
+        df[CHUNK_COLUMN] = df[time_column].dt.strftime("%Y-%m")
+    elif name == "reference" and not df.empty:
+        df[CHUNK_COLUMN] = ""
+        for indices in df.groupby(MODEL_VERSION_COLUMN).indices.values():
+            if len(indices) < UNDATED_REFERENCE_CHUNKS:
+                raise ValueError("Undated references need at least six rows per model.")
+            positions = np.random.default_rng(42).permutation(indices)
+            for index, chunk_positions in enumerate(
+                np.array_split(positions, UNDATED_REFERENCE_CHUNKS)
+            ):
+                df.loc[chunk_positions, CHUNK_COLUMN] = f"{index:02d}_ref"
+    else:
+        df[CHUNK_COLUMN] = "undated"
 
     return df
 
@@ -302,7 +288,7 @@ def _extract_columns(df: pd.DataFrame, name_set: set) -> list:
 
 
 def _drift_alert_summary(
-    result: Any, model_version: int, calculator_name: str, time_column: str
+    result: Any, model_version: int, calculator_name: str
 ) -> pd.DataFrame:
     """Summarize alert counts for a drift calculator result.
 
@@ -312,42 +298,39 @@ def _drift_alert_summary(
         calculator_name: Prefix used for naming the alert metric column.
 
     Returns:
-        A DataFrame with period, model version, timestamp, and alert count per
+        A DataFrame with period, model version, chunk ID, and alert count per
         monitored chunk.
 
     Raises:
-        KeyError: If the result lacks period, date, or alert columns.
+        KeyError: If the result lacks period, chunk key, or alert columns.
     """
     raw = _flatten_columns(result.to_df())
 
     period_columns = _extract_columns(df=raw, name_set={"period"})
-    date_columns = _extract_columns(df=raw, name_set={"start_date", "key"})
+    chunk_columns = _extract_columns(df=raw, name_set={"key"})
     alert_columns = _extract_columns(df=raw, name_set={"alert"})
 
     if not period_columns:
         raise KeyError(f"'period' not in {calculator_name} results.")
-    if not date_columns:
-        raise KeyError(
-            f"Date column could not be identified from {calculator_name} results."
-        )
+    if not chunk_columns:
+        raise KeyError(f"Chunk key not found in {calculator_name} results.")
     if not alert_columns:
         raise KeyError(f"No 'alert' columns in {calculator_name} results.")
 
-    dates = pd.to_datetime(raw[date_columns[0]], errors="coerce", format="mixed")
-    alerts = raw[alert_columns].fillna(False).astype(bool).sum(axis=1)
+    alerts = raw[alert_columns].astype("boolean").sum(axis=1, min_count=1)
 
     return pd.DataFrame(
         {
             PERIOD_COLUMN: raw[period_columns[0]],
             MODEL_VERSION_COLUMN: model_version,
-            time_column: dates,
+            CHUNK_COLUMN: raw[chunk_columns[0]],
             f"{calculator_name}_alert_count": alerts,
         }
     )
 
 
 def _cbpe_summary(
-    result: Any, model_version: int, calculator_name: str, time_column: str
+    result: Any, model_version: int, calculator_name: str
 ) -> pd.DataFrame:
     """Convert a CBPE result into a summary DataFrame covering metrics included
     during CBPE run.
@@ -358,34 +341,30 @@ def _cbpe_summary(
         calculator_name: Prefix used for the generated metric columns.
 
     Returns:
-        A DataFrame that includes period, model version, timestamp, and CBPE metric
-        values for each time chunk.
+        A DataFrame that includes period, model version, chunk ID, and CBPE
+        metric values for each chunk.
 
     Raises:
-        KeyError: If period, date, or value columns are not present.
+        KeyError: If period, chunk key, or value columns are not present.
     """
     raw = _flatten_columns(result.to_df())
 
     period_columns = _extract_columns(df=raw, name_set={"period"})
-    date_columns = _extract_columns(df=raw, name_set={"start_date", "key"})
+    chunk_columns = _extract_columns(df=raw, name_set={"key"})
     value_columns = _extract_columns(df=raw, name_set={"value"})
 
     if not period_columns:
         raise KeyError(f"'period' not in {calculator_name} results.")
-    if not date_columns:
-        raise KeyError(
-            f"Date column could not be identified from {calculator_name} results."
-        )
+    if not chunk_columns:
+        raise KeyError(f"Chunk key not found in {calculator_name} results.")
     if not value_columns:
         raise KeyError(f"No estimated metric values in {calculator_name} results.")
-
-    dates = pd.to_datetime(raw[date_columns[0]], errors="coerce", format="mixed")
 
     summary = pd.DataFrame(
         {
             PERIOD_COLUMN: raw[period_columns[0]],
             MODEL_VERSION_COLUMN: model_version,
-            time_column: dates,
+            CHUNK_COLUMN: raw[chunk_columns[0]],
         }
     )
     for col in value_columns:
@@ -397,7 +376,6 @@ def _cbpe_summary(
 def _base_summary(
     reference: pd.DataFrame,
     analysis: pd.DataFrame,
-    time_column: str,
     target_classes: tuple[int, ...] = (0, 1),
 ) -> pd.DataFrame:
     """Aggregate the main prediction metrics for both reference and analysis cohorts.
@@ -405,39 +383,38 @@ def _base_summary(
     Args:
         reference: Reference cohort DataFrame used as the historical baseline.
         analysis: Analysis cohort DataFrame covering monitored period.
+        target_classes: Declared classes used to name probability and rate columns.
 
     Returns:
-        A grouped DataFrame with prediction count, average predicted probability,
-        and positive-rate metrics by source and period.
+        A grouped DataFrame with prediction counts, per-class probabilities and
+        predicted class rates for each source and chunk.
     """
     combined = pd.concat([reference, analysis], ignore_index=True)
-    aggregation_columns = _aggregation_columns(time_column=time_column)
-    grouped = combined.groupby(["source", *aggregation_columns], dropna=False)
-    if len(target_classes) > 2:
-        summary = grouped.agg(
-            prediction_count=(PRED_CLASS_COLUMN, "size")
-        ).reset_index()
-        for value in target_classes:
-            rates = (
-                grouped[PRED_CLASS_COLUMN]
-                .apply(lambda series, label=value: (series == label).mean())
-                .reset_index(name=f"predicted_class_{value}_rate")
+    grouped = combined.groupby(["source", *AGGREGATION_COLUMNS], dropna=False)
+    aggregations = {
+        "prediction_count": (PRED_CLASS_COLUMN, "size"),
+        **{
+            f"avg_predicted_probability_{value}": (
+                f"predicted_probability_{value}",
+                "mean",
             )
-            summary = summary.merge(rates, on=["source", *aggregation_columns])
-    else:
-        summary = grouped.agg(
-            prediction_count=(PRED_CLASS_COLUMN, "size"),
-            avg_predicted_probability=(PRED_PROBA_COLUMN, "mean"),
-            predicted_positive_rate=(PRED_CLASS_COLUMN, "mean"),
-        ).reset_index()
-    return summary
+            for value in target_classes
+        },
+        **{
+            f"predicted_class_{value}_rate": (
+                PRED_CLASS_COLUMN,
+                lambda series, label=value: (series == label).mean(),
+            )
+            for value in target_classes
+        },
+    }
+    return grouped.agg(**aggregations).reset_index()
 
 
 def _actual_metrics(
     reference: pd.DataFrame,
     analysis: pd.DataFrame,
     target_column: str,
-    time_column: str,
     target_classes: tuple[int, ...] = (0, 1),
 ) -> pd.DataFrame:
     """Calculate realized classification metrics from labeled input data.
@@ -446,94 +423,75 @@ def _actual_metrics(
         reference: Reference cohort DataFrame used as the historical baseline.
         analysis: Analysis cohort DataFrame containing labeled outputs for the
             monitored period.
+        target_column: Column containing observed class labels.
+        target_classes: Declared classes used to calculate rates and metrics.
 
     Returns:
-        DataFrame with observed positive rate, realized precision, recall, and
-        ROC AUC for each period and model version. Returns an empty DataFrame when
-        no target column is available.
+        DataFrame with class rates, realized precision, recall, and ROC AUC for
+        each chunk. Returns an empty DataFrame when no labels are available.
     """
 
     df = pd.concat([reference, analysis], ignore_index=True)
-    aggregation_columns = _aggregation_columns(time_column=time_column)
 
     if target_column not in df.columns:
-        return pd.DataFrame(columns=aggregation_columns)
+        return pd.DataFrame(columns=AGGREGATION_COLUMNS)
 
     rows: list[dict[str, Any]] = []
-    grouped = df.groupby(aggregation_columns, dropna=False)
-    for (period, model_version, month), chunk in grouped:
+    grouped = df.groupby(AGGREGATION_COLUMNS, dropna=False)
+    for (period, model_version, chunk_id), chunk in grouped:
         chunk = chunk.dropna(subset=[target_column])
         if chunk.empty:
             continue
         target = chunk[target_column].astype(int)
         predicted = chunk[PRED_CLASS_COLUMN].astype(int)
-        if len(target_classes) > 2:
-            row = {
-                PERIOD_COLUMN: period,
-                MODEL_VERSION_COLUMN: model_version,
-                time_column: month,
-                "realized_precision": float(
-                    precision_score(
-                        y_true=target,
-                        y_pred=predicted,
-                        labels=list(target_classes),
-                        average="macro",
-                        zero_division=0,
-                    )
-                ),
-                "realized_recall": float(
-                    recall_score(
-                        y_true=target,
-                        y_pred=predicted,
-                        labels=list(target_classes),
-                        average="macro",
-                        zero_division=0,
-                    )
-                ),
-                "realized_roc_auc": float("nan"),
-            }
-            row.update(
-                {
-                    f"observed_class_{value}_rate": float((target == value).mean())
-                    for value in target_classes
-                }
-            )
-            if set(target) == set(target_classes):
-                indicator = np.column_stack(
-                    [target == value for value in target_classes]
+        row = {
+            PERIOD_COLUMN: period,
+            MODEL_VERSION_COLUMN: model_version,
+            CHUNK_COLUMN: chunk_id,
+            "realized_precision": float(
+                precision_score(
+                    y_true=target,
+                    y_pred=predicted,
+                    labels=list(target_classes),
+                    average="binary" if len(target_classes) == 2 else "macro",
+                    zero_division=0,
                 )
-                probabilities = chunk[
-                    [f"predicted_probability_{value}" for value in target_classes]
-                ].to_numpy()
-                row["realized_roc_auc"] = float(
-                    roc_auc_score(
-                        y_true=indicator,
-                        y_score=probabilities,
-                        average="macro",
-                    )
+            ),
+            "realized_recall": float(
+                recall_score(
+                    y_true=target,
+                    y_pred=predicted,
+                    labels=list(target_classes),
+                    average="binary" if len(target_classes) == 2 else "macro",
+                    zero_division=0,
                 )
-            rows.append(row)
-            continue
-        probability = chunk[PRED_PROBA_COLUMN].astype(float)
-        rows.append(
+            ),
+            "realized_roc_auc": float("nan"),
+        }
+        row.update(
             {
-                PERIOD_COLUMN: period,
-                MODEL_VERSION_COLUMN: model_version,
-                time_column: month,
-                "observed_positive_rate": float(target.mean()),
-                "realized_precision": float(
-                    precision_score(target, predicted, zero_division=0)
-                ),
-                "realized_recall": float(
-                    recall_score(target, predicted, zero_division=0)
-                ),
-                "realized_roc_auc": (
-                    float(roc_auc_score(target, probability))
-                    if target.nunique() == 2
-                    else float("nan")
-                ),
+                f"observed_class_{value}_rate": float((target == value).mean())
+                for value in target_classes
             }
         )
+        if len(target_classes) == 2:
+            if target.nunique() == 2:
+                row["realized_roc_auc"] = float(
+                    roc_auc_score(target, chunk["predicted_probability_1"])
+                )
+        elif set(target) == set(target_classes):
+            indicator = np.column_stack([target == value for value in target_classes])
+            probabilities = chunk[
+                [f"predicted_probability_{value}" for value in target_classes]
+            ].to_numpy()
+            row["realized_roc_auc"] = float(
+                roc_auc_score(
+                    y_true=indicator,
+                    y_score=probabilities,
+                    average="macro",
+                )
+            )
+        rows.append(row)
     return pd.DataFrame(rows)
 
 
@@ -551,6 +509,7 @@ def _calculate_version_drift(
         analysis: Scored analysis cohort for the model version.
         errors: Prediction error records for the same model version.
         model_version: Model version used to tag the result rows.
+        use_case: Feature and classification contract.
 
     Returns:
         A merged DataFrame containing Confidence-Based Performance Estimation
@@ -565,15 +524,7 @@ def _calculate_version_drift(
         for frame in (reference, analysis, errors):
             frame[column] = frame[column].astype("category")
     monitoring = pd.concat([analysis, errors], ignore_index=True)
-    # for column in use_case.categorical_columns:
-    #     monitoring[column] = monitoring[column].astype("category")
-    time_column = use_case.event_time_column
-    aggregation_columns = _aggregation_columns(time_column=time_column)
-    undated_reference = reference[time_column].isna().all()
-    if undated_reference and len(reference) < UNDATED_REFERENCE_CHUNKS:
-        raise ValueError("Undated references need at least six rows per model.")
-    chunker = _UndatedReferenceChunker(time_column) if undated_reference else None
-    chunk_period = None if undated_reference else "M"
+    chunker = _AssignedChunker()
 
     continuous_features = (
         monitoring[list(use_case.feature_columns)]
@@ -613,14 +564,12 @@ def _calculate_version_drift(
                         for value in use_case.target_classes
                     }
                     if multiclass
-                    else PRED_PROBA_COLUMN
+                    else "predicted_probability_1"
                 ),
                 y_pred=PRED_CLASS_COLUMN,
                 y_true=use_case.target_column,
-                timestamp_column_name=time_column,
                 metrics=["precision", "recall", "roc_auc"],
                 chunker=chunker,
-                chunk_period=chunk_period,
             )
             .fit(cbpe_reference)
             .estimate(cbpe_analysis)
@@ -630,16 +579,13 @@ def _calculate_version_drift(
                 result=cbpe,
                 model_version=model_version,
                 calculator_name="cbpe",
-                time_column=time_column,
             )
         )
 
     reconstruction = (
         nml.DataReconstructionDriftCalculator(
             column_names=list(use_case.feature_columns),
-            timestamp_column_name=time_column,
             chunker=chunker,
-            chunk_period=chunk_period,
         )
         .fit(reference)
         .calculate(monitoring)
@@ -649,18 +595,17 @@ def _calculate_version_drift(
             result=reconstruction,
             model_version=model_version,
             calculator_name="reconstruction_drift",
-            time_column=time_column,
         )
     )
 
+    # NannyML passes only the feature and timestamp column to its threshold fitter.
     univariate = (
         nml.UnivariateDriftCalculator(
             column_names=list(use_case.feature_columns),
             treat_as_numerical=continuous_features,
             treat_as_categorical=categorical_features,
-            timestamp_column_name=time_column,
+            timestamp_column_name=CHUNK_COLUMN,
             chunker=chunker,
-            chunk_period=chunk_period,
             continuous_methods=["jensen_shannon"],
             categorical_methods=["jensen_shannon"],
         )
@@ -672,17 +617,14 @@ def _calculate_version_drift(
             result=univariate,
             model_version=model_version,
             calculator_name="univariate_drift",
-            time_column=time_column,
         )
     )
 
-    if undated_reference:
-        alerts = [alert.loc[alert[PERIOD_COLUMN] == "analysis"] for alert in alerts]
     alerts_combined = reduce(
         lambda left, right: pd.merge(
             left,
             right,
-            on=aggregation_columns,
+            on=AGGREGATION_COLUMNS,
             how="outer",
         ),
         alerts,
@@ -694,28 +636,26 @@ def _calculate_version_drift(
 def _operational_summary(
     analysis: pd.DataFrame,
     errors: pd.DataFrame,
-    time_column: str,
 ) -> pd.DataFrame:
-    """Summarize request volume and latency for API monitoring data.
+    """Summarize request volume and latency for API-sourced chunks.
 
     Args:
-        analysis: Successful prediction records for the monitored period.
-        errors: Failed prediction records for the monitored period.
+        analysis: Successful prediction records from API-sourced cohorts.
+        errors: Failed prediction records from the analysis cohort.
 
     Returns:
         A DataFrame containing request counts, latency percentiles, and error rate
-        for each period, model version, and month.
+        for each period, model version, and chunk.
     """
 
-    aggregation_columns = _aggregation_columns(time_column=time_column)
-    analysis_grouped = analysis.groupby(aggregation_columns, dropna=False)
+    analysis_grouped = analysis.groupby(AGGREGATION_COLUMNS, dropna=False)
     success_summary = analysis_grouped.agg(
         api_success_count=("latency_ms", "size"),
         prediction_latency_p50_ms=("latency_ms", "median"),
         prediction_latency_p95_ms=("latency_ms", lambda values: values.quantile(0.95)),
     ).reset_index()
 
-    errors_grouped = errors.groupby(aggregation_columns, dropna=False)
+    errors_grouped = errors.groupby(AGGREGATION_COLUMNS, dropna=False)
     error_summary = errors_grouped.agg(
         api_error_count=("latency_ms", "size"),
         api_error_latency_p50_ms=("latency_ms", "median"),
@@ -723,7 +663,7 @@ def _operational_summary(
     ).reset_index()
 
     api_totals = success_summary.merge(
-        error_summary, on=aggregation_columns, how="outer"
+        error_summary, on=AGGREGATION_COLUMNS, how="outer"
     )
     api_totals["api_success_count"] = (
         api_totals["api_success_count"].fillna(0).astype(int)
@@ -766,11 +706,11 @@ def build_monitoring_report(
 
     Returns:
         A MonitoringReport summarizing prediction, observed, operational, and drift
-        KPIs for the overlapping model versions and covering reference and analysis periods.
+        KPIs for every reference and analysis chunk of the common model versions.
 
     Raises:
-        ValueError: If source names are invalid, required columns are missing, or
-            no common model versions exist between reference and analysis data.
+        ValueError: If sources or input data are invalid, undated reference
+            chunks cannot be formed, or no common model versions exist.
     """
 
     if source_reference not in {"batch", "api"}:
@@ -779,20 +719,43 @@ def build_monitoring_report(
         raise ValueError("``source_analysis`` must be either 'batch' or 'api'.")
 
     time_column = use_case.event_time_column
-    aggregation_columns = _aggregation_columns(time_column=time_column)
+
+    reference = reference.copy()
+    analysis = analysis.copy()
+    for frame, name in ((reference, "reference"), (analysis, "analysis")):
+        frame.columns = normalize_strings(frame.columns)
+        if MODEL_VERSION_COLUMN not in frame:
+            raise ValueError(f"{name} data is missing required columns: model_version.")
+        frame[MODEL_VERSION_COLUMN] = frame[MODEL_VERSION_COLUMN].astype(int)
+    if model_version is not None:
+        reference = reference.loc[reference[MODEL_VERSION_COLUMN] == model_version]
+        analysis = analysis.loc[analysis[MODEL_VERSION_COLUMN] == model_version]
+    reference_versions = set(reference[MODEL_VERSION_COLUMN].unique())
+    analysis_versions = set(analysis[MODEL_VERSION_COLUMN].unique())
+    versions_common = sorted(reference_versions & analysis_versions)
+    if not versions_common:
+        raise ValueError(
+            "Reference and analysis DFs do not cover common model versions."
+        )
+    for version in sorted(reference_versions - analysis_versions):
+        logger.warning("No analysis cohort for model version %s.", version)
+    for version in sorted(analysis_versions - reference_versions):
+        logger.warning("No reference cohort for model version %s.", version)
+    logger.info("Building report for common model versions %s.", versions_common)
+    reference = reference.loc[reference[MODEL_VERSION_COLUMN].isin(versions_common)]
+    analysis = analysis.loc[analysis[MODEL_VERSION_COLUMN].isin(versions_common)]
 
     reference_df = _prepare_validated_df(
-        df=reference.copy(),
+        df=reference,
         name="reference",
         source=source_reference,
         use_case=use_case,
         require_predictions=True,
         require_target=True,
         require_features=drift,
-        allow_undated_reference=use_case.time_column is None,
     )
     analysis_df = _prepare_validated_df(
-        df=analysis.copy(),
+        df=analysis,
         name="analysis",
         source=source_analysis,
         use_case=use_case,
@@ -802,10 +765,21 @@ def build_monitoring_report(
     )
     if errors is None or errors.empty:
         errors_init = pd.DataFrame(columns=analysis_df.columns).drop(
-            columns=[PERIOD_COLUMN, "source"]
+            columns=[PERIOD_COLUMN, "source", CHUNK_COLUMN]
         )
     else:
         errors_init = errors.copy()
+        errors_init.columns = normalize_strings(errors_init.columns)
+        if MODEL_VERSION_COLUMN not in errors_init:
+            raise ValueError(
+                "analysis errors are missing required column: model_version."
+            )
+        errors_init[MODEL_VERSION_COLUMN] = errors_init[MODEL_VERSION_COLUMN].astype(
+            int
+        )
+        errors_init = errors_init.loc[
+            errors_init[MODEL_VERSION_COLUMN].isin(versions_common)
+        ]
     errors_df = _prepare_validated_df(
         df=errors_init,
         name="analysis",
@@ -816,62 +790,13 @@ def build_monitoring_report(
         require_features=drift,
     )
 
-    if model_version is not None:
-        reference_df = reference_df.loc[
-            reference_df[MODEL_VERSION_COLUMN] == model_version
-        ]
-        analysis_df = analysis_df.loc[
-            analysis_df[MODEL_VERSION_COLUMN] == model_version
-        ]
-        errors_df = errors_df.loc[errors_df[MODEL_VERSION_COLUMN] == model_version]
-
-    # Model monitoring reports can be calculated for multiple model versions simultaneously
-    # For that purpose, model versions need to be present in both reference and analysis DFs
-    unique_versions_reference = set(reference_df[MODEL_VERSION_COLUMN].unique())
-    unique_versions_analysis = set(analysis_df[MODEL_VERSION_COLUMN].unique())
-
-    versions_common = sorted(
-        unique_versions_reference.intersection(unique_versions_analysis)
-    )
-    versions_only_reference = sorted(
-        unique_versions_reference.difference(unique_versions_analysis)
-    )
-    versions_only_analysis = sorted(
-        unique_versions_analysis.difference(unique_versions_reference)
-    )
-
-    if not versions_common:
-        raise ValueError(
-            "Reference and analysis DFs do not cover common model versions."
-        )
-    if versions_common:
-        logger.info(
-            "Report can be built for model versions %s,"
-            "which are present in both, reference and analysis data.",
-            versions_common,
-        )
-    if versions_only_reference:
-        for version in versions_only_reference:
-            logger.warning("No analysis cohort for model version %s.", version)
-    if versions_only_analysis:
-        for version in versions_only_analysis:
-            logger.warning("No reference cohort for model version %s.", version)
-
-    reference_df = reference_df.loc[
-        reference_df[MODEL_VERSION_COLUMN].isin(versions_common), :
-    ]
-    analysis_df = analysis_df.loc[
-        analysis_df[MODEL_VERSION_COLUMN].isin(versions_common), :
-    ]
-
-    # reference and analysis periods should not overlapp
     ref_max = reference_df[time_column].max()
-    ana_min = min(analysis_df[time_column].min(), errors_df[time_column].min())
+    ana_min = pd.concat([analysis_df[time_column], errors_df[time_column]]).min()
     if pd.notna(ref_max) and ana_min <= ref_max:
         logger.warning(
-            f"Reference and analysis periods overlap: {ref_max=} >= {ana_min=}"
+            "Reference and analysis periods overlap: %s >= %s", ref_max, ana_min
         )
-        logger.warning("Due to overlapp, drift analysis will not be executed.")
+        logger.warning("Due to overlap, drift analysis will not be executed.")
         drift = False
 
     # To be able to compare monitoring KPIs across analysis and reference period,
@@ -879,7 +804,6 @@ def build_monitoring_report(
     summary = _base_summary(
         reference=reference_df,
         analysis=analysis_df,
-        time_column=time_column,
         target_classes=use_case.target_classes,
     )
 
@@ -887,11 +811,10 @@ def build_monitoring_report(
         reference=reference_df,
         analysis=analysis_df,
         target_column=use_case.target_column,
-        time_column=time_column,
         target_classes=use_case.target_classes,
     )
     if not actual.empty:
-        summary = summary.merge(actual, on=aggregation_columns, how="left")
+        summary = summary.merge(actual, on=AGGREGATION_COLUMNS, how="left")
 
     # Drift analysis separated strictly by model verison and executed only
     # if reference and analysis time periods have no overlapp.
@@ -918,20 +841,36 @@ def build_monitoring_report(
     # Alerts for different model versions need to be combined and merged
     if alert_dfs:
         alerts = pd.concat(alert_dfs, ignore_index=True, sort=False)
-        summary = summary.merge(alerts, on=aggregation_columns, how="left")
+        summary = summary.merge(alerts, on=AGGREGATION_COLUMNS, how="outer")
 
-    # Operational KPIs are only available for API based predictions
+    api_predictions = []
+    if source_reference == "api" and "latency_ms" in reference_df:
+        api_predictions.append(reference_df)
     if source_analysis == "api":
-        operational = _operational_summary(
-            analysis=analysis_df,
-            errors=errors_df,
-            time_column=time_column,
+        api_predictions.append(analysis_df)
+    if api_predictions:
+        operational_errors = (
+            errors_df
+            if source_analysis == "api"
+            else pd.DataFrame(columns=[*AGGREGATION_COLUMNS, "latency_ms"])
         )
-        summary = summary.merge(operational, on=aggregation_columns, how="outer")
+        operational = _operational_summary(
+            analysis=pd.concat(api_predictions, ignore_index=True),
+            errors=operational_errors,
+        )
+        reference_rows = operational[PERIOD_COLUMN] == "reference"
+        operational.loc[reference_rows, ["api_request_count", "api_error_rate"]] = pd.NA
+        summary = summary.merge(operational, on=AGGREGATION_COLUMNS, how="outer")
 
-    summary = summary.sort_values([MODEL_VERSION_COLUMN, time_column]).reset_index(
-        drop=True
-    )
+    dates = pd.concat([reference_df, analysis_df, errors_df], ignore_index=True)
+    dates = dates.groupby(AGGREGATION_COLUMNS, as_index=False)[time_column].first()
+    summary = summary.merge(dates, on=AGGREGATION_COLUMNS, how="left")
+    summary.loc[
+        summary["source"].isna() & (summary[PERIOD_COLUMN] == "analysis"), "source"
+    ] = source_analysis
+    summary = summary.sort_values(
+        [MODEL_VERSION_COLUMN, CHUNK_COLUMN, PERIOD_COLUMN, time_column]
+    ).reset_index(drop=True)
 
     numeric_columns = summary.select_dtypes(include="number").columns
     summary[numeric_columns] = summary[numeric_columns].round(4)
@@ -970,7 +909,7 @@ def run_monitoring(
         error_log: Optional path to an API error JSONL log. Only valid together
             with ``prediction_log``.
         output_dir: Output directory for the monitoring summary CSV. Defaults to
-            the runtime settings output directory.
+            the monitoring directory under the runtime data directory.
         model_version: Optional exact model version to include in the report.
         settings: Runtime snapshot used when no output directory is supplied.
 
@@ -990,7 +929,7 @@ def run_monitoring(
     report_dir = (
         output_dir
         if output_dir is not None
-        else (settings or RuntimeSettings()).output_dir
+        else (settings or RuntimeSettings()).data_dir / "monitoring"
     )
     reference = _read_scored_csv(reference_csv)
     if analysis_csv is not None:

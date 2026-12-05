@@ -148,7 +148,8 @@ def test_predict_samples_combines_predictions(
         lambda *args, **kwargs: MockResponse(
             {
                 "predicted_class": 1,
-                "predicted_probability": 0.9,
+                "predicted_probabilities": {"0": 0.1, "1": 0.9},
+                "metadata": {"model": "v1"},
             }
         ),
     )
@@ -162,7 +163,8 @@ def test_predict_samples_combines_predictions(
     )
 
     assert "predicted_class" in result.columns
-    assert "predicted_probability" in result.columns
+    assert result["predicted_probability_0"].tolist() == [0.1, 0.1]
+    assert result["predicted_probability_1"].tolist() == [0.9, 0.9]
 
     assert len(result) == 2
 
@@ -179,7 +181,13 @@ def test_predict_samples_sends_missing_features_as_json_null(
     def post(url: str, **kwargs):
         prepared = requests.Request("POST", url, json=kwargs["json"]).prepare()
         bodies.append(prepared.body)
-        return MockResponse({"predicted_class": 1, "predicted_probability": 0.9})
+        return MockResponse(
+            {
+                "predicted_class": 1,
+                "predicted_probabilities": {"0": 0.1, "1": 0.9},
+                "metadata": {"model": "v1"},
+            }
+        )
 
     monkeypatch.setattr(serve_samples.requests, "post", post)
     serve_samples.predict_samples(
@@ -226,7 +234,8 @@ def test_predict_samples_sends_use_case_timestamp_as_generic_query_parameter(
         return MockResponse(
             {
                 "predicted_class": 1,
-                "predicted_probability": 0.9,
+                "predicted_probabilities": {"0": 0.1, "1": 0.9},
+                "metadata": {"model": "v1"},
             }
         )
 
@@ -262,7 +271,8 @@ def test_predict_samples_supports_alternate_use_case_time_column(
             {
                 "event_date": kwargs["params"]["timestamp"],
                 "predicted_class": 1,
-                "predicted_probability": 0.9,
+                "predicted_probabilities": {"0": 0.1, "1": 0.9},
+                "metadata": {"model": "v1"},
             }
         )
 
@@ -289,7 +299,7 @@ def test_predict_samples_supports_alternate_use_case_time_column(
 def test_save_predictions_writes_csv(
     tmp_path: Path,
 ) -> None:
-    settings = RuntimeSettings(output_dir=tmp_path)
+    settings = ServingSettings(data_dir=tmp_path / "binary_uc")
 
     df = pd.DataFrame({"prediction": [0, 1]})
 
@@ -300,7 +310,9 @@ def test_save_predictions_writes_csv(
     )
 
     assert output_path.exists()
-    assert output_path.name == "0042_sample_predictions.csv"
+    assert output_path == (
+        tmp_path / "binary_uc/sample_predictions/0042_sample_predictions.csv"
+    )
 
     result = pd.read_csv(output_path)
 
@@ -324,7 +336,7 @@ def test_serve_samples_calls_dependencies(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    settings = RuntimeSettings(output_dir=tmp_path)
+    settings = ServingSettings(data_dir=tmp_path)
 
     sample_df = pd.DataFrame({"age": [42]})
     prediction_df = pd.DataFrame(
@@ -334,7 +346,7 @@ def test_serve_samples_calls_dependencies(
         }
     )
 
-    expected = tmp_path / "0042_sample_predictions.csv"
+    expected = tmp_path / "sample_predictions/0042_sample_predictions.csv"
 
     load_sample_data_mock = Mock(return_value=sample_df)
     predict_samples_mock = Mock(return_value=prediction_df)
@@ -457,7 +469,7 @@ def test_stop_api_server() -> None:
 
 
 @pytest.mark.unit
-def test_stop_api_server_kills_when_timeout_occurs():
+def test_stop_api_server_kills_when_timeout_occurs() -> None:
     process = Mock()
     process.wait.side_effect = [
         subprocess.TimeoutExpired("cmd", 10),
@@ -505,7 +517,7 @@ def test_custom_parser_requires_exactly_one_input() -> None:
 def test_configure_model_environment_from_manifest(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-):
+) -> None:
     monkeypatch.setattr(os, "environ", {})
     args = Namespace(
         model_manifest=Path("manifest.json"),
@@ -535,7 +547,7 @@ def test_configure_model_environment_from_manifest_without_settings(
 @pytest.mark.unit
 def test_configure_model_environment_from_model_name_version(
     monkeypatch: pytest.MonkeyPatch,
-):
+) -> None:
     monkeypatch.setattr(os, "environ", {})
     args = Namespace(
         model_manifest=None,

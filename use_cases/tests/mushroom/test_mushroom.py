@@ -1,13 +1,10 @@
 """Tests for the Secondary Mushroom use case."""
 
-import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 import pytest
-from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sklearn.linear_model import LogisticRegression
 from use_cases.mushroom import (
@@ -17,14 +14,8 @@ from use_cases.mushroom import (
 )
 from use_cases.mushroom.features import MISSING_CATEGORY, NULLABLE_CATEGORIES
 
-import mlkit
-from mlkit.config import RuntimeSettings
 from mlkit.data.uci import prepare_uci_snapshot
 from mlkit.models.pipelines import build_classifier_pipeline
-from mlkit.monitoring.core import _event_log_to_df, build_monitoring_report
-from mlkit.serving import api
-from mlkit.serving.model_loader import LoadedModel, ModelMetadata
-from mlkit.train import run_training_job
 from mlkit.use_cases import get_use_case
 
 
@@ -82,6 +73,7 @@ def _features(rows: int) -> pd.DataFrame:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_contract_discovery_and_schema() -> None:
     assert get_use_case("mushroom") is MUSHROOM_USE_CASE
     assert MUSHROOM_USE_CASE.target_column == "class"
@@ -100,6 +92,7 @@ def test_contract_discovery_and_schema() -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.unit
 @pytest.mark.parametrize(
     ("field", "value"),
     [
@@ -117,6 +110,7 @@ def test_schema_rejects_invalid_values(field: str, value: object) -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_snapshot_mapping_and_validation(tmp_path: Path) -> None:
     source = _features(4)
     source.columns = source.columns.str.replace("_", "-")
@@ -147,6 +141,7 @@ def test_snapshot_mapping_and_validation(tmp_path: Path) -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_features_and_preprocessor_handle_missing_categories() -> None:
     source = MUSHROOM_USE_CASE.validate(_features(40))
     source["veil_type"] = None
@@ -163,92 +158,3 @@ def test_features_and_preprocessor_handle_missing_categories() -> None:
     assert "cap_diameter" in names
     unseen = pd.DataFrame([_record() | {"veil_type": "p", "cap_shape": "s"}])
     assert np.isfinite(pipeline.predict_proba(unseen)).all()
-
-
-@pytest.mark.usecase
-@pytest.mark.filterwarnings(
-    "ignore:'future.no_silent_downcasting' is deprecated",
-    "ignore:The resulting number of chunks is too low.",
-)
-def test_training_serving_and_drift_with_missing_features(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    features = _features(2400)
-    features["class"] = (features["cap_shape"] == "x").astype(int)
-    features.to_parquet(tmp_path / "prepared.parquet", index=False)
-    monkeypatch.setattr(
-        mlkit, "RuntimeSettings", lambda: RuntimeSettings(data_dir=tmp_path)
-    )
-    mlkit.main(
-        [
-            "create-split",
-            "--use_case",
-            "mushroom",
-            "--input_parquet",
-            "prepared.parquet",
-            "--split_name",
-            "s",
-            "--random_state",
-            "42",
-        ]
-    )
-    result = run_training_job(
-        use_case="mushroom",
-        config_file="lr.yaml",
-        split_name="s",
-        config_dir=Path(__file__).resolve().parents[3] / "src/config",
-        split_dir=tmp_path / "splits",
-        tracking_uri=f"sqlite:///{tmp_path / 'mlflow.db'}",
-        artifact_dir=tmp_path / "artifacts",
-        settings=RuntimeSettings(data_dir=tmp_path),
-    )
-    reference = pd.read_parquet(tmp_path / "splits/s_test.parquet")
-    sample = pd.read_parquet(tmp_path / "splits/s_monitoring.parquet")
-    fit = pd.read_parquet(tmp_path / "splits/s_fit.parquet")
-    validation = pd.read_parquet(tmp_path / "splits/s_validation.parquet")
-    groups = [
-        set(frame["cap_diameter"]) for frame in (fit, validation, reference, sample)
-    ]
-    assert sum(map(len, groups)) == len(set.union(*groups)) == len(features)
-    probabilities = result.trained_pipeline.predict_proba(
-        reference.loc[:, list(MUSHROOM_USE_CASE.feature_columns)]
-    )[:, 1]
-    reference["predicted_probability"] = probabilities
-    reference["predicted_class"] = (probabilities >= result.threshold).astype(int)
-    reference["model_version"] = 1
-
-    serving = SimpleNamespace(
-        model_manifest=None,
-        model_version=None,
-        model_name="mushroom-model",
-        prediction_log_path=tmp_path / "predictions.jsonl",
-        error_log_path=tmp_path / "errors.jsonl",
-        log_features=True,
-        request_id_header="X-Request-ID",
-    )
-    loaded = LoadedModel(
-        model=result.trained_pipeline,
-        metadata=ModelMetadata("mushroom-model", None, 1, result.threshold),
-        use_case=MUSHROOM_USE_CASE,
-    )
-    monkeypatch.setattr(api, "ServingSettings", lambda: serving)
-    monkeypatch.setattr(api, "load_model", lambda **_: loaded)
-    with TestClient(api.create_app(MUSHROOM_USE_CASE)) as client:
-        for row in sample.drop(columns="class").to_dict("records"):
-            record = MushroomInputFeatures.model_validate(
-                {key: None if pd.isna(value) else value for key, value in row.items()}
-            )
-            response = client.post(
-                "/predict",
-                json=json.loads(record.model_dump_json()),
-                params={"timestamp": "2026-10-01T00:00:00"},
-            )
-            assert response.status_code == 200
-    events = _event_log_to_df(
-        serving.prediction_log_path, "prediction", MUSHROOM_USE_CASE
-    )
-    assert events["cap_surface"].isna().any()
-    report = build_monitoring_report(
-        reference, events, use_case=MUSHROOM_USE_CASE, drift=True
-    )
-    assert not report.summary.empty

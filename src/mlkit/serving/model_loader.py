@@ -103,18 +103,17 @@ def load_model(
         model_threshold = manifest.training.threshold
         model_reference = manifest.model.model_reference
         if model_version is None:
-            registry.validate_run_use_case(
-                run_id=manifest.run.run_id,
-                expected_use_case=use_case.name,
-            )
+            registry.validate_manifest_identity(manifest)
             model = mlflow.sklearn.load_model(model_reference.model_uri)
         else:
             registered_model = registry.load_registered_model(
                 model_name=model_name,
                 expected_use_case=use_case,
                 model_version=model_version,
+                manifest=manifest,
             )
             model = registered_model.model
+            model_threshold = registered_model.model_threshold
     else:
         if model_version is not None:
             model_alias = None

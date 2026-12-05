@@ -1,5 +1,5 @@
 vars:
-  - ../../students.yaml
+  - ../params.yaml
 
 stages:
   serve_samples:
@@ -12,7 +12,7 @@ stages:
       --use_case ${use_case}
       --input_parquet splits/${split.name}_monitoring.parquet
       --model_manifest manifests/${use_case}-${model.classifier}-${split.name}.json
-      --sample_size 800
+      --sample_size 400
       --random_state ${random_state}
       --monitoring_random_state ${seeds.monitoring}
       --timestamp ${monitoring.sample_date}
@@ -26,7 +26,7 @@ stages:
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/students.yaml:
+      - pipeline/students/params.yaml:
           - use_case
           - split.name
           - model.classifier
@@ -52,7 +52,7 @@ stages:
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/students.yaml:
+      - pipeline/students/params.yaml:
           - use_case
           - monitoring.analysis_dataset
     outs:
@@ -73,7 +73,7 @@ stages:
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/students.yaml:
+      - pipeline/students/params.yaml:
           - use_case
           - monitoring.error_dataset
     outs:
@@ -104,7 +104,7 @@ stages:
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/students.yaml:
+      - pipeline/students/params.yaml:
           - use_case
           - model.classifier
           - split.name

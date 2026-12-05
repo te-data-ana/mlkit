@@ -64,11 +64,13 @@ def _frame(rows_per_class: int) -> pd.DataFrame:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_contract_registration() -> None:
     assert get_use_case("iot_network") is IOT_NETWORK_USE_CASE
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_snapshot_mapping(tmp_path: Path) -> None:
     assert len(IOT_NETWORK_USE_CASE.feature_columns) == 83
     source = (
@@ -114,6 +116,7 @@ def test_snapshot_mapping(tmp_path: Path) -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.unit
 @pytest.mark.parametrize(
     ("field", "value"),
     [
@@ -130,6 +133,7 @@ def test_schema_rejects_invalid_values(field: str, value: object) -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 def test_schema_and_builder_accept_new_categories_without_mutation() -> None:
     record = _record() | {"proto": "new-protocol", "service": "-"}
     assert IotnwInputFeatures.model_validate(record).service == "-"
@@ -149,6 +153,7 @@ def test_schema_and_builder_accept_new_categories_without_mutation() -> None:
 
 
 @pytest.mark.usecase
+@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'future.no_silent_downcasting' is deprecated",
     "ignore:The resulting number of chunks is too low.",
@@ -162,9 +167,9 @@ def test_multiclass_training_api_and_monitoring(
         _frame(40),
         split_name="s",
         settings=settings,
-        validation_fraction=0.0,
+        validation_fraction=0.1,
         test_fraction=0.2,
-        monitoring_fraction=0.2,
+        monitoring_fraction=0.1,
     )
     fit, validation, test, monitoring = [
         pd.read_parquet(tmp_path / f"splits/s_{part}.parquet")
@@ -173,7 +178,7 @@ def test_multiclass_training_api_and_monitoring(
     for part in (fit, test, monitoring):
         assert set(part["attack_type"]) == set(range(12))
     config, _ = load_config(
-        "lr.yaml", path=Path(__file__).resolve().parents[3] / "src/config"
+        Path(__file__).resolve().parents[3] / "pipeline/iot_network/params.yaml"
     )
     result = train_model(IOT_NETWORK_USE_CASE, config, fit, validation, test)
     assert result.threshold is None

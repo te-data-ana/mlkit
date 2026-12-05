@@ -9,6 +9,8 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError, create_mode
 from pydantic_core import PydanticCustomError
 from sklearn.base import BaseEstimator
 
+from mlkit.models import IdentityFeatureBuilder
+
 
 def _offset_validation_error(exc: ValidationError, start: int) -> ValidationError:
     """Translate chunk-local error locations to DataFrame row positions."""
@@ -26,10 +28,11 @@ class UseCase:
     """Data and adapter contract for one classification use case."""
 
     name: str
-    target_column: str
-    time_column: str | None
-    feature_schema: type[BaseModel]
-    feature_builder_factory: Callable[[], BaseEstimator]
+    description: str | None = None
+    target_column: str = "target"
+    time_column: str | None = None
+    feature_schema: type[BaseModel] = BaseModel
+    feature_builder_factory: Callable[[], BaseEstimator] = IdentityFeatureBuilder
     split_strategy: Literal["temporal", "stratified_random"] = "temporal"
     index_column: str | None = None
     metadata_fields: Mapping[str, Any] = field(default_factory=dict)

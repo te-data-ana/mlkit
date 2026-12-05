@@ -16,6 +16,7 @@ from mlkit.training.tuning import optimize_hyperparameters
 from mlkit.use_cases import UseCase
 
 
+@pytest.mark.unit
 def test_random_cv_is_seeded_stratified_without_timestamps(
     binary_use_case: UseCase,
 ) -> None:
@@ -42,6 +43,7 @@ def test_random_cv_is_seeded_stratified_without_timestamps(
         assert set(train).isdisjoint(test)
 
 
+@pytest.mark.unit
 @pytest.mark.parametrize("labels", [[0, 0, 0, 0], [0, 0, 0, 1], [0, 1, None, 1]])
 def test_random_cv_rejects_invalid_labels(labels: list[int | None]) -> None:
     data = pd.DataFrame({"label": labels})
@@ -49,6 +51,7 @@ def test_random_cv_rejects_invalid_labels(labels: list[int | None]) -> None:
         make_stratified_random_cv_splits(data, target_column="label", n_splits=2)
 
 
+@pytest.mark.integration
 def test_training_threshold_holdout_and_random_calibration(
     binary_use_case: UseCase,
     config_factory: Callable[..., TrainingConfig],
@@ -86,10 +89,11 @@ def test_training_threshold_holdout_and_random_calibration(
     assert calls == [(set(fit_df.index), 23)]
     assert result.classifier_config["random_state"] == 31
     assert calls[0][0].isdisjoint(validation_df.index)
-    assert result.threshold_data == "training_validation"
+    assert result.threshold_data == "validation split"
     assert 0 <= result.threshold <= 1
 
 
+@pytest.mark.integration
 def test_random_tuning_without_time_column(
     binary_use_case: UseCase,
     config_factory: Callable[..., TrainingConfig],

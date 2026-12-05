@@ -1,5 +1,5 @@
 vars:
-  - ../churn.yaml
+  - params.yaml
 
 stages:
   add_reference_dates:
@@ -22,7 +22,7 @@ stages:
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/churn.yaml:
+      - pipeline/churn/params.yaml:
           - use_case
           - random_state
           - seeds.preparation
@@ -48,7 +48,7 @@ stages:
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/churn.yaml:
+      - pipeline/churn/params.yaml:
           - use_case
           - random_state
           - seeds.preparation
@@ -74,7 +74,7 @@ stages:
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/churn.yaml:
+      - pipeline/churn/params.yaml:
           - use_case
     outs:
       - data/${use_case}/partitioned
@@ -98,7 +98,7 @@ stages:
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/churn.yaml:
+      - pipeline/churn/params.yaml:
           - use_case
           - split
     outs:
@@ -108,32 +108,26 @@ stages:
     cmd: >-
       DATA_DIR=$PWD/data/${use_case}
       uv run mlkit train
-      --use_case ${use_case}
-      --config ${model.classifier}.yaml
-      --random_state ${random_state}
-      --training_random_state ${seeds.training}
-      --classifier_random_state ${seeds.classifier}
-      --split_name ${split.name}
-      --calibration_method ${calibration.method}
-      --n_jobs ${training.n_jobs}
-      --tune-model ${training.tune_model}
-      --register-model ${model.register_model}
-      --promote-model ${model.promote_model}
+      --config pipeline/churn/params.yaml
     deps:
       - data/${use_case}/splits
       - src/mlkit
       - use_cases/src/use_cases/${use_case}
-      - src/config/${model.classifier}.yaml
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/churn.yaml:
+      - pipeline/churn/params.yaml:
           - use_case
           - model
+          - preprocessing
+          - training
+          - tuning
+          - feature_selection
+          - shap
+          - calibration
+          - registration
+          - promotion
           - split.name
-          - calibration.method
-          - training.n_jobs
-          - training.tune_model
           - random_state
           - seeds.training
           - seeds.classifier
@@ -157,7 +151,7 @@ stages:
       - pyproject.toml
       - uv.lock
     params:
-      - pipeline/churn.yaml:
+      - pipeline/churn/params.yaml:
           - use_case
           - model.classifier
           - split.name

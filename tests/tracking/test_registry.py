@@ -9,6 +9,39 @@ from mlkit.use_cases import UseCase
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("source_run_id", "model_uri"),
+    [("other-run", "runs:/run-123/model"), ("run-123", "models:/other")],
+)
+def test_manifest_rejects_logged_model_identity_mismatch(
+    registry: ModelRegistry,
+    training_manifest_factory,
+    source_run_id: str,
+    model_uri: str,
+) -> None:
+    registry.client.get_logged_model.return_value.source_run_id = source_run_id
+    registry.client.get_logged_model.return_value.model_uri = model_uri
+    with pytest.raises(ValueError, match="Logged model does not match"):
+        registry.validate_manifest_identity(training_manifest_factory())
+
+
+@pytest.mark.unit
+def test_manifest_rejects_changed_run_threshold(
+    registry: ModelRegistry, training_manifest_factory
+) -> None:
+    manifest = training_manifest_factory()
+    registry.client.get_logged_model.return_value.source_run_id = manifest.run.run_id
+    registry.client.get_logged_model.return_value.model_uri = (
+        manifest.model.model_reference.model_uri
+    )
+    run = registry.client.get_run.return_value
+    run.data.tags = {"use_case_name": manifest.model.use_case, "target_classes": "0,1"}
+    run.data.params = {"class_selection_strategy": "max_f1", "class_threshold": "0.9"}
+    with pytest.raises(ValueError, match="threshold does not match"):
+        registry.validate_manifest_identity(manifest)
+
+
+@pytest.mark.unit
 def test_multiclass_comparison_requires_matching_metric_contract(
     registry: ModelRegistry,
 ) -> None:
@@ -161,6 +194,119 @@ def test_registry_loads_registered_version_with_its_threshold(
         model_name="my_model",
         model_version=7,
     )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("model_id", ["model-123", None])
+def test_registry_loads_manifest_with_one_version_and_run_lookup(
+    binary_use_case: UseCase,
+    registry: ModelRegistry,
+    training_manifest_factory,
+    model_id: str | None,
+) -> None:
+    manifest = training_manifest_factory()
+    version = Mock(
+        version=str(manifest.model.model_version),
+        run_id=manifest.run.run_id,
+        source=manifest.model.model_reference.model_uri,
+        model_id=model_id,
+    )
+    registry.get_model_version = Mock(return_value=version)
+    registry.load_model_by_version = Mock(return_value=object())
+    logged = registry.client.get_logged_model.return_value
+    logged.source_run_id = manifest.run.run_id
+    logged.model_uri = manifest.model.model_reference.model_uri
+    run = registry.client.get_run.return_value
+    run.data.tags = {"use_case_name": binary_use_case.name, "target_classes": "0,1"}
+    run.data.params = {"class_selection_strategy": "max_f1", "class_threshold": "0.5"}
+
+    loaded = registry.load_registered_model(
+        model_name=manifest.model.model_name,
+        expected_use_case=binary_use_case,
+        model_version=manifest.model.model_version,
+        manifest=manifest,
+    )
+
+    assert loaded.model_threshold == manifest.training.threshold
+    registry.get_model_version.assert_called_once_with(
+        model_name=manifest.model.model_name, model_version=manifest.model.model_version
+    )
+    registry.client.get_run.assert_called_once_with(run_id=manifest.run.run_id)
+    registry.client.get_logged_model.assert_called_once_with(
+        manifest.model.model_reference.model_uuid
+    )
+    registry.load_model_by_version.assert_called_once_with(
+        model_name=manifest.model.model_name, model_version=manifest.model.model_version
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("version", "run_id", "source", "model_id"),
+    [
+        ("5", "run-123", "runs:/run-123/model", "model-123"),
+        ("4", "wrong-run", "runs:/run-123/model", "model-123"),
+        ("4", "run-123", "models:/other", "model-123"),
+        ("4", "run-123", "runs:/run-123/model", "other-model"),
+    ],
+)
+def test_registry_rejects_manifest_version_mismatch_before_loading(
+    binary_use_case: UseCase,
+    registry: ModelRegistry,
+    training_manifest_factory,
+    version: str,
+    run_id: str,
+    source: str,
+    model_id: str,
+) -> None:
+    manifest = training_manifest_factory()
+    registry.get_model_version = Mock(
+        return_value=Mock(
+            version=version, run_id=run_id, source=source, model_id=model_id
+        )
+    )
+    registry.load_model_by_version = Mock()
+    with pytest.raises(ValueError, match="Registered model does not match"):
+        registry.load_registered_model(
+            model_name=manifest.model.model_name,
+            expected_use_case=binary_use_case,
+            model_version=manifest.model.model_version,
+            manifest=manifest,
+        )
+    registry.client.get_run.assert_not_called()
+    registry.load_model_by_version.assert_not_called()
+
+
+@pytest.mark.unit
+def test_registry_rejects_manifest_threshold_mismatch_before_loading(
+    binary_use_case: UseCase, registry: ModelRegistry, training_manifest_factory
+) -> None:
+    manifest = training_manifest_factory()
+    registry.get_model_version = Mock(
+        return_value=Mock(
+            version=str(manifest.model.model_version),
+            run_id=manifest.run.run_id,
+            source=manifest.model.model_reference.model_uri,
+            model_id=None,
+        )
+    )
+    registry.load_model_by_version = Mock()
+    logged = registry.client.get_logged_model.return_value
+    logged.source_run_id = manifest.run.run_id
+    logged.model_uri = manifest.model.model_reference.model_uri
+    run = registry.client.get_run.return_value
+    run.data.tags = {"use_case_name": binary_use_case.name, "target_classes": "0,1"}
+    run.data.params = {"class_selection_strategy": "max_f1", "class_threshold": "0.9"}
+
+    with pytest.raises(ValueError, match="threshold does not match"):
+        registry.load_registered_model(
+            model_name=manifest.model.model_name,
+            expected_use_case=binary_use_case,
+            model_version=manifest.model.model_version,
+            manifest=manifest,
+        )
+    registry.client.get_run.assert_called_once_with(run_id=manifest.run.run_id)
+    registry.load_model_by_version.assert_not_called()
 
 
 @pytest.mark.unit

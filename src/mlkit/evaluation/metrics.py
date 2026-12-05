@@ -1,10 +1,11 @@
 from dataclasses import dataclass
 from time import perf_counter
 from types import TracebackType
-from typing import Self
+from typing import Annotated, Self
 
 import numpy as np
 from numpy.typing import ArrayLike
+from pydantic import AfterValidator, BaseModel, Field
 from sklearn.calibration import calibration_curve
 from sklearn.metrics import (
     accuracy_score,
@@ -15,6 +16,21 @@ from sklearn.metrics import (
     recall_score,
     roc_auc_score,
 )
+
+
+def round_5(v: float) -> float:
+    return round(v, 5)
+
+
+NonNegativeRoundedFloat = Annotated[
+    float,
+    Field(
+        strict=True,
+        ge=0,
+        allow_inf_nan=False,
+    ),
+    AfterValidator(round_5),
+]
 
 
 def validate_and_align_probabilities(
@@ -79,20 +95,19 @@ class Timer:
         self.duration = perf_counter() - self._start
 
 
-@dataclass
-class ModelEvaluation:
+class ModelEvaluation(BaseModel):
     """Ranking, classification, calibration, and timing metrics."""
 
-    roc_auc: float
-    pr_auc: float
-    accuracy: float
-    precision: float
-    recall: float
-    f1: float
-    brier_score: float
-    calibration_error: float
-    fit_time_sec: float | None
-    pred_time_sec: float | None
+    roc_auc: NonNegativeRoundedFloat
+    pr_auc: NonNegativeRoundedFloat
+    accuracy: NonNegativeRoundedFloat
+    precision: NonNegativeRoundedFloat
+    recall: NonNegativeRoundedFloat
+    f1: NonNegativeRoundedFloat
+    brier_score: NonNegativeRoundedFloat
+    calibration_error: NonNegativeRoundedFloat
+    fit_time_sec: NonNegativeRoundedFloat | None
+    pred_time_sec: NonNegativeRoundedFloat | None
 
 
 def evaluate_model(

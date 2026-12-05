@@ -18,17 +18,10 @@ def prediction_response_schema(
     Returns:
         Response schema class.
     """
-    prediction_fields = (
-        {
-            "predicted_class": (Literal.__getitem__(target_classes), ...),
-            "predicted_probabilities": (dict[str, Probability], ...),
-        }
-        if len(target_classes) > 2
-        else {
-            "predicted_class": (Literal[0, 1], ...),
-            "predicted_probability": (float, Field(ge=0.0, le=1.0)),
-        }
-    )
+    prediction_fields = {
+        "predicted_class": (Literal.__getitem__(target_classes), ...),
+        "predicted_probabilities": (dict[str, Probability], ...),
+    }
     return create_model(
         f"PredictionResponse_{time_column}",
         **{
@@ -55,19 +48,12 @@ class BaseInferenceEvent(BaseModel):
 
 
 class PredictionEvent(BaseInferenceEvent):
-    event: Literal["prediction"] = "prediction"
-
-    predicted_class: Literal[0, 1]
-    predicted_probability: float = Field(ge=0.0, le=1.0)
-    threshold: float = Field(ge=0.0, le=1.0)
-
-
-class MulticlassPredictionEvent(BaseInferenceEvent):
-    """Prediction event containing all multiclass probabilities."""
+    """Prediction event containing all class probabilities."""
 
     event: Literal["prediction"] = "prediction"
     predicted_class: int
     predicted_probabilities: dict[str, Probability]
+    threshold: float | None = Field(default=None, ge=0.0, le=1.0)
 
 
 class PredictionErrorEvent(BaseInferenceEvent):

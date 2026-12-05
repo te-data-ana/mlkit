@@ -120,7 +120,7 @@ def test_temporal_uses_nearest_group_boundaries_and_breaks_ties_earlier(
     assert metadata.fit_end == parts[0].reference_date.max().isoformat()
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_temporal_optional_inclusive_window(
     binary_use_case: UseCase, data_dir: Path
 ) -> None:
@@ -151,7 +151,7 @@ def test_temporal_optional_inclusive_window(
         )
 
 
-@pytest.mark.unit
+@pytest.mark.integration
 def test_temporal_window_rejects_missing_timestamps_before_filtering(
     binary_use_case: UseCase,
     data_dir: Path,
