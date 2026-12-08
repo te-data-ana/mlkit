@@ -3,7 +3,7 @@ import pytest
 
 from mlkit.evaluation import metrics
 from mlkit.evaluation.metrics import (
-    evaluate_multiclass_model,
+    _evaluate_multiclass_model,
     validate_and_align_probabilities,
 )
 
@@ -25,7 +25,8 @@ def test_evaluate_model_with_perfect_predictions_returns_perfect_metrics() -> No
     # Use perfectly separated probabilities so every classification metric is 1.0.
     evaluation = metrics.evaluate_model(
         y_true=np.array([0, 0, 1, 1]),
-        y_prob=np.array([0.1, 0.4, 0.6, 0.9]),
+        predictions=np.array([0.1, 0.4, 0.6, 0.9]),
+        task="classification",
         threshold=0.5,
         fit_time_sec=1.2,
         pred_time_sec=0.3,
@@ -49,7 +50,8 @@ def test_evaluate_model_uses_threshold_for_classification_metrics() -> None:
     # The custom threshold changes probabilities into two positive predictions.
     evaluation = metrics.evaluate_model(
         y_true=np.array([0, 1, 1, 0]),
-        y_prob=np.array([0.2, 0.55, 0.8, 0.9]),
+        predictions=np.array([0.2, 0.55, 0.8, 0.9]),
+        task="classification",
         threshold=0.6,
     )
 
@@ -72,9 +74,27 @@ def test_evaluate_model_calibration_error_on_bin_boundaries(
     labels: list[int], probabilities: list[float], bins: int, expected: float
 ) -> None:
     evaluation = metrics.evaluate_model(
-        y_true=labels, y_prob=probabilities, threshold=0.5, calibration_bins=bins
+        y_true=labels,
+        predictions=probabilities,
+        task="classification",
+        threshold=0.5,
+        calibration_bins=bins,
     )
     assert evaluation.calibration_error == pytest.approx(expected)
+
+
+@pytest.mark.unit
+def test_evaluate_model_regression() -> None:
+    result = metrics.evaluate_model(
+        y_true=[1.0, 3.0], predictions=[-1.0, 5.0], task="regression"
+    )
+    assert result.mae == pytest.approx(2.0)
+    assert result.rmse == pytest.approx(np.sqrt(4.0))
+    assert result.r2 == pytest.approx(-3.0)
+    with pytest.raises(ValueError):
+        metrics.evaluate_model(
+            y_true=[1.0, 1.0], predictions=[0.0, 2.0], task="regression"
+        )
 
 
 @pytest.mark.unit
@@ -91,14 +111,14 @@ def test_multiclass_probabilities_and_metrics() -> None:
             model_classes=[0, 1, 2],
             target_classes=(0, 1, 2),
         )
-    metrics = evaluate_multiclass_model(
+    metrics = _evaluate_multiclass_model(
         y_true=[0, 1, 2],
         y_prob=np.eye(3),
         classes=(0, 1, 2),
     )
     assert metrics.accuracy == metrics.f1 == metrics.roc_auc == metrics.pr_auc == 1
     assert metrics.brier_score == metrics.calibration_error == 0
-    metrics = evaluate_multiclass_model(
+    metrics = _evaluate_multiclass_model(
         y_true=[0, 1, 2],
         y_prob=[[0.8, 0.1, 0.1], [0.2, 0.5, 0.3], [0.1, 0.2, 0.7]],
         classes=(0, 1, 2),

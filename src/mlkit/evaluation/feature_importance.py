@@ -11,7 +11,7 @@ import shap
 from joblib import parallel_backend
 from matplotlib import pyplot as plt
 from matplotlib.figure import Figure
-from sklearn.base import BaseEstimator, ClassifierMixin
+from sklearn.base import BaseEstimator, ClassifierMixin, RegressorMixin, is_regressor
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.inspection import permutation_importance
 from sklearn.metrics import get_scorer
@@ -58,6 +58,19 @@ class _TransformedClassifier(ClassifierMixin, BaseEstimator):
         return self.classes_[np.argmax(self.predict_proba(X), axis=1)]
 
 
+class _TransformedRegressor(RegressorMixin, BaseEstimator):
+    """Expose a fitted regressor on its transformed input features."""
+
+    def __init__(self, estimator: Any) -> None:
+        self.estimator = estimator
+
+    def fit(self, X: Any, y: Any = None) -> "_TransformedRegressor":
+        raise RuntimeError("The transformed regressor is already fitted.")
+
+    def predict(self, X: Any) -> np.ndarray:
+        return np.asarray(self.estimator.predict(np.asarray(X)))
+
+
 def _folds(model: BaseEstimator) -> list[tuple[int | None, Pipeline, Any]]:
     """Return list of (index, pipeline, fold) for each fold in the model.
     For non-calibrated models, returns [(None, model, model)].
@@ -75,17 +88,15 @@ def _folds(model: BaseEstimator) -> list[tuple[int | None, Pipeline, Any]]:
         if not isinstance(pipeline, Pipeline) or list(pipeline.named_steps) != [
             "features",
             "preprocessor",
-            "classifier",
+            "model",
         ]:
-            raise ValueError(
-                "Expected a fitted features/preprocessor/classifier pipeline."
-            )
+            raise ValueError("Expected a fitted features/preprocessor/model pipeline.")
     return folds
 
 
 def _transformed(
     pipeline: Pipeline, predictor: Any, X: pd.DataFrame
-) -> tuple[pd.DataFrame, _TransformedClassifier]:
+) -> tuple[pd.DataFrame, _TransformedClassifier | _TransformedRegressor]:
     """Transform features and wrap the predictor.
     Returns transformed frame and adapter.
     """
@@ -100,10 +111,15 @@ def _transformed(
     if not np.isfinite(frame.to_numpy(dtype=float)).all():
         raise ValueError("Transformed features must contain only finite numbers.")
     if predictor is pipeline:
-        transformed_predictor = pipeline.named_steps["classifier"]
+        transformed_predictor = pipeline.named_steps["model"]
     else:
         transformed_predictor = copy(predictor)
-        transformed_predictor.estimator = pipeline.named_steps["classifier"]
+        transformed_predictor.estimator = pipeline.named_steps["model"]
+    if predictor is pipeline and is_regressor(transformed_predictor):
+        adapter = _TransformedRegressor(transformed_predictor)
+        if not np.allclose(adapter.predict(frame), predictor.predict(X)):
+            raise ValueError("Transformed predictor does not match the fitted model.")
+        return frame, adapter
     classes = predictor.classes_ if predictor is pipeline else predictor.classes
     adapter = _TransformedClassifier(transformed_predictor, np.asarray(classes))
     if not np.allclose(adapter.predict_proba(frame), predictor.predict_proba(X)):
@@ -167,9 +183,17 @@ def permutation_feature_importance(
     results = []
     for fold, pipeline, predictor in _folds(model):
         frame, adapter = _transformed(pipeline, predictor, X)
-        scorer = scoring or ("roc_auc" if len(adapter.classes_) == 2 else "roc_auc_ovr")
+        scorer = scoring or (
+            "neg_mean_absolute_error"
+            if isinstance(adapter, _TransformedRegressor)
+            else "roc_auc"
+            if len(adapter.classes_) == 2
+            else "roc_auc_ovr"
+        )
         get_scorer(scorer)
-        if set(labels) != set(adapter.classes_):
+        if isinstance(adapter, _TransformedClassifier) and set(labels) != set(
+            adapter.classes_
+        ):
             raise ValueError("The holdout labels must contain every model class.")
         with (
             threadpool_limits(limits=1),
@@ -252,17 +276,24 @@ def shap_beeswarm(
             frame, _ = _transformed(pipeline, predictor, X)
             if list(bg.columns) != list(frame.columns):
                 raise ValueError("Background and explanation features do not match.")
-            classes = adapter.classes_
-            if class_label is None and len(classes) != 2:
-                raise ValueError("class_label is required for multiclass models.")
-            label = classes[1] if class_label is None else class_label
-            matches = np.flatnonzero(classes == label)
-            if len(matches) != 1:
-                raise ValueError(f"Unknown class label: {label!r}.")
-            index = int(matches[0])
+            if isinstance(adapter, _TransformedRegressor):
+                if class_label is not None:
+                    raise ValueError("Regression explanations have no class label.")
+                label = None
+                predict = adapter.predict
+            else:
+                classes = adapter.classes_
+                if class_label is None and len(classes) != 2:
+                    raise ValueError("class_label is required for multiclass models.")
+                label = classes[1] if class_label is None else class_label
+                matches = np.flatnonzero(classes == label)
+                if len(matches) != 1:
+                    raise ValueError(f"Unknown class label: {label!r}.")
+                index = int(matches[0])
+                predict = partial(_class_probability, adapter=adapter, index=index)
 
             explainer = shap.Explainer(
-                partial(_class_probability, adapter=adapter, index=index),
+                predict,
                 bg,
                 algorithm="permutation",
                 seed=random_state,

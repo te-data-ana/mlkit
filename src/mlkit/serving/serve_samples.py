@@ -137,11 +137,12 @@ def predict_samples(
         predictions.append(response.json())
 
     results = pd.DataFrame(predictions, index=df.index)
-    probabilities = pd.json_normalize(results.pop("predicted_probabilities"))
-    probabilities.columns = [
-        f"predicted_probability_{label}" for label in probabilities.columns
-    ]
-    probabilities.index = df.index
+    probabilities = pd.DataFrame(index=df.index)
+    if use_case.task == "classification":
+        probabilities = pd.json_normalize(results.pop("predicted_probabilities"))
+        probabilities.columns = [
+            f"predicted_probability_{label}" for label in probabilities.columns
+        ]
     metadata = pd.json_normalize(results.pop("metadata"))
     metadata.index = df.index
     return pd.concat(

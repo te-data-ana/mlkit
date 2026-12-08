@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 from time import perf_counter
 from types import TracebackType
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -12,15 +12,13 @@ from sklearn.metrics import (
     average_precision_score,
     brier_score_loss,
     f1_score,
+    mean_absolute_error,
     precision_score,
+    r2_score,
     recall_score,
     roc_auc_score,
+    root_mean_squared_error,
 )
-
-
-def round_5(v: float) -> float:
-    return round(v, 5)
-
 
 NonNegativeRoundedFloat = Annotated[
     float,
@@ -29,7 +27,28 @@ NonNegativeRoundedFloat = Annotated[
         ge=0,
         allow_inf_nan=False,
     ),
-    AfterValidator(round_5),
+    AfterValidator(lambda v: round(v, 5)),
+]
+
+
+NonNegativeRoundedFloat2 = Annotated[
+    float,
+    Field(
+        strict=True,
+        ge=0,
+        allow_inf_nan=False,
+    ),
+    AfterValidator(lambda v: round(v, 2)),
+]
+
+
+RoundedFloat = Annotated[
+    float,
+    Field(
+        strict=True,
+        allow_inf_nan=False,
+    ),
+    AfterValidator(lambda v: round(v, 5)),
 ]
 
 
@@ -106,11 +125,97 @@ class ModelEvaluation(BaseModel):
     f1: NonNegativeRoundedFloat
     brier_score: NonNegativeRoundedFloat
     calibration_error: NonNegativeRoundedFloat
-    fit_time_sec: NonNegativeRoundedFloat | None
-    pred_time_sec: NonNegativeRoundedFloat | None
+    fit_time_sec: NonNegativeRoundedFloat2 | None
+    pred_time_sec: NonNegativeRoundedFloat2 | None
+
+
+class RegressionEvaluation(BaseModel):
+    """Regression metrics and optional execution timings."""
+
+    mae: NonNegativeRoundedFloat2
+    rmse: NonNegativeRoundedFloat2
+    r2: RoundedFloat
+    fit_time_sec: NonNegativeRoundedFloat2 | None
+    pred_time_sec: NonNegativeRoundedFloat2 | None
 
 
 def evaluate_model(
+    y_true: ArrayLike,
+    predictions: ArrayLike,
+    *,
+    task: Literal["classification", "regression"],
+    threshold: float | None = None,
+    classes: tuple[int, ...] | None = None,
+    calibration_bins: int = 10,
+    fit_time_sec: float | None = None,
+    pred_time_sec: float | None = None,
+) -> ModelEvaluation | RegressionEvaluation:
+    """Evaluate task-specific predictions on a held-out cohort.
+
+    Classification predictions are positive-class probabilities for binary
+    tasks and class-aligned probability matrices for multiclass tasks.
+    Regression predictions are finite continuous values.
+
+    Args:
+        y_true: True labels.
+        predictions: Model predictions.
+        task: "classification" or "regression".
+        threshold: Binary threshold if applicable.
+        classes: Classes for multiclass tasks.
+        calibration_bins: Bins for calibration error.
+        fit_time_sec: Training time.
+        pred_time_sec: Prediction time.
+
+    Returns:
+        ModelEvaluation or RegressionEvaluation.
+    """
+    if task == "regression":
+        if threshold is not None or classes is not None:
+            raise ValueError(
+                "Regression evaluation does not use classes or a threshold."
+            )
+        values = np.asarray(predictions, dtype=float)
+        targets = np.asarray(y_true, dtype=float)
+        if values.shape != (len(targets),) or not np.isfinite(values).all():
+            raise ValueError(
+                "Regression predictions must be finite and match input rows."
+            )
+        if len(targets) < 2:
+            raise ValueError("Regression evaluation requires at least two test rows.")
+        return RegressionEvaluation(
+            mae=float(mean_absolute_error(targets, values)),
+            rmse=float(root_mean_squared_error(targets, values)),
+            r2=float(r2_score(targets, values, force_finite=False)),
+            fit_time_sec=fit_time_sec,
+            pred_time_sec=pred_time_sec,
+        )
+    elif task == "classification":
+        if classes is not None and len(classes) > 2:
+            if threshold is not None:
+                raise ValueError("Multiclass evaluation does not use a threshold.")
+            return _evaluate_multiclass_model(
+                y_true,
+                predictions,
+                classes=classes,
+                calibration_bins=calibration_bins,
+                fit_time_sec=fit_time_sec,
+                pred_time_sec=pred_time_sec,
+            )
+        if threshold is None:
+            raise ValueError("Binary evaluation requires a threshold.")
+        return _evaluate_binary_model(
+            y_true,
+            predictions,
+            threshold=threshold,
+            calibration_bins=calibration_bins,
+            fit_time_sec=fit_time_sec,
+            pred_time_sec=pred_time_sec,
+        )
+    else:
+        raise ValueError(f"Unknown evaluation task '{task}'.")
+
+
+def _evaluate_binary_model(
     y_true: ArrayLike,
     y_prob: ArrayLike,
     *,
@@ -179,7 +284,7 @@ def evaluate_model(
     )
 
 
-def evaluate_multiclass_model(
+def _evaluate_multiclass_model(
     y_true: ArrayLike,
     y_prob: ArrayLike,
     *,

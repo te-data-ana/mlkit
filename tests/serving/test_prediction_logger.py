@@ -44,7 +44,7 @@ def test_log_prediction_writes_prediction_event(
     record = json.loads(pred_path.read_text().splitlines()[0])
 
     assert record["request_id"] == "req-123"
-    assert record["predicted_class"] == sample_prediction_result.predicted_class
+    assert record["predicted_value"] == sample_prediction_result.predicted_value
     assert (
         record["predicted_probabilities"]
         == sample_prediction_result.predicted_probabilities
@@ -64,7 +64,7 @@ def test_log_prediction_accepts_binary_threshold_decision(
         use_case=binary_use_case,
     )
     prediction = PredictionResult(
-        predicted_class=0,
+        predicted_value=0,
         timestamp=datetime.now(UTC),
         metadata=ModelMetadata("sample", None, 1, 0.7),
         predicted_probabilities={"0": 0.4, "1": 0.6},
@@ -73,7 +73,7 @@ def test_log_prediction_accepts_binary_threshold_decision(
         request_id="test", latency_ms=1, prediction=prediction, features=None
     )
     record = json.loads((tmp_path / "predictions.jsonl").read_text())
-    assert record["predicted_class"] == 0
+    assert record["predicted_value"] == 0
     assert record["predicted_probabilities"] == {"0": 0.4, "1": 0.6}
 
 

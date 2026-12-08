@@ -25,7 +25,7 @@ def valid_reference_df() -> pd.DataFrame:
             ),
             "predicted_probability_0": [0.8, 0.3, 0.2],
             "predicted_probability_1": [0.2, 0.7, 0.8],
-            "predicted_class": [0, 1, 1],
+            "predicted_value": [0, 1, 1],
             "model_version": [1, 1, 1],
         }
     )
@@ -49,7 +49,7 @@ def valid_analysis_df() -> pd.DataFrame:
             "reference_date": pd.to_datetime(["2026-02-01", "2026-02-02"]),
             "predicted_probability_0": [0.65, 0.25],
             "predicted_probability_1": [0.35, 0.75],
-            "predicted_class": [0, 1],
+            "predicted_value": [0, 1],
             "model_version": [1, 1],
         }
     )
@@ -68,7 +68,7 @@ def valid_prediction_log_path(tmp_path: Path) -> Path:
             "model_name": "churn-model",
             "model_alias": "champion",
             "model_version": 1,
-            "predicted_class": 0,
+            "predicted_value": 0,
             "predicted_probabilities": {"0": 0.65, "1": 0.35},
             "class_threshold": 0.5,
             "features": {
@@ -92,7 +92,7 @@ def valid_prediction_log_path(tmp_path: Path) -> Path:
             "model_name": "churn-model",
             "model_alias": "champion",
             "model_version": 1,
-            "predicted_class": 1,
+            "predicted_value": 1,
             "predicted_probabilities": {"0": 0.25, "1": 0.75},
             "class_threshold": 0.5,
             "features": {

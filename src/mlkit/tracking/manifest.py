@@ -6,7 +6,11 @@ import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
+
+from pydantic import TypeAdapter
+
+from mlkit.use_cases import ClassTargetValues, ContinuousTargetValues, UseCase
 
 if TYPE_CHECKING:
     from mlflow.models.model import ModelInfo
@@ -42,26 +46,68 @@ class ManifestModel:
     model_reference: LoggedModelReference
 
 
+def target_values_snapshot(use_case: UseCase) -> dict[str, Any]:
+    """Return a JSON-compatible snapshot of the use-case target values."""
+    if isinstance(use_case.target_values, ClassTargetValues):
+        return {"kind": "classes", "classes": list(use_case.target_values.classes)}
+    if isinstance(use_case.target_values, ContinuousTargetValues):
+        return {
+            "kind": "continuous",
+            "schema": TypeAdapter(use_case.target_values.annotation).json_schema(),
+        }
+    raise ValueError("Unsupported use-case target values.")
+
+
 @dataclass(frozen=True)
 class ManifestTraining:
-    """Prediction contract for the trained model."""
+    """Serializable snapshot of the model's prediction contract."""
 
-    target_classes: tuple[int, ...]
-    class_selection_strategy: str
+    task: Literal["classification", "regression"]
+    target_column: str
+    target_values: dict[str, Any]
+    class_selection_strategy: str | None
     threshold: float | None
+
+    @classmethod
+    def from_use_case(
+        cls, use_case: UseCase, threshold: float | None
+    ) -> ManifestTraining:
+        """Snapshot a use-case contract and the trained decision threshold."""
+        return cls(
+            task=use_case.task,
+            target_column=use_case.target_column,
+            target_values=target_values_snapshot(use_case),
+            class_selection_strategy=use_case.class_selection_strategy,
+            threshold=threshold,
+        )
 
 
 @dataclass(frozen=True)
 class TrainingManifest:
-    """Select an exact model and its class prediction contract."""
+    """Select an exact model and its prediction contract."""
 
     run: ManifestRun
     model: ManifestModel
     training: ManifestTraining
 
     def to_dict(self) -> dict[str, Any]:
-        """Return the manifest as a JSON-compatible dictionary."""
-        return {
+        """Return the manifest as a validated JSON-compatible dictionary."""
+        prediction = {
+            "task": self.training.task,
+            "target_column": self.training.target_column,
+            "target_values": self.training.target_values,
+        }
+        if self.training.task == "classification":
+            prediction.update(
+                class_selection_strategy=self.training.class_selection_strategy,
+                threshold=self.training.threshold,
+            )
+        elif (
+            self.training.class_selection_strategy is not None
+            or self.training.threshold is not None
+        ):
+            raise ValueError("Regression manifest has invalid prediction metadata.")
+        payload = {
             "run_id": self.run.run_id,
             "use_case": self.model.use_case,
             "model": {
@@ -70,18 +116,14 @@ class TrainingManifest:
                 "uri": self.model.model_reference.model_uri,
                 "id": self.model.model_reference.model_uuid,
             },
-            "prediction": {
-                "target_classes": list(self.training.target_classes),
-                "class_selection_strategy": self.training.class_selection_strategy,
-                "threshold": self.training.threshold,
-            },
+            "prediction": prediction,
         }
+        self._from_dict(payload)
+        return payload
 
     def serialize(self) -> str:
         """Serialize validated manifest contents as formatted JSON."""
-        payload = self.to_dict()
-        self._from_dict(payload)
-        return json.dumps(payload, indent=2, allow_nan=False) + "\n"
+        return json.dumps(self.to_dict(), indent=2, allow_nan=False) + "\n"
 
     def write(self, path: Path) -> None:
         """Write the manifest to a JSON file."""
@@ -107,6 +149,7 @@ class TrainingManifest:
             model.get("name"),
             model.get("uri"),
             model.get("id"),
+            prediction.get("target_column"),
         ):
             if not isinstance(value, str) or not value.strip():
                 raise ValueError("Training manifest has a missing or invalid identity.")
@@ -115,31 +158,57 @@ class TrainingManifest:
             and (type(model["version"]) is not int or model["version"] < 1)
         ):
             raise ValueError("Training manifest has an invalid model version.")
-        classes = prediction.get("target_classes")
-        if (
-            not isinstance(classes, list)
-            or len(classes) < 2
-            or any(type(value) is not int for value in classes)
-            or len(set(classes)) != len(classes)
-        ):
-            raise ValueError("Training manifest has invalid target classes.")
+        task = prediction.get("task")
+        target_values = prediction.get("target_values")
+        if not isinstance(target_values, dict):
+            raise TypeError("Training manifest has invalid target values.")
         strategy = prediction.get("class_selection_strategy")
         threshold = prediction.get("threshold")
-        if "threshold" not in prediction:
-            raise ValueError("Training manifest is missing the prediction threshold.")
-        if len(classes) == 2:
-            if strategy != "max_f1" or (
-                type(threshold) not in (int, float)
-                or not math.isfinite(threshold)
-                or not 0 <= threshold <= 1
+        if task == "regression":
+            if (
+                set(prediction) != {"task", "target_column", "target_values"}
+                or set(target_values) != {"kind", "schema"}
+                or target_values["kind"] != "continuous"
+                or not isinstance(target_values["schema"], dict)
+                or target_values["schema"].get("type") != "number"
+            ):
+                raise ValueError("Regression manifest has invalid prediction metadata.")
+        elif task == "classification":
+            if (
+                set(prediction)
+                != {
+                    "task",
+                    "target_column",
+                    "target_values",
+                    "class_selection_strategy",
+                    "threshold",
+                }
+                or set(target_values) != {"kind", "classes"}
+                or target_values["kind"] != "classes"
             ):
                 raise ValueError(
-                    "Training manifest has invalid binary prediction metadata."
+                    "Training manifest has invalid classification metadata."
                 )
-        elif strategy != "argmax" or threshold is not None:
-            raise ValueError(
-                "Training manifest has invalid multiclass prediction metadata."
-            )
+            classes = target_values["classes"]
+            if (
+                not isinstance(classes, list)
+                or len(classes) < 2
+                or any(type(value) is not int or value < 0 for value in classes)
+                or len(set(classes)) != len(classes)
+                or (len(classes) == 2 and classes != [0, 1])
+            ):
+                raise ValueError("Training manifest has invalid target classes.")
+            if len(classes) == 2:
+                if strategy != "max_f1" or (
+                    type(threshold) not in (int, float)
+                    or not math.isfinite(threshold)
+                    or not 0 <= threshold <= 1
+                ):
+                    raise ValueError("Training manifest has invalid binary metadata.")
+            elif strategy != "argmax" or threshold is not None:
+                raise ValueError("Training manifest has invalid multiclass metadata.")
+        else:
+            raise ValueError("Training manifest has an invalid task.")
         return cls(
             run=ManifestRun(run_id=payload["run_id"]),
             model=ManifestModel(
@@ -151,7 +220,9 @@ class TrainingManifest:
                 ),
             ),
             training=ManifestTraining(
-                target_classes=tuple(classes),
+                task=task,
+                target_column=prediction["target_column"],
+                target_values=target_values,
                 class_selection_strategy=strategy,
                 threshold=threshold,
             ),

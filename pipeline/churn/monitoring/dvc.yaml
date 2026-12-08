@@ -11,7 +11,7 @@ stages:
       uv run python -m mlkit.serving.serve_samples
       --use_case ${use_case}
       --input_csv inference.csv
-      --model_manifest manifests/${use_case}-${model.classifier}-${split.name}.json
+      --model_manifest manifests/${use_case}-${model.model_alias}-${split.name}.json
       --sample_size 1000
       --random_state ${random_state}
       --monitoring_random_state ${seeds.monitoring}
@@ -19,7 +19,7 @@ stages:
       --drop_columns churn reference_date
     deps:
       - data/${use_case}/raw/inference.csv
-      - data/${use_case}/manifests/${use_case}-${model.classifier}-${split.name}.json
+      - data/${use_case}/manifests/${use_case}-${model.model_alias}-${split.name}.json
       - src/mlkit
       - use_cases/src/use_cases/${use_case}
       - pyproject.toml
@@ -28,7 +28,7 @@ stages:
       - pipeline/churn/params.yaml:
           - use_case
           - split.name
-          - model.classifier
+          - model.model_alias
           - monitoring.sample_date
           - random_state
           - seeds.monitoring
@@ -81,20 +81,20 @@ stages:
       DATA_DIR=$PWD/data/${use_case}
       uv run mlkit monitor
       --use_case ${use_case}
-      --reference_dataset ${monitoring.reference_dataset}/${use_case}_${model.classifier}_${split.name}
+      --reference_dataset ${monitoring.reference_dataset}/${use_case}_${model.model_alias}_${split.name}
       --analysis_dataset ${monitoring.analysis_dataset}
       --error_dataset ${monitoring.error_dataset}
       --source_reference ${monitoring.source_reference}
       --source_analysis ${monitoring.source_analysis}
-      --model_manifest manifests/${use_case}-${model.classifier}-${split.name}.json
-      --output_dir data/${use_case}/monitoring/${use_case}_${model.classifier}_${split.name}
+      --model_manifest manifests/${use_case}-${model.model_alias}-${split.name}.json
+      --output_dir data/${use_case}/monitoring/${use_case}_${model.model_alias}_${split.name}
       --mlflow_experiment_name ${use_case}-monitoring
-      --run_name ${use_case}_${model.classifier}_${split.name}
+      --run_name ${use_case}_${model.model_alias}_${split.name}
     deps:
-      - data/${use_case}/${monitoring.reference_dataset}/${use_case}_${model.classifier}_${split.name}
+      - data/${use_case}/${monitoring.reference_dataset}/${use_case}_${model.model_alias}_${split.name}
       - data/${use_case}/${monitoring.analysis_dataset}
       - data/${use_case}/${monitoring.error_dataset}
-      - data/${use_case}/manifests/${use_case}-${model.classifier}-${split.name}.json
+      - data/${use_case}/manifests/${use_case}-${model.model_alias}-${split.name}.json
       - src/mlkit
       - use_cases/src/use_cases/${use_case}
       - pyproject.toml
@@ -102,8 +102,8 @@ stages:
     params:
       - pipeline/churn/params.yaml:
           - use_case
-          - model.classifier
+          - model.model_alias
           - split.name
           - monitoring
     outs:
-      - data/${use_case}/monitoring/${use_case}_${model.classifier}_${split.name}
+      - data/${use_case}/monitoring/${use_case}_${model.model_alias}_${split.name}

@@ -7,21 +7,23 @@ import pytest
 import yaml
 from dvc.repo import Repo
 
+pytestmark = pytest.mark.usecase
+
 
 @pytest.mark.dvc
 @pytest.mark.integration
 def test_dvc_stages_track_and_configure_seed_parameters() -> None:
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     expected = {
         "pipeline/churn/dvc.yaml:add_reference_dates": ("preparation",),
         "pipeline/churn/dvc.yaml:add_inference_reference_dates": ("preparation",),
-        "pipeline/churn/dvc.yaml:train_model": ("training", "classifier"),
+        "pipeline/churn/dvc.yaml:train_model": ("training", "model"),
         "pipeline/churn/monitoring/dvc.yaml:serve_samples": ("monitoring",),
         "pipeline/phishing/dvc.yaml:create_split": ("split",),
-        "pipeline/phishing/dvc.yaml:train_model": ("training", "classifier"),
+        "pipeline/phishing/dvc.yaml:train_model": ("training", "model"),
         "pipeline/phishing/monitoring/dvc.yaml:serve_samples": ("monitoring",),
         "pipeline/diabetes/dvc.yaml:create_split": ("split",),
-        "pipeline/diabetes/dvc.yaml:train_model": ("training", "classifier"),
+        "pipeline/diabetes/dvc.yaml:train_model": ("training", "model"),
     }
     with Repo(str(root)) as repo:
         stages = {stage.addressing: stage for stage in repo.index.stages}
@@ -50,7 +52,7 @@ def test_dvc_stages_track_and_configure_seed_parameters() -> None:
 @pytest.mark.dvc
 @pytest.mark.integration
 def test_diabetes_pipeline_targets_and_outputs() -> None:
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     with Repo(str(root)) as repo:
         stages = {
             stage.addressing: stage
@@ -89,7 +91,7 @@ def test_diabetes_pipeline_targets_and_outputs() -> None:
 @pytest.mark.dvc
 @pytest.mark.integration
 def test_all_pipelines_track_training_config_sections() -> None:
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     with Repo(str(root)) as repo:
         stages = {stage.addressing: stage for stage in repo.index.stages}
         for use_case in (
@@ -109,7 +111,7 @@ def test_all_pipelines_track_training_config_sections() -> None:
                 "split.name",
                 "random_state",
                 "seeds.training",
-                "seeds.classifier",
+                "seeds.model",
                 "model",
                 "preprocessing",
                 "training",
@@ -127,7 +129,7 @@ def test_all_pipelines_track_training_config_sections() -> None:
 @pytest.mark.dvc
 @pytest.mark.integration
 def test_dvc_parameter_changes_invalidate_only_consuming_stages(tmp_path: Path) -> None:
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     source = root / "pipeline/churn/params.yaml"
     params_file = tmp_path / "pipeline/churn/params.yaml"
     params_file.parent.mkdir(parents=True)

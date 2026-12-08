@@ -147,6 +147,8 @@ def test_prepare_uci_deduplicates_using_ids(
 
     use_case = UseCase(
         name="example",
+        description="Example use case",
+        task="classification",
         target_column="label",
         time_column=None,
         split_strategy="stratified_random",
@@ -196,6 +198,8 @@ def test_prepare_uci_maps_labels_and_validates_use_case(tmp_path: Path) -> None:
 
     use_case = UseCase(
         name="flowers",
+        description="Flowers use case",
+        task="classification",
         target_column="species",
         time_column=None,
         split_strategy="stratified_random",
@@ -230,6 +234,43 @@ def test_prepare_uci_maps_labels_and_validates_use_case(tmp_path: Path) -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("features", "targets", "mapping", "error"),
+    [
+        ({"Value": [1, 2]}, {"Label": [0, 2]}, None, "must be among"),
+        ({"Value": [1, 2]}, {"Label": [0, 2]}, {"label": {0: 1, 1: 0}}, "unmapped"),
+        ({"Value": [1, 2], "Label": [0, 1]}, {"Label": [0, 1]}, None, "overlap"),
+    ],
+)
+def test_prepare_uci_rejects_invalid_classification_snapshot_with_use_case(
+    tmp_path: Path,
+    features: dict[str, list[int]],
+    targets: dict[str, list[int]],
+    mapping: dict[str, dict[int, int]] | None,
+    error: str,
+) -> None:
+    class Features(BaseModel):
+        value: int
+
+    use_case = UseCase(
+        name="example",
+        description="Synthetic classification case",
+        task="classification",
+        target_column="label",
+        split_strategy="stratified_random",
+        feature_schema=Features,
+        feature_builder_factory=IdentityFeatureBuilder,
+    )
+    _write_snapshot(tmp_path, pd.DataFrame(features), pd.DataFrame(targets))
+    output = tmp_path / "prepared.parquet"
+    with pytest.raises(ValueError, match=error):
+        prepare_uci_snapshot(
+            tmp_path, output, target_mappings=mapping, use_case=use_case
+        )
+    assert not output.exists()
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("with_use_case", [False, True])
 @pytest.mark.parametrize("deduplicate", [False, True])
 def test_prepare_uci_deduplicates_source_before_mapping_and_filtering(
@@ -240,6 +281,8 @@ def test_prepare_uci_deduplicates_source_before_mapping_and_filtering(
 
     use_case = UseCase(
         name="example",
+        description="Example use case",
+        task="classification",
         target_column="label",
         time_column=None,
         split_strategy="stratified_random",
@@ -288,6 +331,8 @@ def test_prepare_uci_validates_all_rows_before_deduplicating(tmp_path: Path) -> 
 
     use_case = UseCase(
         name="example",
+        description="Example use case",
+        task="classification",
         target_column="label",
         time_column=None,
         split_strategy="stratified_random",
@@ -311,6 +356,8 @@ def test_prepare_uci_deduplicates_across_validation_chunks(tmp_path: Path) -> No
 
     use_case = UseCase(
         name="example",
+        description="Example use case",
+        task="classification",
         target_column="label",
         time_column=None,
         split_strategy="stratified_random",

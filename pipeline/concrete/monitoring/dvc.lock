@@ -1,0 +1,110 @@
+schema: '2.0'
+stages:
+  batch_predict:
+    cmd: DATA_DIR=$PWD/data/concrete uv run mlkit batch-predict --use_case
+      concrete --input_dataset splits/random-42_monitoring.parquet
+      --output_dataset batch_predictions/concrete_hgb_random-42 --model_manifest
+      manifests/concrete-hgb-random-42.json --add_prediction_timestamp
+    deps:
+    - path: data/concrete/manifests/concrete-hgb-random-42.json
+      hash: md5
+      md5: ff227edad271965e3ef1b0a5a0667c43
+      size: 480
+    - path: data/concrete/splits/random-42_monitoring.parquet
+      hash: md5
+      md5: d36714533027c519cede35a69473cd00
+      size: 9457
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: f5e20c70bd67bf58e2b046e1c0642264.dir
+      size: 399144
+      nfiles: 59
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 43992712fed8680f564c4b54e525921c
+      size: 776
+    - path: use_cases/src/use_cases/concrete
+      hash: md5
+      md5: 8c3f936a14c9eb5c8634d5df8c58f7f6.dir
+      size: 1377
+      nfiles: 2
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/concrete/params.yaml:
+        model.model_alias: hgb
+        split.name: random-42
+        use_case: concrete
+    outs:
+    - path: data/concrete/batch_predictions
+      hash: md5
+      md5: 3931b3ec4eabc56ce80c131c9b07621d.dir
+      size: 12248
+      nfiles: 1
+  monitor:
+    cmd: DATA_DIR=$PWD/data/concrete uv run mlkit monitor --use_case concrete
+      --reference_dataset predictions/concrete_hgb_random-42 --analysis_dataset
+      batch_predictions/concrete_hgb_random-42 --source_reference batch
+      --source_analysis batch --model_manifest
+      manifests/concrete-hgb-random-42.json --output_dir
+      data/concrete/monitoring/concrete_hgb_random-42 --mlflow_experiment_name
+      concrete-monitoring --run_name concrete_hgb_random-42
+    deps:
+    - path: data/concrete/batch_predictions/concrete_hgb_random-42
+      hash: md5
+      md5: 2b290613ddf6ad29cb5a350fac7ca8e5.dir
+      size: 12248
+      nfiles: 1
+    - path: data/concrete/manifests/concrete-hgb-random-42.json
+      hash: md5
+      md5: ff227edad271965e3ef1b0a5a0667c43
+      size: 480
+    - path: data/concrete/predictions/concrete_hgb_random-42
+      hash: md5
+      md5: 5cd503a62d28998b5be10c09825c6106.dir
+      size: 11519
+      nfiles: 1
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: f5e20c70bd67bf58e2b046e1c0642264.dir
+      size: 399144
+      nfiles: 59
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 43992712fed8680f564c4b54e525921c
+      size: 776
+    - path: use_cases/src/use_cases/concrete
+      hash: md5
+      md5: 8c3f936a14c9eb5c8634d5df8c58f7f6.dir
+      size: 1377
+      nfiles: 2
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/concrete/params.yaml:
+        model.model_alias: hgb
+        monitoring:
+          reference_dataset: predictions
+          analysis_dataset: batch_predictions
+          source_reference: batch
+          source_analysis: batch
+        split.name: random-42
+        use_case: concrete
+    outs:
+    - path: data/concrete/monitoring/concrete_hgb_random-42
+      hash: md5
+      md5: 865b12f152e5cb88296f9e56e6b1699d.dir
+      size: 742
+      nfiles: 1

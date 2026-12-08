@@ -8,6 +8,37 @@ from mlkit.tracking.manifest import TrainingManifest
 
 
 @pytest.mark.unit
+def test_regression_manifest_round_trip(tmp_path: Path) -> None:
+    payload = {
+        "run_id": "run",
+        "use_case": "regression_uc",
+        "model": {
+            "name": "regression-model",
+            "version": 1,
+            "uri": "models:/one",
+            "id": "one",
+        },
+        "prediction": {
+            "task": "regression",
+            "target_column": "target",
+            "target_values": {
+                "kind": "continuous",
+                "schema": {"minimum": 0, "type": "number"},
+            },
+        },
+    }
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(payload))
+    manifest = TrainingManifest.read(path)
+    assert manifest.training.task == "regression"
+    assert json.loads(manifest.serialize()) == payload
+    payload["prediction"]["threshold"] = 0.5
+    path.write_text(json.dumps(payload))
+    with pytest.raises(ValueError, match="Regression manifest"):
+        TrainingManifest.read(path)
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("registered", [True, False])
 def test_manifest_round_trip(
     tmp_path: Path, training_manifest_factory, registered: bool
@@ -35,7 +66,7 @@ def test_multiclass_manifest_round_trip(
         manifest,
         training=replace(
             manifest.training,
-            target_classes=(0, 1, 2),
+            target_values={"kind": "classes", "classes": [0, 1, 2]},
             class_selection_strategy="argmax",
             threshold=None,
         ),
@@ -52,7 +83,6 @@ def test_multiclass_manifest_round_trip(
         ("root", "run_id", ""),
         ("model", "version", 0),
         ("model", "id", ""),
-        ("prediction", "target_classes", [0, 0]),
         ("prediction", "class_selection_strategy", "argmax"),
         ("prediction", "threshold", float("nan")),
         ("prediction", "threshold", True),
@@ -77,9 +107,28 @@ def test_multiclass_manifest_rejects_threshold(
 ) -> None:
     payload = training_manifest_factory().to_dict()
     payload["prediction"].update(
-        target_classes=[0, 1, 2], class_selection_strategy="argmax", threshold=0.5
+        target_values={"kind": "classes", "classes": [0, 1, 2]},
+        class_selection_strategy="argmax",
+        threshold=0.5,
     )
     path = tmp_path / "manifest.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(ValueError, match="multiclass"):
+        TrainingManifest.read(path)
+
+
+@pytest.mark.unit
+def test_manifest_rejects_missing_task_and_invalid_target_values(
+    tmp_path: Path, training_manifest_factory
+) -> None:
+    payload = training_manifest_factory().to_dict()
+    path = tmp_path / "manifest.json"
+    payload["prediction"].pop("task")
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid task"):
+        TrainingManifest.read(path)
+    payload = training_manifest_factory().to_dict()
+    payload["prediction"]["target_values"]["classes"] = [0, 0]
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="target classes"):
         TrainingManifest.read(path)

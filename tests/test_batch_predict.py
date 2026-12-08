@@ -19,7 +19,7 @@ from mlkit.serving.predictor import Predictor
 from mlkit.tracking.manifest import TrainingManifest
 from mlkit.tracking.registry import ModelRegistry
 from mlkit.training import TrainingResult
-from mlkit.use_cases import UseCase
+from mlkit.use_cases import ClassTargetValues, UseCase
 
 pytestmark = pytest.mark.usefixtures("synthetic_use_case_registry")
 
@@ -35,7 +35,7 @@ def test_batch_predict_cli_reads_csv_and_writes_predictions(
         {
             "predicted_probability_0": [0.2],
             "predicted_probability_1": [0.8],
-            "predicted_class": [1],
+            "predicted_value": [1],
         },
         index=input_df.index,
     )
@@ -95,7 +95,7 @@ def test_run_batch_prediction_validates_and_returns_prediction_dataframe(
     caplog: pytest.LogCaptureFixture,
     target_classes: tuple[int, ...],
 ) -> None:
-    use_case = replace(binary_use_case, target_classes=target_classes)
+    use_case = replace(binary_use_case, target_values=ClassTargetValues(target_classes))
     input_df = pd.DataFrame({"age": [45]})
     validated_df = pd.DataFrame({"age": [45]})
     probability = 1 / len(target_classes)
@@ -693,7 +693,7 @@ def test_batch_prediction_uses_registered_model(
 
     assert len(predictions) == len(pd.read_csv(generated_inference_csv))
     assert predictions["predicted_probability_1"].between(0, 1).all()
-    assert predictions["predicted_class"].isin([0, 1]).all()
+    assert predictions["predicted_value"].isin([0, 1]).all()
     registry = ModelRegistry()
     model_version = registry.get_model_version_by_alias(
         model_name=str(registered_model["model_name"]),

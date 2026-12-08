@@ -13,9 +13,11 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-For a focused test, pass its path to `uv run pytest`. The default pytest
-configuration discovers core and use-case tests and reports coverage for
-`src/mlkit`. To run only the core tests without the bundled package:
+For a focused test, pass its path to `uv run pytest`. Core tests in `tests/`
+use synthetic use cases and configuration; bundled contract, configuration,
+and DVC pipeline tests live in `use_cases/tests/`. The default pytest
+configuration discovers both suites and reports coverage for `src/mlkit`.
+To run only the core tests without the bundled package:
 
 ```bash
 uv run --isolated --no-group use-cases pytest tests
@@ -53,8 +55,8 @@ uv run pytest --no-cov -m "dvc and integration"
 
 Keep fixtures near their consumers, sharing only genuinely common setup.
 Prefer deterministic data, function-scoped temporary paths and isolated
-MLflow/DVC state; keep focused tests independent of bundled use-case data
-when possible.
+MLflow/DVC state. Core tests should not depend on bundled use cases or their
+pipeline files.
 
 ## Coverage
 

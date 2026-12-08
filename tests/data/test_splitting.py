@@ -44,6 +44,25 @@ def _parts(data_dir: Path, name: str = "s") -> list[pd.DataFrame]:
 
 
 @pytest.mark.unit
+def test_regression_random_split_is_reproducible_and_disjoint(
+    regression_use_case: UseCase,
+    regression_data_factory: Callable[[int], pd.DataFrame],
+    data_dir: Path,
+) -> None:
+    frame = regression_data_factory(40)
+    for name in ("one", "two"):
+        splitting.create_data_splits(
+            regression_use_case, frame, split_name=name, random_state=12
+        )
+    parts = _parts(data_dir, "one")
+    for part, again in zip(parts, _parts(data_dir, "two")):
+        pd.testing.assert_frame_equal(part, again)
+    cohorts = [set(part["amount"]) for part in parts]
+    assert set.union(*cohorts) == set(frame["amount"])
+    assert sum(map(len, cohorts)) == len(set.union(*cohorts)) == len(frame)
+
+
+@pytest.mark.unit
 def test_random_split_persists_all_disjoint_cohorts_and_metadata(
     random_use_case: UseCase,
     data_dir: Path,

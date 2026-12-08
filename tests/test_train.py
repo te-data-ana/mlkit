@@ -8,11 +8,17 @@ from unittest.mock import MagicMock
 
 import pandas as pd
 import pytest
+import yaml
+from mlflow import MlflowClient
 
 import mlkit
 from mlkit import train
+from mlkit.config import RuntimeSettings
 from mlkit.config.schemas import TrainingConfig, TrainingSeedOverrides, TuningConfig
 from mlkit.data.splitting import create_data_splits, load_split_metadata
+from mlkit.serving.model_loader import LoadedModel, ModelMetadata, load_model
+from mlkit.serving.predictor import Predictor
+from mlkit.tracking import TrainingManifest
 from mlkit.training import TuningResult
 from mlkit.use_cases import UseCase
 
@@ -43,6 +49,69 @@ TEMPORAL_METADATA = {
 }
 
 
+@pytest.mark.integration
+def test_multiclass_registered_model_and_manifest_use_argmax(
+    tmp_path: Path,
+    sample_config_yaml: Path,
+    multiclass_use_case: UseCase,
+    multiclass_data_factory: Callable[[int], pd.DataFrame],
+) -> None:
+    tracking_uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
+    settings = RuntimeSettings(
+        data_dir=tmp_path,
+        artifact_dir=tmp_path / "artifacts",
+        mlflow_tracking_uri=tracking_uri,
+    )
+    raw = yaml.safe_load(sample_config_yaml.read_text())
+    raw["use_case"] = multiclass_use_case.name
+    raw["split"]["name"] = "s"
+    raw["model"] = {"model_alias": "dt", "model_params": {}}
+    raw["calibration"]["method"] = "none"
+    raw["training"] = {"n_jobs": 1}
+    sample_config_yaml.write_text(yaml.safe_dump(raw))
+    create_data_splits(
+        multiclass_use_case,
+        multiclass_data_factory(300),
+        split_name="s",
+        settings=settings,
+    )
+    result = train.run_training_job(
+        config_file=sample_config_yaml, register_model=True, settings=settings
+    )
+    manifest = TrainingManifest.read(tmp_path / "manifests/multi_uc-dt-s.json")
+    assert manifest.training.class_selection_strategy == "argmax"
+    assert manifest.training.threshold is None
+    params = (
+        MlflowClient(tracking_uri=tracking_uri).get_run(manifest.run.run_id).data.params
+    )
+    assert params["class_selection_strategy"] == "argmax"
+    assert "threshold_strategy" not in params
+    assert "class_threshold" not in params
+
+    reference = pd.read_parquet(tmp_path / "splits/s_test.parquet")
+    manifest_model = load_model(
+        use_case=multiclass_use_case, tracking_uri=tracking_uri, manifest=manifest
+    )
+    registry_model = load_model(
+        use_case=multiclass_use_case,
+        tracking_uri=tracking_uri,
+        model_name="multi_uc-model",
+        model_version=manifest.model.model_version,
+    )
+    expected = Predictor(
+        LoadedModel(
+            result.trained_pipeline,
+            ModelMetadata("multi_uc-model", None, manifest.model.model_version, None),
+            multiclass_use_case,
+        )
+    ).predict_batch(reference)
+    for loaded in (manifest_model, registry_model):
+        actual = Predictor(loaded).predict_batch(reference)
+        pd.testing.assert_series_equal(
+            actual["predicted_value"], expected["predicted_value"]
+        )
+
+
 def write_temporal_metadata(directory: Path, name: str = "temporal") -> None:
     directory.mkdir(parents=True, exist_ok=True)
     (directory / f"{name}.json").write_text(
@@ -66,7 +135,7 @@ def test_training_cli_passes_run_time_options(
 ) -> None:
     training_job = MagicMock(
         return_value=SimpleNamespace(
-            classifier_config={"model_name": "LogisticRegression"},
+            model_config={"model_name": "LogisticRegression"},
             metrics={"roc_auc": 0.8},
         )
     )
@@ -172,7 +241,7 @@ def test_run_training_job_resolves_required_use_case_before_training(
     config_factory: Callable[..., TrainingConfig],
     tmp_path: Path,
 ) -> None:
-    config = replace(config_factory(classifier="lr"), use_case="alternate")
+    config = replace(config_factory(model_alias="lr"), use_case="alternate")
     settings = SimpleNamespace(
         config_dir=tmp_path,
         data_dir=tmp_path,
@@ -298,7 +367,7 @@ def test_run_training_job_uses_run_time_options_and_writes_unregistered_manifest
     config = replace(
         config_factory(),
         register_model=True,
-        seed_overrides=TrainingSeedOverrides(training=41, classifier=42),
+        seed_overrides=TrainingSeedOverrides(training=41, model=42),
     )
     training_result = SimpleNamespace(
         trained_pipeline=MagicMock(),
@@ -309,7 +378,7 @@ def test_run_training_job_uses_run_time_options_and_writes_unregistered_manifest
             "brier_score": 0.18,
             "calibration_error": 0.09,
         },
-        classifier_config={"model_name": "LogisticRegression"},
+        model_config={"model_name": "LogisticRegression"},
         feature_names_in=["feature"],
         feature_names_out=["feature"],
         threshold_data="validation split",
@@ -351,7 +420,7 @@ def test_run_training_job_uses_run_time_options_and_writes_unregistered_manifest
 
     config_file = "lr.yaml"
     split_name = "temporal"
-    classifier_alias = config.model.classifier
+    classifier_alias = config.model.model_alias
     run_name = f"{use_case}-{classifier_alias}-{split_name}"
 
     train.run_training_job(
@@ -366,7 +435,7 @@ def test_run_training_job_uses_run_time_options_and_writes_unregistered_manifest
     assert train_model_mock.call_args.kwargs["calibration_method"] == "isotonic"
     assert train_model_mock.call_args.kwargs["n_jobs"] == 3
     effective = train_model_mock.call_args.kwargs["config"]
-    assert (effective.training_seed, effective.classifier_seed) == (19, 42)
+    assert (effective.training_seed, effective.model_seed) == (19, 42)
     assert config.calibration.n_splits == 3
     expected_split_metadata = {
         f"split_{key}": value for key, value in TEMPORAL_METADATA.items()
@@ -392,7 +461,7 @@ def test_run_training_job_logs_tuning_result_and_fits_final_model(
 ) -> None:
     write_temporal_metadata(tmp_path / "splits")
     config = replace(
-        config_factory(classifier="rf"),
+        config_factory(model_alias="rf"),
         random_state=19,
         tuning=TuningConfig(
             n_trials=3,
@@ -498,7 +567,7 @@ def test_tuning_excludes_threshold_validation(
     tmp_path: Path,
 ) -> None:
     config = replace(
-        config_factory(classifier="dt"),
+        config_factory(model_alias="dt"),
         use_case="binary_uc",
         split_name="s",
         random_state=17,
@@ -631,7 +700,7 @@ def test_registration_uses_derived_name_and_only_promotion_aliases(
 ) -> None:
     use_case = binary_use_case.name
     write_temporal_metadata(tmp_path / "splits")
-    config = replace(config_factory(classifier="rf"), register_model=True)
+    config = replace(config_factory(model_alias="rf"), register_model=True)
     settings = SimpleNamespace(
         config_dir=tmp_path,
         data_dir=tmp_path,
@@ -648,7 +717,7 @@ def test_registration_uses_derived_name_and_only_promotion_aliases(
             "brier_score": 0.18,
             "calibration_error": 0.09,
         },
-        classifier_config={"model_name": "churn-risk"},
+        model_config={"model_name": "churn-risk"},
         feature_names_in=["feature_in_1", "feature_in_2"],
         feature_names_out=["feature_out_1", "feature_out_2"],
         threshold_data="validation split",
@@ -671,7 +740,7 @@ def test_registration_uses_derived_name_and_only_promotion_aliases(
 
     config_file = "train.yaml"
     split_name = "temporal"
-    classifier_alias = config.model.classifier
+    classifier_alias = config.model.model_alias
     run_name = f"{use_case}-{classifier_alias}-{split_name}"
     model_name = f"{use_case}-model"
     manifest_file = settings.data_dir / f"manifests/{run_name}.json"

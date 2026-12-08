@@ -5,8 +5,8 @@ import yaml
 
 from mlkit.config.schemas import (
     CalibrationConfig,
-    ClassifierConfig,
     FeatureSelectionConfig,
+    ModelConfig,
     PreprocessingConfig,
     PromotionConfig,
     ShapConfig,
@@ -90,7 +90,7 @@ def load_config(
         "preparation",
         "split",
         "training",
-        "classifier",
+        "model",
         "monitoring",
     }
     if unknown_seeds:
@@ -99,9 +99,10 @@ def load_config(
         _seed(value, name)
     from mlkit.models.catalog import MODEL_CATALOG
 
-    model = ClassifierConfig(**_section(raw, "model"))
-    if model.classifier not in MODEL_CATALOG:
-        raise ValueError(f"Unknown classifier '{model.classifier}'.")
+    model_section = _section(raw, "model")
+    model = ModelConfig(**model_section)
+    if model.model_alias not in MODEL_CATALOG:
+        raise ValueError(f"Unknown model alias '{model.model_alias}'.")
     training = _section(raw, "training")
     registration = _section(raw, "registration")
     if set(training) - {"n_jobs"} or set(registration) - {"enabled"}:
@@ -115,7 +116,7 @@ def load_config(
         random_state=raw.get("random_state", 26),
         seed_overrides=TrainingSeedOverrides(
             training=_seed(seeds.get("training", "inherit"), "training"),
-            classifier=_seed(seeds.get("classifier", "inherit"), "classifier"),
+            model=_seed(seeds.get("model", "inherit"), "model"),
         ),
         preprocessing=PreprocessingConfig(**_section(raw, "preprocessing")),
         tuning=TuningConfig(**_section(raw, "tuning")),

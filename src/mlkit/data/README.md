@@ -75,9 +75,10 @@ uv run mlkit create-split \
   --split_name temporal-70-10-10-10
 ```
 
-Stratified random use cases instead use `--input_parquet` relative to
-`DATA_DIR`, with an optional `--random_state`. Fractions refer to the full
-input, `fit` receives the remainder, `monitoring` may be zero:
+Annother option is to use `--input_parquet` relative to `DATA_DIR` instead.
+For (stratified) random use cases fractions refer to the full input, `fit`
+receives the remainder, `monitoring` may be zero. Setting `--random_state`
+is optional.
 
 ```bash
 DATA_DIR=$PWD/data/<use_case> \

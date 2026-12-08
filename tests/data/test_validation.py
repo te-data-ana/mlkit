@@ -89,7 +89,7 @@ def test_validate_data_preserves_index_metadata_and_coerced_values(
     df = ingested_df.iloc[:2].reset_index()
     df.index = pd.Index([7, 7], name="source_id")
     df["age"] = ["18", "115"]
-    df["label"] = ["0", "1"]
+    df["label"] = [0, 1]
     df["reference_date"] = ["2026-01-01", "2026-01-02"]
     df["ignored"] = "extra"
 
@@ -163,6 +163,8 @@ def test_validate_data_uses_feature_defaults_and_ignores_metadata_for_strict_mod
 
     use_case = UseCase(
         name="defaults",
+        description="Defaults use case",
+        task="classification",
         target_column="label",
         time_column="timestamp",
         feature_schema=Features,
@@ -180,6 +182,8 @@ def test_validate_data_uses_defaults_when_all_feature_columns_are_absent() -> No
 
     use_case = UseCase(
         name="defaults",
+        description="Defaults use case",
+        task="classification",
         target_column="label",
         time_column="timestamp",
         feature_schema=Features,
@@ -208,6 +212,8 @@ def test_validate_data_preserves_custom_pydantic_errors() -> None:
 
     use_case = UseCase(
         name="custom",
+        description="Custom use case",
+        task="classification",
         target_column="label",
         time_column="timestamp",
         feature_schema=Features,
@@ -259,6 +265,8 @@ def test_prepare_data_cli_deduplicates_source_rows_only_when_requested(
 
     use_case = UseCase(
         name="example",
+        description="Example use case",
+        task="classification",
         target_column="label",
         time_column="timestamp",
         feature_schema=Features,

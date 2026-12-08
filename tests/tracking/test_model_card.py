@@ -22,7 +22,7 @@ def test_model_card_renders_training_facts(binary_use_case, config_factory) -> N
                 "calibration_error",
             )
         },
-        classifier_config={"model_name": "LogisticRegression"},
+        model_config={"model_name": "LogisticRegression"},
         feature_names_out=["feature_a", "feature_b"],
         threshold=0.42,
         threshold_data="validation split",
@@ -62,7 +62,7 @@ def test_model_card_renders_training_facts(binary_use_case, config_factory) -> N
     )
     card = ModelCardBuilder().build(config=config_factory(), context=random_context)
     assert "random stratified test set" in card
-    assert "| Weighted Champion Score | N/A |" in card
+    assert "| Champion Weighted Score | N/A |" in card
     assert "No champion" in card
 
 
@@ -82,7 +82,7 @@ def test_multiclass_card_describes_argmax(multiclass_use_case, config_factory) -
                 "calibration_error",
             )
         },
-        classifier_config={"model_name": "LogisticRegression"},
+        model_config={"model_name": "LogisticRegression"},
         feature_names_out=["feature"],
         threshold=None,
         threshold_data="N/A",

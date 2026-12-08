@@ -12,16 +12,24 @@ import nannyml as nml
 import numpy as np
 import pandas as pd
 from nannyml.chunk import Chunk, Chunker
-from sklearn.metrics import precision_score, recall_score, roc_auc_score
+from pydantic import TypeAdapter
+from sklearn.metrics import (
+    mean_absolute_error,
+    precision_score,
+    r2_score,
+    recall_score,
+    roc_auc_score,
+    root_mean_squared_error,
+)
 
 from mlkit.config import RuntimeSettings
 from mlkit.data import normalize_strings, read_jsonl_log, validate_data
 from mlkit.evaluation import validate_and_align_probabilities
-from mlkit.use_cases import UseCase
+from mlkit.use_cases import ContinuousTargetValues, UseCase
 
 logger = logging.getLogger(__name__)
 
-PRED_CLASS_COLUMN = "predicted_class"
+PRED_VALUE_COLUMN = "predicted_value"
 PERIOD_COLUMN = "period"
 MODEL_VERSION_COLUMN = "model_version"
 CHUNK_COLUMN = "chunk"
@@ -176,12 +184,15 @@ def _prepare_validated_df(
     if time_column not in df:
         df[time_column] = pd.NaT
     required = {MODEL_VERSION_COLUMN}
-    multiclass = len(use_case.target_classes) > 2
-    probability_columns = [
-        f"predicted_probability_{value}" for value in use_case.target_classes
-    ]
+    classes = use_case.class_labels if use_case.task == "classification" else ()
+    multiclass = len(classes) > 2
+    probability_columns = [f"predicted_probability_{value}" for value in classes]
     if require_predictions:
-        required.update([PRED_CLASS_COLUMN, *probability_columns])
+        required.update(
+            [PRED_VALUE_COLUMN]
+            if use_case.task == "regression"
+            else [PRED_VALUE_COLUMN, *probability_columns]
+        )
     if require_target:
         required.add(use_case.target_column)
     missing = required.difference(set(df.columns))
@@ -190,43 +201,56 @@ def _prepare_validated_df(
             f"{name} data is missing required columns: {', '.join(sorted(missing))}."
         )
 
-    if require_predictions:
+    if require_predictions and use_case.task == "regression":
+        df[PRED_VALUE_COLUMN] = pd.to_numeric(df[PRED_VALUE_COLUMN], errors="raise")
+        if not np.isfinite(df[PRED_VALUE_COLUMN]).all():
+            raise ValueError(f"{name} data contains nonfinite predictions.")
+    elif require_predictions and use_case.task == "classification":
         for column in probability_columns:
             df[column] = pd.to_numeric(df[column], errors="raise")
         probabilities = validate_and_align_probabilities(
             probabilities=df[probability_columns].to_numpy(),
-            model_classes=use_case.target_classes,
-            target_classes=use_case.target_classes,
+            model_classes=use_case.class_labels,
+            target_classes=use_case.class_labels,
         )
-        df[PRED_CLASS_COLUMN] = pd.to_numeric(df[PRED_CLASS_COLUMN], errors="raise")
-        if not df[PRED_CLASS_COLUMN].isin(use_case.target_classes).all():
+        df[PRED_VALUE_COLUMN] = pd.to_numeric(df[PRED_VALUE_COLUMN], errors="raise")
+        if not df[PRED_VALUE_COLUMN].isin(use_case.class_labels).all():
             raise ValueError(
-                f"{name} data contains predicted classes outside {set(use_case.target_classes)}."
+                f"{name} data contains predicted classes outside {set(use_case.class_labels)}."
             )
         if multiclass and not np.array_equal(
-            df[PRED_CLASS_COLUMN].to_numpy(),
-            np.asarray(use_case.target_classes)[probabilities.argmax(axis=1)],
+            df[PRED_VALUE_COLUMN].to_numpy(),
+            np.asarray(use_case.class_labels)[probabilities.argmax(axis=1)],
         ):
             raise ValueError(
                 f"{name} predicted classes do not match probability argmax."
             )
-        df[PRED_CLASS_COLUMN] = df[PRED_CLASS_COLUMN].astype(int)
+        df[PRED_VALUE_COLUMN] = df[PRED_VALUE_COLUMN].astype(int)
 
     if require_target and df[use_case.target_column].isna().any():
         raise ValueError(
             f"{name} data must contain a target label for every row / record."
         )
-    if require_target and set(df[use_case.target_column]) != set(
-        use_case.target_classes
+    if (
+        require_target
+        and use_case.task == "classification"
+        and set(df[use_case.target_column]) != set(use_case.class_labels)
     ):
         raise ValueError(
-            f"{name} data must contain all target classes {use_case.target_classes}."
+            f"{name} data must contain all target classes {use_case.class_labels}."
         )
     if (
-        use_case.target_column in df
-        and not df[use_case.target_column].dropna().isin(use_case.target_classes).all()
+        use_case.task == "classification"
+        and use_case.target_column in df
+        and not df[use_case.target_column].dropna().isin(use_case.class_labels).all()
     ):
         raise ValueError(f"{name} data contains unknown target labels.")
+    if use_case.task == "regression" and use_case.target_column in df:
+        target = df[use_case.target_column]
+        assert isinstance(use_case.target_values, ContinuousTargetValues)
+        adapter = TypeAdapter(use_case.target_values.annotation)
+        for value in target.dropna():
+            adapter.validate_python(value)
 
     timestamps = pd.to_datetime(df[time_column], errors="raise", utc=True)
     if timestamps.isna().any() and timestamps.notna().any():
@@ -329,20 +353,18 @@ def _drift_alert_summary(
     )
 
 
-def _cbpe_summary(
-    result: Any, model_version: int, calculator_name: str
-) -> pd.DataFrame:
-    """Convert a CBPE result into a summary DataFrame covering metrics included
-    during CBPE run.
+def _nml_summary(result: Any, model_version: int, calculator_name: str) -> pd.DataFrame:
+    """Convert result from a NannyML calculator run into a summary DataFrame
+    covering included metrics.
 
     Args:
-        result: NannyML CBPE result object to summarize.
+        result: NannyML result object to summarize.
         model_version: Model version ID mapped to the summary rows.
         calculator_name: Prefix used for the generated metric columns.
 
     Returns:
-        A DataFrame that includes period, model version, chunk ID, and CBPE
-        metric values for each chunk.
+        A DataFrame that includes period, model version, chunk ID, and metrics
+        for each chunk.
 
     Raises:
         KeyError: If period, chunk key, or value columns are not present.
@@ -392,7 +414,7 @@ def _base_summary(
     combined = pd.concat([reference, analysis], ignore_index=True)
     grouped = combined.groupby(["source", *AGGREGATION_COLUMNS], dropna=False)
     aggregations = {
-        "prediction_count": (PRED_CLASS_COLUMN, "size"),
+        "prediction_count": (PRED_VALUE_COLUMN, "size"),
         **{
             f"avg_predicted_probability_{value}": (
                 f"predicted_probability_{value}",
@@ -402,7 +424,7 @@ def _base_summary(
         },
         **{
             f"predicted_class_{value}_rate": (
-                PRED_CLASS_COLUMN,
+                PRED_VALUE_COLUMN,
                 lambda series, label=value: (series == label).mean(),
             )
             for value in target_classes
@@ -443,7 +465,7 @@ def _actual_metrics(
         if chunk.empty:
             continue
         target = chunk[target_column].astype(int)
-        predicted = chunk[PRED_CLASS_COLUMN].astype(int)
+        predicted = chunk[PRED_VALUE_COLUMN].astype(int)
         row = {
             PERIOD_COLUMN: period,
             MODEL_VERSION_COLUMN: model_version,
@@ -495,6 +517,45 @@ def _actual_metrics(
     return pd.DataFrame(rows)
 
 
+def _regression_summary(
+    reference: pd.DataFrame, analysis: pd.DataFrame, target_column: str
+) -> pd.DataFrame:
+    """Summarize continuous predictions and available realized losses."""
+    df = pd.concat([reference, analysis], ignore_index=True)
+    summary = (
+        df.groupby(["source", *AGGREGATION_COLUMNS], dropna=False)
+        .agg(
+            prediction_count=(PRED_VALUE_COLUMN, "size"),
+            avg_predicted_value=(PRED_VALUE_COLUMN, "mean"),
+        )
+        .reset_index()
+    )
+    rows = []
+    if target_column in df:
+        for keys, chunk in df.groupby(AGGREGATION_COLUMNS, dropna=False):
+            labeled = chunk.dropna(subset=[target_column])
+            if labeled.empty:
+                continue
+            actual = labeled[target_column].astype(float)
+            predicted = labeled[PRED_VALUE_COLUMN]
+            row = dict(zip(AGGREGATION_COLUMNS, keys))
+            row["realized_mae"] = mean_absolute_error(y_true=actual, y_pred=predicted)
+            row["realized_rmse"] = root_mean_squared_error(
+                y_true=actual, y_pred=predicted
+            )
+            row["realized_r2"] = (
+                r2_score(y_true=actual, y_pred=predicted, force_finite=False)
+                if len(actual) >= 2 and actual.nunique() > 1
+                else np.nan
+            )
+            rows.append(row)
+    return (
+        summary.merge(pd.DataFrame(rows), on=AGGREGATION_COLUMNS, how="left")
+        if rows
+        else summary
+    )
+
+
 def _calculate_version_drift(
     reference: pd.DataFrame,
     analysis: pd.DataFrame,
@@ -540,17 +601,35 @@ def _calculate_version_drift(
 
     alerts = []
 
-    if use_case.target_column in reference.columns:
-        multiclass = len(use_case.target_classes) > 2
+    if use_case.task == "regression" and use_case.target_column in reference.columns:
+        dle = (
+            nml.DLE(
+                feature_column_names=list(use_case.feature_columns),
+                y_pred=PRED_VALUE_COLUMN,
+                y_true=use_case.target_column,
+                metrics=["mae", "rmse"],
+                chunker=chunker,
+            )
+            .fit(reference)
+            .estimate(analysis)
+        )
+        alerts.append(
+            _nml_summary(result=dle, model_version=model_version, calculator_name="dle")
+        )
+    elif (
+        use_case.task == "classification"
+        and use_case.target_column in reference.columns
+    ):
+        multiclass = len(use_case.class_labels) > 2
         cbpe_reference, cbpe_analysis = reference.copy(), analysis.copy()
         if multiclass:
             cbpe_reference[use_case.target_column] = cbpe_reference[
                 use_case.target_column
             ].astype(str)
-            cbpe_reference[PRED_CLASS_COLUMN] = cbpe_reference[
-                PRED_CLASS_COLUMN
+            cbpe_reference[PRED_VALUE_COLUMN] = cbpe_reference[
+                PRED_VALUE_COLUMN
             ].astype(str)
-            cbpe_analysis[PRED_CLASS_COLUMN] = cbpe_analysis[PRED_CLASS_COLUMN].astype(
+            cbpe_analysis[PRED_VALUE_COLUMN] = cbpe_analysis[PRED_VALUE_COLUMN].astype(
                 str
             )
         cbpe = (
@@ -561,12 +640,12 @@ def _calculate_version_drift(
                 y_pred_proba=(
                     {
                         str(value): f"predicted_probability_{value}"
-                        for value in use_case.target_classes
+                        for value in use_case.class_labels
                     }
                     if multiclass
                     else "predicted_probability_1"
                 ),
-                y_pred=PRED_CLASS_COLUMN,
+                y_pred=PRED_VALUE_COLUMN,
                 y_true=use_case.target_column,
                 metrics=["precision", "recall", "roc_auc"],
                 chunker=chunker,
@@ -575,7 +654,7 @@ def _calculate_version_drift(
             .estimate(cbpe_analysis)
         )
         alerts.append(
-            _cbpe_summary(
+            _nml_summary(
                 result=cbpe,
                 model_version=model_version,
                 calculator_name="cbpe",
@@ -801,20 +880,22 @@ def build_monitoring_report(
 
     # To be able to compare monitoring KPIs across analysis and reference period,
     # they are calculated for both, if applicable
-    summary = _base_summary(
-        reference=reference_df,
-        analysis=analysis_df,
-        target_classes=use_case.target_classes,
-    )
-
-    actual = _actual_metrics(
-        reference=reference_df,
-        analysis=analysis_df,
-        target_column=use_case.target_column,
-        target_classes=use_case.target_classes,
-    )
-    if not actual.empty:
-        summary = summary.merge(actual, on=AGGREGATION_COLUMNS, how="left")
+    if use_case.task == "regression":
+        summary = _regression_summary(reference_df, analysis_df, use_case.target_column)
+    elif use_case.task == "classification":
+        summary = _base_summary(
+            reference=reference_df,
+            analysis=analysis_df,
+            target_classes=use_case.class_labels,
+        )
+        actual = _actual_metrics(
+            reference=reference_df,
+            analysis=analysis_df,
+            target_column=use_case.target_column,
+            target_classes=use_case.class_labels,
+        )
+        if not actual.empty:
+            summary = summary.merge(actual, on=AGGREGATION_COLUMNS, how="left")
 
     # Drift analysis separated strictly by model verison and executed only
     # if reference and analysis time periods have no overlapp.

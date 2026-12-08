@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["main"]
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 
 def _parse_boolean(value: str) -> bool:
@@ -201,7 +201,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="Tuning and CV seed override, or 'inherit'.",
     )
     train_parser.add_argument(
-        "--classifier_random_state",
+        "--model_random_state",
         type=lambda value: "inherit" if value == "inherit" else parse_seed(value),
         help="Classifier seed override, or 'inherit'.",
     )
@@ -649,12 +649,12 @@ def main(argv: Sequence[str] | None = None) -> None:
             settings=settings,
             random_state=args.random_state,
             training_random_state=args.training_random_state,
-            classifier_random_state=args.classifier_random_state,
+            model_random_state=args.model_random_state,
         )
         logger.info(
-            "Successfully trained %s model: AUC=%.4f",
-            result.classifier_config["model_name"],
-            result.metrics["roc_auc"],
+            "Successfully trained %s model: %s",
+            result.model_config["model_name"],
+            result.metrics,
         )
         return
 

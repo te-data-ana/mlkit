@@ -13,7 +13,7 @@ import yaml
 
 from mlkit.config.schemas import (
     CalibrationConfig,
-    ClassifierConfig,
+    ModelConfig,
     PreprocessingConfig,
     PromotionConfig,
     TrainingConfig,
@@ -25,14 +25,16 @@ from mlkit.tracking.manifest import (
     ManifestTraining,
     TrainingManifest,
 )
-from mlkit.use_cases import UseCase, registry
-from tests.sample_cases import SampleFeatureBuilder, SampleFeatures
+from mlkit.use_cases import ClassTargetValues, ContinuousTargetValues, UseCase, registry
+from tests.sample_cases import RegressionFeatures, SampleFeatureBuilder, SampleFeatures
 
 
 @pytest.fixture
 def binary_use_case() -> UseCase:
     return UseCase(
         name="binary_uc",
+        description="Fixture use case",
+        task="classification",
         target_column="label",
         time_column="reference_date",
         feature_schema=SampleFeatures,
@@ -57,14 +59,55 @@ def random_use_case(binary_use_case: UseCase) -> UseCase:
 
 @pytest.fixture
 def multiclass_use_case(random_use_case: UseCase) -> UseCase:
-    return replace(random_use_case, name="multi_uc", target_classes=(0, 1, 2))
+    return replace(
+        random_use_case, name="multi_uc", target_values=ClassTargetValues((0, 1, 2))
+    )
+
+
+@pytest.fixture
+def multiclass_use_case_factory(random_use_case: UseCase) -> Callable[[int], UseCase]:
+    def make_use_case(classes: int) -> UseCase:
+        return replace(
+            random_use_case,
+            name=f"multi_{classes}_uc",
+            target_values=ClassTargetValues(tuple(range(classes))),
+        )
+
+    return make_use_case
+
+
+@pytest.fixture
+def regression_use_case() -> UseCase:
+    return UseCase(
+        name="regression_uc",
+        description="Synthetic regression use case",
+        task="regression",
+        target_column="target",
+        feature_schema=RegressionFeatures,
+        split_strategy="random",
+        target_values=ContinuousTargetValues(),
+    )
+
+
+@pytest.fixture
+def regression_data_factory() -> Callable[[int], pd.DataFrame]:
+    def make_frame(rows: int) -> pd.DataFrame:
+        return pd.DataFrame(
+            {
+                "amount": np.arange(rows, dtype=float),
+                "cycle": 1.0 + np.arange(rows) % 30,
+                "target": np.arange(rows, dtype=float) / 3 + 0.25,
+            }
+        )
+
+    return make_frame
 
 
 @pytest.fixture
 def multiclass_data_factory(
     generated_training_df: pd.DataFrame,
-) -> Callable[[int], pd.DataFrame]:
-    def make_frame(rows: int) -> pd.DataFrame:
+) -> Callable[..., pd.DataFrame]:
+    def make_frame(rows: int, classes: int = 3) -> pd.DataFrame:
         frame = (
             pd.concat(
                 [generated_training_df]
@@ -79,7 +122,7 @@ def multiclass_data_factory(
         )
         frame.columns = [column.lower().replace(" ", "_") for column in frame.columns]
         frame = frame.drop(columns="label")
-        frame["label"] = np.arange(rows) % 3
+        frame["label"] = np.arange(rows) % classes
         return frame
 
     return make_frame
@@ -120,11 +163,7 @@ def training_manifest_factory(
                     model_uuid="model-123",
                 ),
             ),
-            training=ManifestTraining(
-                target_classes=(0, 1),
-                class_selection_strategy="max_f1",
-                threshold=0.5,
-            ),
+            training=ManifestTraining.from_use_case(binary_use_case, threshold=0.5),
         )
 
     return _create
@@ -141,9 +180,9 @@ def config_factory() -> Callable[..., TrainingConfig]:
                 numeric_impute_strategy="mean",
                 categorical_impute_strategy="most_frequent",
             ),
-            model=ClassifierConfig(
-                classifier="lr",
-                classifier_params={},
+            model=ModelConfig(
+                model_alias="lr",
+                model_params={},
             ),
             calibration=CalibrationConfig(),
             promotion=PromotionConfig(),
@@ -332,10 +371,10 @@ def sample_config_yaml(mlflow_test_setup: dict[str, Any]) -> Path:
                 "use_case": "binary_uc",
                 "split": {"name": "integration"},
                 "random_state": 26,
-                "seeds": {"classifier": 42},
+                "seeds": {"model": 42},
                 "model": {
-                    "classifier": "lr",
-                    "classifier_params": {},
+                    "model_alias": "lr",
+                    "model_params": {},
                 },
                 "preprocessing": {
                     "numeric_impute_strategy": "median",

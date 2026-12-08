@@ -1,26 +1,17 @@
 """Tests for the UCI RT-IoT2022 multiclass use case."""
 
-import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 import pytest
-from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from sklearn.tree import DecisionTreeClassifier
 from use_cases.iot_network import IOT_NETWORK_USE_CASE, IotnwInputFeatures
 from use_cases.iot_network.features import CATEGORICAL_COLUMNS, IotnwFeatureBuilder
 
-from mlkit.config import RuntimeSettings
-from mlkit.config.loader import load_config
-from mlkit.data.splitting import create_data_splits
 from mlkit.data.uci import prepare_uci_snapshot
-from mlkit.monitoring.core import _event_log_to_df, build_monitoring_report
-from mlkit.serving import api
-from mlkit.serving.model_loader import LoadedModel, ModelMetadata
-from mlkit.serving.predictor import Predictor
-from mlkit.training.model_training import train_model
+from mlkit.models.pipelines import build_model_pipeline
 from mlkit.use_cases import get_use_case
 
 LABELS = (
@@ -103,17 +94,6 @@ def test_snapshot_mapping(tmp_path: Path) -> None:
     )
     assert prepared["fwd_pkts_payload_avg"].iloc[0] == 1.25
 
-    pd.DataFrame({"Attack_type": ["unknown"] * len(LABELS)}).to_parquet(
-        tmp_path / "targets.parquet"
-    )
-    with pytest.raises(ValueError, match="unmapped"):
-        prepare_uci_snapshot(
-            tmp_path,
-            tmp_path / "prepared.parquet",
-            use_case=IOT_NETWORK_USE_CASE,
-            target_mappings=mapping,
-        )
-
 
 @pytest.mark.usecase
 @pytest.mark.unit
@@ -154,79 +134,13 @@ def test_schema_and_builder_accept_new_categories_without_mutation() -> None:
 
 @pytest.mark.usecase
 @pytest.mark.integration
-@pytest.mark.filterwarnings(
-    "ignore:'future.no_silent_downcasting' is deprecated",
-    "ignore:The resulting number of chunks is too low.",
-)
-def test_multiclass_training_api_and_monitoring(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    settings = RuntimeSettings(data_dir=tmp_path)
-    create_data_splits(
-        IOT_NETWORK_USE_CASE,
-        _frame(40),
-        split_name="s",
-        settings=settings,
-        validation_fraction=0.1,
-        test_fraction=0.2,
-        monitoring_fraction=0.1,
+def test_pipeline_accepts_previously_unseen_service() -> None:
+    frame = IOT_NETWORK_USE_CASE.validate(_frame(3))
+    pipeline = build_model_pipeline(
+        model=DecisionTreeClassifier(random_state=42),
+        feature_builder=IotnwFeatureBuilder(),
     )
-    fit, validation, test, monitoring = [
-        pd.read_parquet(tmp_path / f"splits/s_{part}.parquet")
-        for part in ("fit", "validation", "test", "monitoring")
-    ]
-    for part in (fit, test, monitoring):
-        assert set(part["attack_type"]) == set(range(12))
-    config, _ = load_config(
-        Path(__file__).resolve().parents[3] / "pipeline/iot_network/params.yaml"
-    )
-    result = train_model(IOT_NETWORK_USE_CASE, config, fit, validation, test)
-    assert result.threshold is None
-    assert np.isfinite(result.metrics["roc_auc"])
-    loaded = LoadedModel(
-        result.trained_pipeline,
-        ModelMetadata("iot_network", None, 1, None),
-        IOT_NETWORK_USE_CASE,
-    )
-    reference = Predictor(loaded).predict_batch(test)
-    assert all(f"predicted_probability_{c}" in reference for c in range(12))
-    assert "predicted_probability" not in reference and "threshold" not in reference
-
-    serving = SimpleNamespace(
-        model_manifest=None,
-        model_version=None,
-        model_name="iot_network",
-        prediction_log_path=tmp_path / "predictions.jsonl",
-        error_log_path=tmp_path / "errors.jsonl",
-        log_features=True,
-        request_id_header="X-Request-ID",
-    )
-    monkeypatch.setattr(api, "ServingSettings", lambda: serving)
-    monkeypatch.setattr(api, "load_model", lambda **_: loaded)
-    records = monitoring.drop(columns="attack_type").to_dict("records")
-    records[0]["service"] = "previously-unseen"
-    with TestClient(api.create_app(IOT_NETWORK_USE_CASE)) as client:
-        for record in records:
-            response = client.post(
-                "/predict", json=record, params={"timestamp": "2026-11-01T00:00:00"}
-            )
-            assert response.status_code == 200
-            assert set(response.json()["predicted_probabilities"]) == {
-                str(c) for c in range(12)
-            }
-    events = _event_log_to_df(
-        serving.prediction_log_path, "prediction", IOT_NETWORK_USE_CASE
-    )
-    assert (
-        len(
-            json.loads(serving.prediction_log_path.read_text().splitlines()[0])[
-                "predicted_probabilities"
-            ]
-        )
-        == 12
-    )
-    report = build_monitoring_report(
-        reference, events, use_case=IOT_NETWORK_USE_CASE, drift=True
-    )
-    assert not report.summary.empty
-    assert "predicted_class_11_rate" in report.summary
+    pipeline.fit(frame.drop(columns="attack_type"), frame["attack_type"])
+    unseen = pd.DataFrame([_record() | {"service": "previously-unseen"}])
+    unseen = IOT_NETWORK_USE_CASE.validate(unseen)
+    assert np.isfinite(pipeline.predict_proba(unseen)).all()

@@ -31,6 +31,7 @@ from mlkit.tracking.manifest import (
     ManifestRun,
     ManifestTraining,
     TrainingManifest,
+    target_values_snapshot,
 )
 from mlkit.tracking.model_card import ModelCardBuilder, ModelCardContext
 from mlkit.training.features import select_feature_columns
@@ -113,7 +114,7 @@ class TrainingTracker:
         self,
         *,
         config_file: str | Path,
-        classifier: str,
+        model_alias: str,
         split_name: str,
         split_metadata: dict[str, Any],
     ) -> None:
@@ -122,7 +123,7 @@ class TrainingTracker:
             {
                 "config_file": str(config_file),
                 "run_name": self.run_name,
-                "classifier": classifier,
+                "model_alias": model_alias,
                 "split_name": split_name,
             }
         )
@@ -206,13 +207,20 @@ class TrainingTracker:
                     "split_metadata": split_metadata,
                 },
                 "training": {
-                    "classifier": result.classifier_config,
+                    "task": use_case.task,
+                    "model": result.model_config,
+                    **(
+                        {
+                            "target_classes": list(use_case.class_labels),
+                            "class_selection_strategy": use_case.class_selection_strategy,
+                            "threshold": result.threshold,
+                            "threshold_data": result.threshold_data,
+                        }
+                        if use_case.task == "classification"
+                        else {}
+                    ),
                     "feature_names_in": result.feature_names_in,
                     "feature_names_out": result.feature_names_out,
-                    "target_classes": list(use_case.target_classes),
-                    "class_selection_strategy": use_case.class_selection_strategy,
-                    "threshold": result.threshold,
-                    "threshold_data": result.threshold_data,
                 },
                 "evaluation": {"metrics": result.metrics},
                 "lifecycle": {
@@ -235,9 +243,8 @@ class TrainingTracker:
                     model_version=model_version,
                     model_reference=LoggedModelReference.from_model_info(model_info),
                 ),
-                training=ManifestTraining(
-                    target_classes=use_case.target_classes,
-                    class_selection_strategy=use_case.class_selection_strategy,
+                training=ManifestTraining.from_use_case(
+                    use_case=use_case,
                     threshold=result.threshold,
                 ),
             )
@@ -331,7 +338,7 @@ def log_experiment_result(
     Args:
         use_case: Use-case contract selected for this training invocation.
         result: Training result containing the fitted pipeline, metrics,
-            classifier configuration, and feature metadata.
+            model configuration, and feature metadata.
         config: Training configuration whose settings are logged as parameters.
         config_file_path: Path to the full configuration file artifact.
 
@@ -345,7 +352,7 @@ def log_experiment_result(
     tune_model = config.tuning.enabled
     register_model = config.register_model
     promote_model = config.promotion.enabled
-    if use_case.class_selection_strategy == "argmax":
+    if use_case.task == "regression" or use_case.class_selection_strategy == "argmax":
         valid_threshold = result.threshold is None and result.threshold_data == "N/A"
     else:
         valid_threshold = (
@@ -365,17 +372,21 @@ def log_experiment_result(
         "training_random_state": config.training_seed,
     }
     mlflow.log_params(seeds)
-    # log classifier and its hyper-parameters
-    mlflow.log_params(result.classifier_config)
+    # log model and its hyper-parameters
+    mlflow.log_params(result.model_config)
     # log use_case tags
     use_case_tags = {
         "use_case_name": use_case.name,
-        "target_classes": ",".join(map(str, use_case.target_classes)),
+        "task": use_case.task,
+        "target_column": use_case.target_column,
+        "target_values": json.dumps(
+            target_values_snapshot(use_case), sort_keys=True, separators=(",", ":")
+        ),
         "calibration": calibration_method,
         "threshold_selection": result.threshold_data,
-        "feature_count": len(result.feature_names_out),
-        "target_column": use_case.target_column,
     }
+    if use_case.task == "classification":
+        use_case_tags["num_classes"] = str(len(use_case.class_labels))
     if use_case.time_column is not None:
         use_case_tags["time_column"] = use_case.time_column
     mlflow.set_tags(use_case_tags)
@@ -394,14 +405,15 @@ def log_experiment_result(
     }
     mlflow.log_params(calibration_parameters)
     # log class parameters
-    class_parameters: dict[str, str | float | int] = {
-        "class_selection_strategy": use_case.class_selection_strategy,
-    }
-    if result.threshold is not None:
-        class_parameters["class_threshold"] = result.threshold
-    else:
-        class_parameters["class_metric_profile"] = "macro_ovr"
-    mlflow.log_params(class_parameters)
+    if use_case.task == "classification":
+        class_parameters: dict[str, str | float | int] = {
+            "class_selection_strategy": use_case.class_selection_strategy,
+        }
+        if result.threshold is not None:
+            class_parameters["class_threshold"] = result.threshold
+        else:
+            class_parameters["class_metric_profile"] = "macro_ovr"
+        mlflow.log_params(class_parameters)
     # log invocation parameters
     feature_selection = config.feature_selection.enabled
     promotion_enabled = register_model and promote_model
@@ -445,11 +457,12 @@ def log_experiment_result(
 
     logger.info("Logging evaluation metrics to MLflow: %s.", result.metrics)
     mlflow.log_metrics(result.metrics)
-    logger.info("Logging calibration reliability diagram to MLflow.")
-    mlflow.log_figure(
-        result.calibration_figure,
-        artifact_file="calibration/reliability_diagram.png",
-    )
+    if result.calibration_figure is not None:
+        logger.info("Logging calibration reliability diagram to MLflow.")
+        mlflow.log_figure(
+            result.calibration_figure,
+            artifact_file="calibration/reliability_diagram.png",
+        )
 
     feature_builder = use_case.build_feature_builder()
     feature_builder_type = type(feature_builder)
@@ -483,17 +496,17 @@ def log_experiment_result(
     resolved = asdict(config)
     resolved["effective_seeds"] = {
         "training": config.training_seed,
-        "classifier": config.classifier_seed,
+        "model": config.model_seed,
     }
-    resolved["effective_model"] = result.classifier_config
+    resolved["effective_model"] = result.model_config
     resolved["effective_lifecycle"] = {
         "registration_enabled": register_model,
         "promotion_enabled": promotion_enabled,
     }
     if tune_model:
-        resolved["search_space"] = MODEL_CATALOG[config.model.classifier][
-            "search_space"
-        ]
+        resolved["search_space"] = MODEL_CATALOG[config.model.model_alias][
+            use_case.task
+        ]["search_space"]
     mlflow.log_dict(
         dictionary=resolved,
         artifact_file="config/resolved_training.json",
@@ -525,9 +538,13 @@ def log_shap_plots(
     logger = logging.getLogger(__name__)
     failures: list[str] = []
     labels = (
-        use_case.target_classes[1:]
-        if len(use_case.target_classes) == 2
-        else use_case.target_classes
+        (None,)
+        if use_case.task == "regression"
+        else (
+            use_case.class_labels[1:]
+            if len(use_case.class_labels) == 2
+            else use_case.class_labels
+        )
     )
     try:
         background = select_feature_columns(
@@ -551,7 +568,8 @@ def log_shap_plots(
                 )
                 for plot in plots:
                     fold = "model" if plot.fold is None else f"fold_{plot.fold}"
-                    mlflow.log_figure(plot.figure, f"shap/class_{label}_{fold}.png")
+                    name = "regression" if label is None else f"class_{label}"
+                    mlflow.log_figure(plot.figure, f"shap/{name}_{fold}.png")
             except Exception:
                 logger.exception(
                     "SHAP generation or logging failed for class %s.", label

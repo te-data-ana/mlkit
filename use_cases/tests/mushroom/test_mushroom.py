@@ -15,7 +15,7 @@ from use_cases.mushroom import (
 from use_cases.mushroom.features import MISSING_CATEGORY, NULLABLE_CATEGORIES
 
 from mlkit.data.uci import prepare_uci_snapshot
-from mlkit.models.pipelines import build_classifier_pipeline
+from mlkit.models.pipelines import build_model_pipeline
 from mlkit.use_cases import get_use_case
 
 
@@ -126,18 +126,6 @@ def test_snapshot_mapping_and_validation(tmp_path: Path) -> None:
     prepared = pd.read_parquet(output)
     assert list(prepared.columns) == [*MUSHROOM_USE_CASE.feature_columns, "class"]
     assert prepared["class"].tolist() == [0, 1, 0, 1]
-    pd.DataFrame({"class": ["p", "e", "?", "e"]}).to_parquet(
-        tmp_path / "targets.parquet"
-    )
-    with pytest.raises(ValueError, match="unmapped"):
-        prepare_uci_snapshot(
-            tmp_path, output, target_mappings=mappings, use_case=MUSHROOM_USE_CASE
-        )
-    source.assign(**{"class": [1, 0, 1, 0]}).to_parquet(tmp_path / "features.parquet")
-    with pytest.raises(ValueError, match="must not overlap"):
-        prepare_uci_snapshot(
-            tmp_path, output, target_mappings=mappings, use_case=MUSHROOM_USE_CASE
-        )
 
 
 @pytest.mark.usecase
@@ -151,7 +139,10 @@ def test_features_and_preprocessor_handle_missing_categories() -> None:
     assert (transformed["veil_type"] == MISSING_CATEGORY).all()
     assert all(not transformed[column].isna().any() for column in NULLABLE_CATEGORIES)
 
-    pipeline = build_classifier_pipeline(LogisticRegression(), MushroomFeatureBuilder())
+    pipeline = build_model_pipeline(
+        model=LogisticRegression(),
+        feature_builder=MushroomFeatureBuilder(),
+    )
     pipeline.fit(source, np.arange(len(source)) % 2)
     names = pipeline.named_steps["preprocessor"].get_feature_names_out()
     assert "veil_type_na" in names

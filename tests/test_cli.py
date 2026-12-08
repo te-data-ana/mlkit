@@ -36,7 +36,7 @@ def test_package_main_dispatches_train_command(monkeypatch) -> None:
     def fake_run_training_job(**kwargs: object) -> SimpleNamespace:
         observed["kwargs"] = kwargs
         return SimpleNamespace(
-            classifier_config={"model_name": "test-model"},
+            model_config={"model_name": "test-model"},
             metrics={"roc_auc": 0.9},
         )
 
@@ -51,7 +51,7 @@ def test_package_main_dispatches_train_command(monkeypatch) -> None:
             "19",
             "--training_random_state",
             "inherit",
-            "--classifier_random_state",
+            "--model_random_state",
             "0",
         ]
     )
@@ -67,7 +67,7 @@ def test_package_main_dispatches_train_command(monkeypatch) -> None:
         "settings": ANY,
         "random_state": 19,
         "training_random_state": "inherit",
-        "classifier_random_state": 0,
+        "model_random_state": 0,
     }
 
 
@@ -391,7 +391,7 @@ def test_non_serving_command_does_not_read_serving_settings(
         "run_training_job",
         Mock(
             return_value=SimpleNamespace(
-                classifier_config={"model_name": "test"}, metrics={"roc_auc": 0.9}
+                model_config={"model_name": "test"}, metrics={"roc_auc": 0.9}
             )
         ),
     )

@@ -61,7 +61,7 @@ def run_batch_prediction(
         )
 
         logger.info("Generated %d predictions.", len(df_pred))
-        for value in use_case.target_classes:
+        for value in use_case.class_labels if use_case.task == "classification" else ():
             logger.info(
                 "Average predicted probability for class %s: %.4f",
                 value,

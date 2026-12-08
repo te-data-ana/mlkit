@@ -7,7 +7,7 @@ import optuna
 import pandas as pd
 import pytest
 
-from mlkit.config.schemas import TrainingConfig, TuningConfig
+from mlkit.config.schemas import ModelConfig, TrainingConfig, TuningConfig
 from mlkit.models import MODEL_CATALOG, create_model
 from mlkit.training import tuning
 from mlkit.training.tuning import (
@@ -16,6 +16,24 @@ from mlkit.training.tuning import (
     optimize_hyperparameters,
 )
 from mlkit.use_cases import UseCase
+
+
+@pytest.mark.integration
+def test_optimize_regression_mae(
+    regression_use_case: UseCase,
+    regression_data_factory: Callable[[int], pd.DataFrame],
+) -> None:
+    config = TrainingConfig(
+        model=ModelConfig("rf", {"n_estimators": 3}),
+        tuning=TuningConfig(enabled=True, n_trials=1, n_splits=2, metric="mae"),
+    )
+    result = optimize_hyperparameters(
+        use_case=regression_use_case,
+        config=config,
+        train_df=regression_data_factory(24),
+    )
+    assert result.metric == "mae"
+    assert result.best_score >= 0
 
 
 @pytest.mark.integration
@@ -64,27 +82,31 @@ def test_align_decision_scores_rejects_mismatched_classes(
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "model_alias",
-    [alias for alias in MODEL_CATALOG if alias != "dc"],
+    [alias for alias in MODEL_CATALOG if alias not in {"dummy", "linreg"}],
 )
 def test_catalog_search_space_suggestions_build_each_model(
     model_alias: str,
 ) -> None:
-    search_space = MODEL_CATALOG[model_alias]["search_space"]
-    trial = optuna.create_study(
-        sampler=optuna.samplers.TPESampler(seed=7),
-    ).ask()
-
-    suggested = _suggest_parameters(
-        trial=trial,
-        search_space=search_space,
-    )
-    model, _ = create_model(
-        model_alias=model_alias,
-        model_params=suggested,
-    )
-
-    assert model is not None
-    assert set(suggested) == set(search_space)
+    for task in ["classification", "regression"]:
+        if task not in MODEL_CATALOG[model_alias]:
+            continue
+        if "search_space" not in MODEL_CATALOG[model_alias][task]:
+            continue
+        search_space = MODEL_CATALOG[model_alias][task]["search_space"]
+        trial = optuna.create_study(
+            sampler=optuna.samplers.TPESampler(seed=7),
+        ).ask()
+        suggested = _suggest_parameters(
+            trial=trial,
+            search_space=search_space,
+        )
+        model, _ = create_model(
+            task=task,
+            model_alias=model_alias,
+            model_params=suggested,
+        )
+        assert model is not None
+        assert set(suggested) == set(search_space)
 
 
 @pytest.mark.integration
@@ -94,7 +116,7 @@ def test_optimize_hyperparameters_returns_study_result_and_limits_parallel_jobs(
     config_factory: Callable[..., TrainingConfig],
     temporal_sample_training_df: pd.DataFrame,
 ) -> None:
-    config: TrainingConfig = config_factory(classifier="dt")
+    config: TrainingConfig = config_factory(model_alias="dt")
     config = replace(
         config,
         random_state=13,
@@ -153,7 +175,7 @@ def test_optimize_hyperparameters_uses_declared_feature_columns(
     config_factory: Callable[..., TrainingConfig],
     temporal_sample_training_df: pd.DataFrame,
 ) -> None:
-    config = config_factory(classifier="dt")
+    config = config_factory(model_alias="dt")
     config = replace(
         config,
         random_state=13,
@@ -178,7 +200,7 @@ def test_optimize_hyperparameters_uses_declared_feature_columns(
     def build_pipeline(**_: object) -> PipelineSpy:
         return PipelineSpy()
 
-    monkeypatch.setattr(tuning, "build_classifier_pipeline", build_pipeline)
+    monkeypatch.setattr(tuning, "build_model_pipeline", build_pipeline)
 
     optimize_hyperparameters(
         config=config,
@@ -199,7 +221,7 @@ def test_optimize_hyperparameters_uses_decision_function_for_svm(
     config_factory: Callable[..., TrainingConfig],
     temporal_sample_training_df: pd.DataFrame,
 ) -> None:
-    config = config_factory(classifier="lsvc")
+    config = config_factory(model_alias="lsvm")
     config = replace(
         config,
         random_state=13,
@@ -223,7 +245,7 @@ def test_optimize_hyperparameters_uses_decision_function_for_svm(
 
     monkeypatch.setattr(
         tuning,
-        "build_classifier_pipeline",
+        "build_model_pipeline",
         lambda **_: DecisionFunctionPipeline(),
     )
 
@@ -243,7 +265,7 @@ def test_optimize_hyperparameters_rejects_classifier_without_search_space(
     config_factory: Callable[..., TrainingConfig],
     sample_training_df: pd.DataFrame,
 ) -> None:
-    config: TrainingConfig = config_factory(classifier="dc")
+    config: TrainingConfig = config_factory(model_alias="dummy")
     config = replace(config, tuning=TuningConfig())
 
     with pytest.raises(ValueError, match="does not define an Optuna search space"):

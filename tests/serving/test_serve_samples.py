@@ -147,7 +147,7 @@ def test_predict_samples_combines_predictions(
         "post",
         lambda *args, **kwargs: MockResponse(
             {
-                "predicted_class": 1,
+                "predicted_value": 1,
                 "predicted_probabilities": {"0": 0.1, "1": 0.9},
                 "metadata": {"model": "v1"},
             }
@@ -162,7 +162,7 @@ def test_predict_samples_combines_predictions(
         use_case=binary_use_case,
     )
 
-    assert "predicted_class" in result.columns
+    assert "predicted_value" in result.columns
     assert result["predicted_probability_0"].tolist() == [0.1, 0.1]
     assert result["predicted_probability_1"].tolist() == [0.9, 0.9]
 
@@ -183,7 +183,7 @@ def test_predict_samples_sends_missing_features_as_json_null(
         bodies.append(prepared.body)
         return MockResponse(
             {
-                "predicted_class": 1,
+                "predicted_value": 1,
                 "predicted_probabilities": {"0": 0.1, "1": 0.9},
                 "metadata": {"model": "v1"},
             }
@@ -233,7 +233,7 @@ def test_predict_samples_sends_use_case_timestamp_as_generic_query_parameter(
         captured_params.append(kwargs["params"])
         return MockResponse(
             {
-                "predicted_class": 1,
+                "predicted_value": 1,
                 "predicted_probabilities": {"0": 0.1, "1": 0.9},
                 "metadata": {"model": "v1"},
             }
@@ -270,7 +270,7 @@ def test_predict_samples_supports_alternate_use_case_time_column(
         return MockResponse(
             {
                 "event_date": kwargs["params"]["timestamp"],
-                "predicted_class": 1,
+                "predicted_value": 1,
                 "predicted_probabilities": {"0": 0.1, "1": 0.9},
                 "metadata": {"model": "v1"},
             }
@@ -342,7 +342,7 @@ def test_serve_samples_calls_dependencies(
     prediction_df = pd.DataFrame(
         {
             "age": [42],
-            "predicted_class": [1],
+            "predicted_value": [1],
         }
     )
 

@@ -4,7 +4,7 @@
 [Models](../models/README.md) | [Tracking](../tracking/README.md)
 
 Training reads prepared `fit`, `validation` and `test` Parquet files and split
-metadata from `DATA_DIR/splits`, builds the configured classifier pipeline,
+metadata from `DATA_DIR/splits`, builds the configured model pipeline,
 evaluates it, and records the run in `MLflow`. The `UseCase` contract supplies
 the input features and target. Create data first using a
 [pipeline](../../../pipeline/README.md) or the
@@ -23,7 +23,7 @@ DATA_DIR=$PWD/data/<use_case> \
 
 The configuration `pipeline/<use_case>/params.yaml` determines the use cases
 * split,
-* classifier,
+* model alias and parameters,
 * preprocessing,
 * tuning,
 * feature selection,
@@ -35,8 +35,8 @@ Explicit CLI options override the file; omitted options leave it unchanged.
 For available options, run `uv run mlkit train --help`. Python callers can use
 `mlkit.train.run_training_job` and `RuntimeSettings`.
 
-The checked-in pipeline presets enable tuning, feature selection, and model
-registration. These are configuration choices, not universal library
+The checked-in pipeline presets enable tuning and model registration; feature
+selection varies by use case. These are configuration choices, not universal library
 defaults; review the applicable `params.yaml` before running. Promotion is
 separately configured and is disabled in the presets. See
 [tracking](../tracking/README.md) for lifecycle behavior.
@@ -45,13 +45,12 @@ separately configured and is disabled in the presets. See
 
 Optional `Optuna` **tuning** uses only the `fit` cohort. Temporal use cases use
 *expanding historical folds* with equal timestamps kept together; other cases
-use *stratified random folds*.
+use *stratified or shuffled random folds*.
 
 Optional **feature selection** fits a preliminary model and measures
 *permutation importance* on `validation`, then refits the final model. It
-requires all classes in `validation` and can be costly. For calibrated
-models only features present in every fold are considered. No qualifying
-features yields an error. Parameters are not retuned after selection.
+can be costly. For calibrated models only features present in every fold are
+considered. No qualifying features yields an error.
 
 `validation` data is required for every training run. **Binary threshold
 selection** uses `validation`, the same cohort potentially used for feature
@@ -76,7 +75,7 @@ The root `random_state` is the fallback for a run. Component seeds may
 override it in the YAML or on the CLI; explicit CLI arguments take
 precedence. `inherit` clears a component override. Seeds are integers from
 0 to 4294967295. Split metadata records the actual split seed, while `MLflow`
-records effective *training* and applicable *classifier* seeds. Identical
+records effective *training* and applicable *model* seeds. Identical
 seeds do not guarantee identical results across environments, and *parallel
 `Optuna` trials may be nondeterministic*.
 

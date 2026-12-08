@@ -9,7 +9,7 @@ import pytest
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.pipeline import Pipeline
 
-from mlkit.config.schemas import FeatureSelectionConfig, TrainingConfig
+from mlkit.config.schemas import FeatureSelectionConfig, ModelConfig, TrainingConfig
 from mlkit.evaluation import select_f1_threshold
 from mlkit.training import TrainingResult, model_training, train_model
 from mlkit.use_cases import UseCase
@@ -31,6 +31,44 @@ def assert_training_result(result) -> None:
 
 
 @pytest.mark.integration
+def test_regressor_training_uses_continuous_targets(
+    regression_use_case: UseCase,
+    regression_data_factory: Callable[[int], pd.DataFrame],
+) -> None:
+    rows = (
+        regression_data_factory(20)
+        .sample(frac=1, random_state=5)
+        .reset_index(drop=True)
+    )
+    config = TrainingConfig(
+        model=ModelConfig("rf", {"n_estimators": 5}),
+        feature_selection=FeatureSelectionConfig(enabled=True, n_repeats=2),
+    )
+    result = train_model(
+        regression_use_case, config, rows.iloc[:12], rows.iloc[12:16], rows.iloc[16:]
+    )
+    assert set(result.metrics) >= {"mae", "rmse", "r2"}
+    assert result.threshold is None
+    assert result.calibration_figure is None
+    assert result.feature_selection is not None
+    assert result.fold_importances is not None
+    assert result.fold_importances[0].scorer == "neg_mean_absolute_error"
+
+    rows.loc[:11, "target"] = 3.25
+    constant_result = train_model(
+        regression_use_case,
+        TrainingConfig(model=ModelConfig("dummy", {})),
+        rows.iloc[:12],
+        rows.iloc[12:16],
+        rows.iloc[16:],
+    )
+    predictions = constant_result.trained_pipeline.predict(
+        rows.iloc[16:].loc[:, list(regression_use_case.feature_columns)]
+    )
+    assert predictions.tolist() == pytest.approx([3.25] * 4)
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize("method", ["none", "sigmoid"])
 def test_training_refits_selected_features(
     binary_use_case: UseCase,
@@ -39,7 +77,7 @@ def test_training_refits_selected_features(
     method: str,
 ) -> None:
     config = replace(
-        config_factory(classifier="dt"),
+        config_factory(model_alias="dt"),
         feature_selection=FeatureSelectionConfig(
             enabled=True, threshold=-1.0, n_repeats=1
         ),
@@ -57,7 +95,7 @@ def test_training_refits_selected_features(
     )
     assert result.feature_selection is not None
     assert result.feature_names_out == list(result.feature_selection.selected)
-    assert result.classifier_config["max_depth"] == 2
+    assert result.model_config["max_depth"] == 2
     assert len(result.fold_importances or []) == (1 if method == "none" else 3)
     assert result.trained_pipeline.predict_proba(
         data.iloc[70:].loc[:, list(binary_use_case.feature_columns)]
@@ -74,7 +112,7 @@ def test_train_returns_valid_result_for_supported_classifier(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(logging.INFO)
-    cfg = config_factory(classifier=classifier)
+    cfg = config_factory(model_alias=classifier)
     train_df = temporal_sample_training_df.iloc[:6]
     test_df = temporal_sample_training_df.iloc[6:]
     result = train_model(
@@ -90,7 +128,7 @@ def test_train_returns_valid_result_for_supported_classifier(
     assert len(result.feature_names_out) > len(result.feature_names_in)
     log_messages = [
         "Prepared training data:",
-        "Starting model fit",
+        "Starting fit for model",
         "Model pipeline fit completed",
         "Selecting decision threshold",
         "Selected decision threshold",
@@ -123,9 +161,9 @@ def test_train_rejects_unknown_classifier(
     temporal_sample_training_df: pd.DataFrame,
 ) -> None:
 
-    cfg = config_factory(classifier="invalid")
+    cfg = config_factory(model_alias="invalid")
 
-    with pytest.raises(ValueError, match="Unknown classifier"):
+    with pytest.raises(ValueError, match="Unknown model alias"):
         train_df = temporal_sample_training_df.iloc[:6]
         test_df = temporal_sample_training_df.iloc[6:]
         train_model(
@@ -143,7 +181,7 @@ def test_train_returns_reproducible_metrics_for_same_input(
     config_factory: Callable[..., TrainingConfig],
     temporal_sample_training_df: pd.DataFrame,
 ) -> None:
-    cfg = config_factory(classifier="dt")
+    cfg = config_factory(model_alias="dt")
 
     # Train twice with identical inputs to verify deterministic results.
     train_df = temporal_sample_training_df.iloc[:6]
@@ -173,7 +211,7 @@ def test_train_uses_override_and_declared_feature_columns(
     config_factory: Callable[..., TrainingConfig],
     sample_training_df: pd.DataFrame,
 ) -> None:
-    cfg = config_factory(classifier="dt")
+    cfg = config_factory(model_alias="dt")
     dated_df = sample_training_df.copy()
     dated_df["reference_date"] = pd.date_range("2026-01-01", periods=len(dated_df))
     dated_df["customer_id"] = range(len(dated_df))
@@ -187,7 +225,7 @@ def test_train_uses_override_and_declared_feature_columns(
         model_params_override={"max_depth": 2},
     )
 
-    assert result.classifier_config["max_depth"] == 2
+    assert result.model_config["max_depth"] == 2
     assert result.feature_names_in == list(binary_use_case.feature_columns)
     assert "reference_date" not in result.feature_names_in
     assert "customer_id" not in result.feature_names_in
@@ -199,7 +237,7 @@ def test_train_rejects_missing_use_case_feature(
     config_factory: Callable[..., TrainingConfig],
     sample_training_df: pd.DataFrame,
 ) -> None:
-    cfg = config_factory(classifier="dt")
+    cfg = config_factory(model_alias="dt")
     train_df = sample_training_df.drop(columns="age")
 
     with pytest.raises(
@@ -223,8 +261,8 @@ def test_train_fits_time_aware_calibrated_classifier(
     config_factory: Callable[..., TrainingConfig],
     sample_training_df: pd.DataFrame,
 ) -> None:
-    cfg = config_factory(classifier="rf")
-    cfg.model.classifier_params = {"n_estimators": 5}
+    cfg = config_factory(model_alias="rf")
+    cfg.model.model_params = {"n_estimators": 5}
     train_df = pd.concat([sample_training_df] * 8, ignore_index=True)
     train_df["reference_date"] = pd.date_range(
         "2026-01-01",
@@ -245,7 +283,7 @@ def test_train_fits_time_aware_calibrated_classifier(
     assert result.trained_pipeline.n_jobs == 2
     assert (
         result.trained_pipeline.calibrated_classifiers_[0]
-        .estimator.named_steps["classifier"]
+        .estimator.named_steps["model"]
         .n_jobs
         == 1
     )
@@ -260,7 +298,7 @@ def test_train_uses_job_budget_for_uncalibrated_classifier(
     config_factory: Callable[..., TrainingConfig],
     temporal_sample_training_df: pd.DataFrame,
 ) -> None:
-    cfg = config_factory(classifier="rf")
+    cfg = config_factory(model_alias="rf")
     train_df = temporal_sample_training_df.iloc[:6]
     test_df = temporal_sample_training_df.iloc[6:]
 
@@ -273,9 +311,9 @@ def test_train_uses_job_budget_for_uncalibrated_classifier(
         n_jobs=2,
     )
 
-    classifier = result.trained_pipeline.named_steps["classifier"]
+    classifier = result.trained_pipeline.named_steps["model"]
     assert classifier.n_jobs == 2
-    assert result.classifier_config["n_jobs"] == 2
+    assert result.model_config["n_jobs"] == 2
 
 
 @pytest.mark.integration
@@ -285,11 +323,11 @@ def test_train_fits_once_and_selects_threshold_from_validation(
     config_factory: Callable[..., TrainingConfig],
     temporal_sample_training_df: pd.DataFrame,
 ) -> None:
-    cfg = config_factory(classifier="dt")
+    cfg = config_factory(model_alias="dt")
     train_df = temporal_sample_training_df.iloc[:6]
     test_df = temporal_sample_training_df.iloc[6:]
-    fit_spy = Mock(wraps=model_training.fit_estimator_with_calibration)
-    monkeypatch.setattr(model_training, "fit_estimator_with_calibration", fit_spy)
+    fit_spy = Mock(wraps=model_training.fit_estimator)
+    monkeypatch.setattr(model_training, "fit_estimator", fit_spy)
 
     result = train_model(
         config=cfg,

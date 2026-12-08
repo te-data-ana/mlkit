@@ -84,7 +84,7 @@ def prepare_uci_snapshot(
         snapshot_dir: Directory containing feature, target and optional ID tables.
         output_path: Destination Parquet file.
         target_mappings: Explicit value mappings keyed by normalized target name.
-        use_case: Optional single-target classification contract for validation.
+        use_case: Optional single-target use-case contract for validation.
         deduplicate: Remove exact duplicate source rows after validation.
 
     Raises:
@@ -131,11 +131,11 @@ def prepare_uci_snapshot(
             raise ValueError(f"Target '{column}' contains missing or unmapped values.")
         targets[column] = values.map(mapping)
 
-    if use_case is not None:
+    if use_case is not None and use_case.task == "classification":
         target = targets[use_case.target_column]
-        if target.isna().any() or not target.isin(use_case.target_classes).all():
+        if target.isna().any() or not target.isin(use_case.class_labels).all():
             raise ValueError(
-                f"Use-case target labels must be among {use_case.target_classes}."
+                f"Use-case target labels must be among {use_case.class_labels}."
             )
     frame = pd.concat([table.reset_index(drop=True) for table in tables], axis=1)
     if use_case is not None:

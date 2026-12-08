@@ -10,10 +10,32 @@ from sklearn.base import BaseEstimator
 
 from mlkit.config.schemas import TrainingConfig, TrainingSeedOverrides, TuningConfig
 from mlkit.training import model_training, tuning
-from mlkit.training.calibration import make_cv_splits, make_stratified_random_cv_splits
+from mlkit.training.cross_validation import (
+    make_cv_splits,
+    make_stratified_random_cv_splits,
+)
 from mlkit.training.model_training import train_model
 from mlkit.training.tuning import optimize_hyperparameters
 from mlkit.use_cases import UseCase
+
+
+@pytest.mark.unit
+def test_regression_random_cv_is_seeded_and_disjoint(
+    regression_use_case: UseCase,
+    regression_data_factory: Callable[[int], pd.DataFrame],
+) -> None:
+    frame = regression_data_factory(40)
+    folds = make_cv_splits(regression_use_case, frame, n_splits=4, random_state=12)
+    again = make_cv_splits(regression_use_case, frame, n_splits=4, random_state=12)
+    assert len(folds) == 4
+    for (train, test), (other_train, other_test) in zip(folds, again):
+        assert set(train).isdisjoint(test)
+        assert set(train) | set(test) == set(range(len(frame)))
+        np.testing.assert_array_equal(train, other_train)
+        np.testing.assert_array_equal(test, other_test)
+    assert sorted(np.concatenate([test for _, test in folds]).tolist()) == list(
+        range(len(frame))
+    )
 
 
 @pytest.mark.unit
@@ -61,9 +83,9 @@ def test_training_threshold_holdout_and_random_calibration(
     data = pd.concat([temporal_sample_training_df] * 8, ignore_index=True)
     train, test = data.iloc[:60], data.iloc[60:]
     config = replace(
-        config_factory(classifier="dt"),
+        config_factory(model_alias="dt"),
         random_state=17,
-        seed_overrides=TrainingSeedOverrides(training=23, classifier=31),
+        seed_overrides=TrainingSeedOverrides(training=23, model=31),
     )
     use_case = replace(
         binary_use_case, time_column=None, split_strategy="stratified_random"
@@ -71,13 +93,13 @@ def test_training_threshold_holdout_and_random_calibration(
     fit_df, validation_df = train.iloc[:48], train.iloc[48:]
     assert set(fit_df.index).isdisjoint(validation_df.index)
     calls = []
-    original = model_training.fit_estimator_with_calibration
+    original = model_training.fit_estimator
 
     def track_fit(**kwargs: Any) -> BaseEstimator:
         calls.append((set(kwargs["train_df"].index), kwargs["random_state"]))
         return original(**kwargs)
 
-    monkeypatch.setattr(model_training, "fit_estimator_with_calibration", track_fit)
+    monkeypatch.setattr(model_training, "fit_estimator", track_fit)
     result = train_model(
         use_case=use_case,
         config=config,
@@ -87,7 +109,7 @@ def test_training_threshold_holdout_and_random_calibration(
         calibration_method="sigmoid",
     )
     assert calls == [(set(fit_df.index), 23)]
-    assert result.classifier_config["random_state"] == 31
+    assert result.model_config["random_state"] == 31
     assert calls[0][0].isdisjoint(validation_df.index)
     assert result.threshold_data == "validation split"
     assert 0 <= result.threshold <= 1
@@ -103,9 +125,9 @@ def test_random_tuning_without_time_column(
     data = pd.concat([temporal_sample_training_df] * 8, ignore_index=True)
     data = data.drop(columns="reference_date")
     config = replace(
-        config_factory(classifier="dt"),
+        config_factory(model_alias="dt"),
         random_state=17,
-        seed_overrides=TrainingSeedOverrides(training=23, classifier=31),
+        seed_overrides=TrainingSeedOverrides(training=23, model=31),
         tuning=TuningConfig(n_trials=2, n_splits=2),
     )
     sampler = Mock(wraps=tuning.optuna.samplers.TPESampler)

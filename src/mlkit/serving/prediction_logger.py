@@ -57,7 +57,7 @@ class PredictionLogger:
             model_alias=prediction.metadata.model_alias,
             model_version=prediction.metadata.model_version,
             features=self._feature_mapping(features) if flag_features else None,
-            predicted_class=prediction.predicted_class,
+            predicted_value=prediction.predicted_value,
             predicted_probabilities=prediction.predicted_probabilities,
             threshold=prediction.metadata.model_threshold,
         )

@@ -18,7 +18,7 @@ from sklearn.calibration import CalibratedClassifierCV
 
 import mlkit.tracking.mlflow as tracking
 from mlkit.config.schemas import FeatureSelectionConfig, ShapConfig, TrainingConfig
-from mlkit.models import build_classifier_pipeline, create_model
+from mlkit.models import build_model_pipeline, create_model
 from mlkit.models.features import IdentityFeatureBuilder
 from mlkit.tracking import log_shap_plots
 from mlkit.training import TrainingResult
@@ -38,7 +38,7 @@ def test_training_run_logs_card_and_publishes_manifest(
 ) -> None:
     config = config_factory()
     result = mock_training_result
-    result.classifier_config = {"model_name": "LogisticRegression"}
+    result.model_config = {"model_name": "LogisticRegression"}
     result.metrics = {
         name: 0.8
         for name in (
@@ -167,7 +167,7 @@ def test_selected_model_and_shap_artifacts_round_trip(
     mlflow_test_setup: dict[str, object],
 ) -> None:
     config = replace(
-        config_factory(classifier="dt"),
+        config_factory(model_alias="dt"),
         calibration=replace(config_factory().calibration, method="sigmoid"),
         feature_selection=FeatureSelectionConfig(
             enabled=True, threshold=-1.0, n_repeats=1
@@ -244,10 +244,10 @@ def test_shap_logging_handles_all_classes_and_closes_figures(
         config=config,
     )
     assert [call.kwargs["class_label"] for call in generate.call_args_list] == list(
-        multiclass_use_case.target_classes
+        multiclass_use_case.class_labels
     )
     assert all(call.kwargs["max_samples"] == 25 for call in generate.call_args_list)
-    assert log_figure.call_count == 2 * len(multiclass_use_case.target_classes)
+    assert log_figure.call_count == 2 * len(multiclass_use_case.class_labels)
     assert log_figure.call_args_list[0].args[1] == "shap/class_0_fold_0.png"
     assert all(not plt.fignum_exists(figure.number) for figure in figures)
     set_tag.assert_called_with("shap_status", "complete")
@@ -365,7 +365,7 @@ def test_log_experiment_result_logs_metrics_parameters_model_and_artifacts(
     monkeypatch.setattr(tracking.mlflow, "log_dict", MagicMock())
     monkeypatch.setattr(tracking.mlflow, "log_figure", mock_log_figure)
 
-    mock_training_result.classifier_config["random_state"] = 42
+    mock_training_result.model_config["random_state"] = 42
     config = config_factory()
     config = replace(
         config,
@@ -482,6 +482,8 @@ def test_log_experiment_result_trusts_selected_use_case_feature_builder(
     feature_builder_factory = MagicMock(return_value=IdentityFeatureBuilder())
     use_case = UseCase(
         name="alternate",
+        description="Alternate use case",
+        task="classification",
         target_column="label",
         time_column="event_date",
         feature_schema=InputFeatures,
@@ -532,7 +534,7 @@ def test_logged_calibrated_model_can_be_reloaded(
     mlflow_test_setup: dict[str, object],
 ) -> None:
     use_case = binary_use_case
-    config = config_factory(classifier="lr")
+    config = config_factory(model_alias="lr")
     config.calibration.n_splits = 2
     config.calibration.method = method
     train_df = sample_training_df.copy()
@@ -545,13 +547,14 @@ def test_logged_calibrated_model_can_be_reloaded(
         "2026-03-22",
         periods=len(test_df),
     )
-    classifier, classifier_config = create_model(
-        model_alias=config.model.classifier,
-        model_params=config.model.classifier_params,
+    classifier, model_config = create_model(
+        task=use_case.task,
+        model_alias=config.model.model_alias,
+        model_params=config.model.model_params,
         n_jobs=1,
     )
-    pipeline = build_classifier_pipeline(
-        classifier=classifier,
+    pipeline = build_model_pipeline(
+        model=classifier,
         feature_builder=use_case.build_feature_builder(),
         num_impute_strategy=config.preprocessing.numeric_impute_strategy,
         cat_impute_strategy=config.preprocessing.categorical_impute_strategy,
@@ -569,7 +572,7 @@ def test_logged_calibrated_model_can_be_reloaded(
     result = TrainingResult(
         trained_pipeline=fitted_model,
         metrics={"roc_auc": 0.8},
-        classifier_config=classifier_config,
+        model_config=model_config,
         feature_names_in=list(use_case.feature_columns),
         feature_names_out=(
             fitted_pipeline.named_steps["preprocessor"].get_feature_names_out().tolist()

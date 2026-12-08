@@ -7,8 +7,26 @@ from mlkit.tracking.promotion import PromotionDecision, PromotionService
 
 
 @pytest.mark.unit
+def test_regression_promotion_minimizes_mae_and_rejects_nonfinite() -> None:
+    service = PromotionService()
+    common = {
+        "task": "regression",
+        "champion_metrics": {"mae": 5},
+        "metric_weights": {"mae": 1.0},
+        "min_delta": 0.5,
+    }
+    assert service.evaluate_candidate(candidate_metrics={"mae": 4}, **common).promote
+    assert not service.evaluate_candidate(
+        candidate_metrics={"mae": 4.5}, **common
+    ).promote
+    with pytest.raises(ValueError):
+        service.evaluate_candidate(candidate_metrics={"mae": float("nan")}, **common)
+
+
+@pytest.mark.unit
 def test_weighted_promotion_allows_first_champion() -> None:
-    decision = PromotionService().evaluate_weighted_candidate(
+    decision = PromotionService().evaluate_candidate(
+        task="classification",
         candidate_metrics={"roc_auc": 0.8},
         champion_metrics=None,
         metric_weights={"roc_auc": 1.0},
@@ -32,19 +50,20 @@ def test_weighted_promotion_requires_strict_score_improvement() -> None:
         "min_delta": 0.1,
     }
 
-    equal_decision = service.evaluate_weighted_candidate(**common)
+    equal_decision = service.evaluate_candidate(task="classification", **common)
     assert not equal_decision.promote
     assert equal_decision.score_delta == pytest.approx(0.1)
 
-    above_decision = service.evaluate_weighted_candidate(
-        **(common | {"min_delta": 0.099})
+    above_decision = service.evaluate_candidate(
+        task="classification", **(common | {"min_delta": 0.099})
     )
     assert above_decision.promote
 
 
 @pytest.mark.unit
 def test_weighted_promotion_rejects_insufficient_improvement() -> None:
-    decision = PromotionService().evaluate_weighted_candidate(
+    decision = PromotionService().evaluate_candidate(
+        task="classification",
         candidate_metrics={"roc_auc": 0.81},
         champion_metrics={"roc_auc": 0.8},
         metric_weights={"roc_auc": 1.0},
@@ -79,7 +98,8 @@ def test_weighted_promotion_rewards_calibration_and_ranking_metrics() -> None:
         "calibration_error": 0.1,
     }
 
-    decision = PromotionService().evaluate_weighted_candidate(
+    decision = PromotionService().evaluate_candidate(
+        task="classification",
         candidate_metrics=candidate_metrics,
         champion_metrics=champion_metrics,
         metric_weights=weights,
@@ -94,7 +114,8 @@ def test_weighted_promotion_rewards_calibration_and_ranking_metrics() -> None:
 
 @pytest.mark.unit
 def test_weighted_promotion_blocks_champion_missing_required_metrics() -> None:
-    decision = PromotionService().evaluate_weighted_candidate(
+    decision = PromotionService().evaluate_candidate(
+        task="classification",
         candidate_metrics={"roc_auc": 0.9, "calibration_error": 0.1},
         champion_metrics={"roc_auc": 0.88},
         metric_weights={"roc_auc": 0.5, "calibration_error": 0.5},

@@ -1,6 +1,8 @@
+import json
 import logging
 import math
 from dataclasses import dataclass
+from typing import Any
 
 import mlflow
 from mlflow import MlflowClient, MlflowException
@@ -9,7 +11,11 @@ from mlflow.entities.model_registry import ModelVersion
 from mlflow.models.model import ModelInfo
 from sklearn.base import BaseEstimator
 
-from mlkit.tracking.manifest import TrainingManifest
+from mlkit.tracking.manifest import (
+    ManifestTraining,
+    TrainingManifest,
+    target_values_snapshot,
+)
 from mlkit.use_cases import UseCase
 
 logger = logging.getLogger(__name__)
@@ -238,10 +244,28 @@ class ModelRegistry:
             expected_use_case=manifest.model.use_case,
         )
         if (
-            run.data.tags.get("target_classes")
-            != ",".join(map(str, manifest.training.target_classes))
-            or run.data.params.get("class_selection_strategy")
-            != manifest.training.class_selection_strategy
+            run.data.tags.get("task") != manifest.training.task
+            or run.data.tags.get("target_column") != manifest.training.target_column
+            or run.data.tags.get("target_values")
+            != json.dumps(
+                manifest.training.target_values, sort_keys=True, separators=(",", ":")
+            )
+            or (
+                manifest.training.task == "regression"
+                and (
+                    "num_classes" in run.data.tags
+                    or "class_selection_strategy" in run.data.params
+                )
+            )
+            or (
+                manifest.training.task == "classification"
+                and (
+                    int(run.data.tags.get("num_classes"))
+                    != len(manifest.training.target_values["classes"])
+                    or run.data.params.get("class_selection_strategy")
+                    != manifest.training.class_selection_strategy
+                )
+            )
         ):
             raise ValueError(
                 "Run prediction metadata does not match the training manifest."
@@ -261,20 +285,62 @@ class ModelRegistry:
             return threshold
 
     def validate_multiclass_comparison(
-        self, run_id: str, expected_use_case: str, target_classes: tuple[int, ...]
+        self, run_id: str, expected_use_case: UseCase
     ) -> None:
         """Reject comparisons with a different class contract or metric definition."""
         run = self.client.get_run(run_id=run_id)
         self._ensure_run_use_case(
-            run_id, run.data.tags.get("use_case_name"), expected_use_case
+            run_id=run_id,
+            recorded_use_case=run.data.tags.get("use_case_name"),
+            expected_use_case=expected_use_case.name,
         )
         if (
-            run.data.tags.get("target_classes") != ",".join(map(str, target_classes))
+            run.data.tags.get("task") != "classification"
+            or run.data.tags.get("target_column") != expected_use_case.target_column
+            or run.data.tags.get("target_values")
+            != json.dumps(
+                target_values_snapshot(use_case=expected_use_case),
+                sort_keys=True,
+                separators=(",", ":"),
+            )
+            or int(run.data.tags.get("num_classes"))
+            != len(expected_use_case.class_labels)
             or run.data.params.get("class_metric_profile") != "macro_ovr"
         ):
             raise ValueError(
                 "Champion model has incompatible multiclass evaluation metadata."
             )
+
+    def validate_regression_comparison(
+        self,
+        run_id: str,
+        expected_use_case: UseCase,
+        split_name: str,
+        split_metadata: dict[str, Any],
+    ) -> None:
+        """Reject comparisons to a different use case or task."""
+        run = self.client.get_run(run_id=run_id)
+        self._ensure_run_use_case(
+            run_id=run_id,
+            recorded_use_case=run.data.tags.get("use_case_name"),
+            expected_use_case=expected_use_case.name,
+        )
+        if (
+            run.data.tags.get("task") != "regression"
+            or run.data.tags.get("target_column") != expected_use_case.target_column
+            or run.data.tags.get("target_values")
+            != json.dumps(
+                target_values_snapshot(expected_use_case),
+                sort_keys=True,
+                separators=(",", ":"),
+            )
+        ):
+            raise ValueError("Champion model has incompatible regression metadata.")
+        if run.data.tags.get("split_name") != split_name or any(
+            run.data.params.get(key) != str(value)
+            for key, value in split_metadata.items()
+        ):
+            raise ValueError("Champion model has incompatible split metadata.")
 
     def load_registered_model(
         self,
@@ -332,9 +398,11 @@ class ModelRegistry:
                 )
             if (
                 manifest.model.use_case != expected_use_case.name
-                or manifest.training.target_classes != expected_use_case.target_classes
-                or manifest.training.class_selection_strategy
-                != expected_use_case.class_selection_strategy
+                or manifest.training
+                != ManifestTraining.from_use_case(
+                    use_case=expected_use_case,
+                    threshold=manifest.training.threshold,
+                )
             ):
                 raise ValueError("Training manifest does not match the use case.")
         run = self.client.get_run(run_id=model_version_object.run_id)
@@ -346,16 +414,34 @@ class ModelRegistry:
                 recorded_use_case=run.data.tags.get("use_case_name"),
                 expected_use_case=expected_use_case.name,
             )
+        if run.data.tags.get("task") != expected_use_case.task:
+            raise ValueError("Registered model task does not match the use case.")
+        if run.data.tags.get(
+            "target_column"
+        ) != expected_use_case.target_column or run.data.tags.get(
+            "target_values"
+        ) != json.dumps(
+            target_values_snapshot(expected_use_case),
+            sort_keys=True,
+            separators=(",", ":"),
+        ):
+            raise ValueError(
+                "Registered model target contract does not match the use case."
+            )
         strategy = run.data.params.get("class_selection_strategy")
         if strategy != expected_use_case.class_selection_strategy:
             raise ValueError(
                 "Registered model class selection strategy is missing or "
                 "incompatible with the selected use case."
             )
-        if strategy == "argmax":
-            if "class_threshold" in run.data.params or run.data.tags.get(
-                "target_classes"
-            ) != ",".join(map(str, expected_use_case.target_classes)):
+        if expected_use_case.task == "regression":
+            if "class_threshold" in run.data.params:
+                raise ValueError("Regression model must not declare a threshold.")
+            threshold = None
+        elif strategy == "argmax":
+            if "class_threshold" in run.data.params or int(
+                run.data.tags.get("num_classes")
+            ) != len(expected_use_case.class_labels):
                 raise ValueError("Registered model has invalid multiclass metadata.")
             threshold = None
         else:

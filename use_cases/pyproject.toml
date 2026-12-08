@@ -1,6 +1,6 @@
 [project]
 name = "mlkit-use-cases"
-version = "0.4.0"
+version = "0.5.0"
 description = "Use-case-specific contracts and feature implementations for mlkit."
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -9,6 +9,7 @@ dependencies = [
 
 [project.entry-points."mlkit.use_cases"]
 churn = "use_cases.churn:CHURN_USE_CASE"
+concrete = "use_cases.concrete:CONCRETE_USE_CASE"
 diabetes = "use_cases.diabetes:DIABETES_USE_CASE"
 iot_network = "use_cases.iot_network:IOT_NETWORK_USE_CASE"
 mushroom = "use_cases.mushroom:MUSHROOM_USE_CASE"

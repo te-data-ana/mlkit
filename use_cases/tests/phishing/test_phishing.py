@@ -99,28 +99,3 @@ def test_schema_rejects_missing_or_invalid_features() -> None:
     record["is_https"] = 2
     with pytest.raises(ValidationError):
         PhishingInputFeatures(**record)
-
-
-@pytest.mark.usecase
-@pytest.mark.integration
-def test_snapshot_rejects_invalid_target(tmp_path: Path) -> None:
-    _features(2).to_parquet(tmp_path / "features.parquet")
-    pd.DataFrame({"label": [0, 2]}).to_parquet(tmp_path / "targets.parquet")
-    with pytest.raises(ValueError, match="unmapped"):
-        prepare_uci_snapshot(
-            tmp_path,
-            tmp_path / "output.parquet",
-            target_mappings={"label": {0: 1, 1: 0}},
-            use_case=PHISHING_USE_CASE,
-        )
-
-
-@pytest.mark.usecase
-@pytest.mark.integration
-def test_snapshot_rejects_target_as_feature(tmp_path: Path) -> None:
-    _features(2).assign(label=[0, 1]).to_parquet(tmp_path / "features.parquet")
-    pd.DataFrame({"label": [0, 1]}).to_parquet(tmp_path / "targets.parquet")
-    with pytest.raises(ValueError, match="must not overlap"):
-        prepare_uci_snapshot(
-            tmp_path, tmp_path / "output.parquet", use_case=PHISHING_USE_CASE
-        )

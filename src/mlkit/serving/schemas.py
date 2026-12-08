@@ -1,31 +1,39 @@
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, create_model
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, create_model
+
+from mlkit.use_cases import UseCase
 
 Probability = Annotated[float, Field(ge=0.0, le=1.0, allow_inf_nan=False)]
 
 
-def prediction_response_schema(
-    time_column: str, target_classes: tuple[int, ...] = (0, 1)
-) -> type[BaseModel]:
+def prediction_response_schema(use_case: UseCase) -> type[BaseModel]:
     """Create the API response schema for a use case's timestamp field.
 
     Args:
-        time_column: Name of the timestamp field.
-        target_classes: Classes for prediction.
+        use_case: Task, timestamp and target contract.
 
     Returns:
         Response schema class.
     """
-    prediction_fields = {
-        "predicted_class": (Literal.__getitem__(target_classes), ...),
-        "predicted_probabilities": (dict[str, Probability], ...),
-    }
+    prediction_fields = (
+        {
+            "predicted_value": (
+                Literal.__getitem__(use_case.target_values.classes),
+                ...,
+            ),
+            "predicted_probabilities": (dict[str, Probability], ...),
+        }
+        if use_case.task == "classification"
+        else {
+            "predicted_value": (use_case.target_values.annotation, ...),
+        }
+    )
     return create_model(
-        f"PredictionResponse_{time_column}",
+        f"PredictionResponse_{use_case.event_time_column}",
         **{
-            time_column: (datetime, ...),
+            use_case.event_time_column: (datetime, ...),
             **prediction_fields,
             "metadata": (dict[str, Any], ...),
         },
@@ -48,11 +56,13 @@ class BaseInferenceEvent(BaseModel):
 
 
 class PredictionEvent(BaseInferenceEvent):
-    """Prediction event containing all class probabilities."""
+    """Prediction event with optional classification probabilities."""
 
     event: Literal["prediction"] = "prediction"
-    predicted_class: int
-    predicted_probabilities: dict[str, Probability]
+    predicted_value: (
+        StrictInt | Annotated[float, Field(strict=True, allow_inf_nan=False)]
+    )
+    predicted_probabilities: dict[str, Probability] | None = None
     threshold: float | None = Field(default=None, ge=0.0, le=1.0)
 
 

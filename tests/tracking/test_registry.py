@@ -1,11 +1,23 @@
+import json
 from dataclasses import replace
 from unittest.mock import Mock
 
 import pytest
 from mlflow.exceptions import MlflowException
 
+from mlkit.tracking.manifest import target_values_snapshot
 from mlkit.tracking.registry import ModelRegistry
-from mlkit.use_cases import UseCase
+from mlkit.use_cases import ClassTargetValues, UseCase
+
+
+def target_tags(use_case: UseCase) -> dict[str, str]:
+    return {
+        "task": use_case.task,
+        "target_column": use_case.target_column,
+        "target_values": json.dumps(
+            target_values_snapshot(use_case), sort_keys=True, separators=(",", ":")
+        ),
+    }
 
 
 @pytest.mark.unit
@@ -27,7 +39,7 @@ def test_manifest_rejects_logged_model_identity_mismatch(
 
 @pytest.mark.unit
 def test_manifest_rejects_changed_run_threshold(
-    registry: ModelRegistry, training_manifest_factory
+    registry: ModelRegistry, training_manifest_factory, binary_use_case: UseCase
 ) -> None:
     manifest = training_manifest_factory()
     registry.client.get_logged_model.return_value.source_run_id = manifest.run.run_id
@@ -35,7 +47,11 @@ def test_manifest_rejects_changed_run_threshold(
         manifest.model.model_reference.model_uri
     )
     run = registry.client.get_run.return_value
-    run.data.tags = {"use_case_name": manifest.model.use_case, "target_classes": "0,1"}
+    run.data.tags = {
+        "use_case_name": manifest.model.use_case,
+        "num_classes": "2",
+        **target_tags(binary_use_case),
+    }
     run.data.params = {"class_selection_strategy": "max_f1", "class_threshold": "0.9"}
     with pytest.raises(ValueError, match="threshold does not match"):
         registry.validate_manifest_identity(manifest)
@@ -43,25 +59,26 @@ def test_manifest_rejects_changed_run_threshold(
 
 @pytest.mark.unit
 def test_multiclass_comparison_requires_matching_metric_contract(
-    registry: ModelRegistry,
+    registry: ModelRegistry, multiclass_use_case: UseCase
 ) -> None:
     registry.client.get_run.return_value.data.tags = {
         "use_case_name": "multi_uc",
-        "target_classes": "0,1,2",
+        "num_classes": "3",
+        **target_tags(multiclass_use_case),
     }
     registry.client.get_run.return_value.data.params = {
         "class_metric_profile": "macro_ovr"
     }
     registry.validate_multiclass_comparison(
         run_id="run",
-        expected_use_case="multi_uc",
-        target_classes=(0, 1, 2),
+        expected_use_case=multiclass_use_case,
     )
     with pytest.raises(ValueError, match="incompatible multiclass"):
         registry.validate_multiclass_comparison(
             run_id="run",
-            expected_use_case="multi_uc",
-            target_classes=(0, 2, 1),
+            expected_use_case=replace(
+                multiclass_use_case, target_values=ClassTargetValues((0, 2, 1))
+            ),
         )
 
 
@@ -138,6 +155,7 @@ def test_registry_loads_registered_alias_with_its_threshold(
     registry.load_model_by_version = Mock(return_value=model)
     registry.client.get_run.return_value.data.tags = {
         "use_case_name": "binary_uc",
+        **target_tags(binary_use_case),
     }
     registry.client.get_run.return_value.data.params = {
         "class_selection_strategy": "max_f1",
@@ -175,6 +193,7 @@ def test_registry_loads_registered_version_with_its_threshold(
     registry.load_model_by_version = Mock(return_value=model)
     registry.client.get_run.return_value.data.tags = {
         "use_case_name": "binary_uc",
+        **target_tags(binary_use_case),
     }
     registry.client.get_run.return_value.data.params = {
         "class_selection_strategy": "max_f1",
@@ -217,7 +236,11 @@ def test_registry_loads_manifest_with_one_version_and_run_lookup(
     logged.source_run_id = manifest.run.run_id
     logged.model_uri = manifest.model.model_reference.model_uri
     run = registry.client.get_run.return_value
-    run.data.tags = {"use_case_name": binary_use_case.name, "target_classes": "0,1"}
+    run.data.tags = {
+        "use_case_name": binary_use_case.name,
+        "num_classes": "2",
+        **target_tags(binary_use_case),
+    }
     run.data.params = {"class_selection_strategy": "max_f1", "class_threshold": "0.5"}
 
     loaded = registry.load_registered_model(
@@ -295,7 +318,11 @@ def test_registry_rejects_manifest_threshold_mismatch_before_loading(
     logged.source_run_id = manifest.run.run_id
     logged.model_uri = manifest.model.model_reference.model_uri
     run = registry.client.get_run.return_value
-    run.data.tags = {"use_case_name": binary_use_case.name, "target_classes": "0,1"}
+    run.data.tags = {
+        "use_case_name": binary_use_case.name,
+        "num_classes": "2",
+        **target_tags(binary_use_case),
+    }
     run.data.params = {"class_selection_strategy": "max_f1", "class_threshold": "0.9"}
 
     with pytest.raises(ValueError, match="threshold does not match"):
@@ -320,7 +347,8 @@ def test_registry_loads_multiclass_strategy(
     registry.load_model_by_version = Mock(return_value=object())
     registry.client.get_run.return_value.data.tags = {
         "use_case_name": "multi_uc",
-        "target_classes": "0,1,2",
+        "num_classes": "3",
+        **target_tags(multiclass_use_case),
     }
     registry.client.get_run.return_value.data.params = {
         "class_selection_strategy": "argmax"
@@ -351,7 +379,10 @@ def test_registry_rejects_invalid_class_selection_metadata(
 ) -> None:
     registry.get_model_version = Mock(return_value=Mock(version="7", run_id="run-7"))
     registry.load_model_by_version = Mock()
-    registry.client.get_run.return_value.data.tags = {"use_case_name": "binary_uc"}
+    registry.client.get_run.return_value.data.tags = {
+        "use_case_name": "binary_uc",
+        **target_tags(binary_use_case),
+    }
     registry.client.get_run.return_value.data.params = params
     with pytest.raises(ValueError, match="strategy|threshold"):
         registry.load_registered_model(
@@ -368,14 +399,18 @@ def test_registry_rejects_inconsistent_multiclass_metadata(
     registry: ModelRegistry,
 ) -> None:
     registry.get_model_version = Mock(return_value=Mock(version="7", run_id="run-7"))
-    registry.client.get_run.return_value.data.tags = {"use_case_name": "multi_uc"}
+    registry.client.get_run.return_value.data.tags = {
+        "use_case_name": "multi_uc",
+        "num_classes": "3",
+        **target_tags(multiclass_use_case),
+    }
     registry.client.get_run.return_value.data.params = {
         "class_selection_strategy": "argmax",
-        "target_classes": "2,1,0",
+        "class_threshold": "0.3",
     }
     with pytest.raises(ValueError, match="multiclass metadata"):
         registry.load_registered_model(
-            model_name="students-model",
+            model_name="multi_uc-model",
             expected_use_case=multiclass_use_case,
             model_version=7,
         )
