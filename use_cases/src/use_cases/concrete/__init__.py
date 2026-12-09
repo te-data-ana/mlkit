@@ -18,7 +18,7 @@ CONCRETE_USE_CASE = UseCase(
     feature_builder_factory=IdentityFeatureBuilder,
     split_strategy="random",
     target_values=ContinuousTargetValues(
-        Annotated[float, Field(ge=0, allow_inf_nan=False)]
+        Annotated[float, Field(gt=0, allow_inf_nan=False)]
     ),
 )
 

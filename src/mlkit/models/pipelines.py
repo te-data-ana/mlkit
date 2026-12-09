@@ -3,7 +3,10 @@
 from sklearn.base import BaseEstimator
 from sklearn.pipeline import Pipeline
 
+from mlkit.config.schemas import TargetTransformConfig
+
 from .preprocessing import create_preprocessor
+from .target_transform import wrap_target_transform
 
 
 def _requires_scaling(estimator: BaseEstimator) -> bool:
@@ -33,6 +36,7 @@ def build_model_pipeline(
     feature_builder: BaseEstimator,
     num_impute_strategy: str = "median",
     cat_impute_strategy: str = "most_frequent",
+    target_transform: TargetTransformConfig | None = None,
 ) -> Pipeline:
     """Build a feature-engineering, preprocessing, and model pipeline.
 
@@ -41,6 +45,7 @@ def build_model_pipeline(
         feature_builder: Use-case-specific feature transformer.
         num_impute_strategy: Imputation strategy for numeric columns.
         cat_impute_strategy: Imputation strategy for categorical columns.
+        target_transform: Optional regression target transformation.
 
     Returns:
         Pipeline containing feature engineering, preprocessing, and the
@@ -58,6 +63,11 @@ def build_model_pipeline(
         steps=[
             ("features", feature_builder),
             ("preprocessor", preprocessor),
-            ("model", model),
+            (
+                "model",
+                wrap_target_transform(
+                    model, target_transform or TargetTransformConfig()
+                ),
+            ),
         ]
     )

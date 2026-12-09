@@ -216,6 +216,7 @@ def train_model(
             feature_builder=use_case.build_feature_builder(),
             num_impute_strategy=config.preprocessing.numeric_impute_strategy,
             cat_impute_strategy=config.preprocessing.categorical_impute_strategy,
+            target_transform=config.target_transform,
         )
         feature_selection = None
         fold_importances = None

@@ -236,6 +236,7 @@ def optimize_hyperparameters(
                 feature_builder=use_case.build_feature_builder(),
                 num_impute_strategy=config.preprocessing.numeric_impute_strategy,
                 cat_impute_strategy=config.preprocessing.categorical_impute_strategy,
+                target_transform=config.target_transform,
             )
             fold_train_features = train_features.iloc[train_indices]
             fold_validation_features = train_features.iloc[validation_indices]

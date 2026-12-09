@@ -1,8 +1,10 @@
 from dataclasses import dataclass
+from html import escape
 from textwrap import dedent
 from typing import Any
 
 from mlkit.config.schemas import TrainingConfig
+from mlkit.tracking.target_transform import target_transform_facts
 from mlkit.training import TrainingResult
 from mlkit.use_cases import UseCase
 
@@ -122,6 +124,33 @@ class ModelCardBuilder:
             f"- {feature}" for feature in context.result.feature_names_out
         )
 
+        target_transform_section = ""
+        if regression:
+            labels = {
+                "name": "Transformation",
+                "lower": "Lower Bound",
+                "upper": "Upper Bound",
+                "epsilon": "Epsilon",
+                "forward": "Forward Function",
+                "inverse": "Inverse Function",
+            }
+            rows = []
+            for name, value in target_transform_facts(config.target_transform).items():
+                cell = escape(" ".join(str(value).splitlines())).replace("|", "&#124;")
+                rows.append(f"| {labels[name]} | {cell} |")
+            target_transform_section = "\n".join(
+                [
+                    "## Target Transformation",
+                    "",
+                    "| Property | Value |",
+                    "|----------|-------|",
+                    *rows,
+                    "",
+                    "Predictions and regression metrics are on the original target scale.",
+                    "",
+                ]
+            )
+
         calibration_section = ""
         if not regression:
             calibration_section = dedent(
@@ -214,6 +243,8 @@ Trained on {context.use_case.name} data.
 | Property | Value |
 |----------|-------|
 {split_rows}
+
+{target_transform_section}
 
 ## Model Features
 

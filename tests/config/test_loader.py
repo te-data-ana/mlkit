@@ -18,6 +18,23 @@ def test_load_config_returns_config_and_resolved_path(sample_config_yaml: Path) 
 
 
 @pytest.mark.unit
+def test_load_target_transform_config(sample_config_yaml: Path) -> None:
+    raw = yaml.safe_load(sample_config_yaml.read_text())
+    raw["target_transform"] = {
+        "name": "logit",
+        "lower": -2,
+        "upper": 3,
+        "epsilon": 0.0001,
+    }
+    sample_config_yaml.write_text(yaml.safe_dump(raw))
+    config, _ = load_config(sample_config_yaml)
+    assert config.target_transform.name == "logit"
+    assert config.target_transform.lower == -2
+    assert config.target_transform.upper == 3
+    assert config.target_transform.epsilon == 0.0001
+
+
+@pytest.mark.unit
 def test_promotion_config_rejects_negative_min_delta() -> None:
     with pytest.raises(ValueError, match="min_delta"):
         PromotionConfig(min_delta=-0.1)

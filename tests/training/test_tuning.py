@@ -7,8 +7,14 @@ import numpy as np
 import optuna
 import pandas as pd
 import pytest
+from sklearn.dummy import DummyRegressor
 
-from mlkit.config.schemas import ModelConfig, TrainingConfig, TuningConfig
+from mlkit.config.schemas import (
+    ModelConfig,
+    TargetTransformConfig,
+    TrainingConfig,
+    TuningConfig,
+)
 from mlkit.models import MODEL_CATALOG, create_model
 from mlkit.training import tuning
 from mlkit.training.tuning import (
@@ -35,6 +41,41 @@ def test_optimize_regression_mae(
     )
     assert result.metric == "mae"
     assert result.best_score >= 0
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("name", "targets", "expected"),
+    [
+        ("log1p", [0.0, 3.0, 0.0, 3.0], 1.5),
+        ("log", [1.0, 9.0, 1.0, 9.0], 4.0),
+    ],
+)
+def test_tuning_scores_inverse_transformed_predictions(
+    regression_use_case: UseCase,
+    regression_data_factory: Callable[[int], pd.DataFrame],
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    targets: list[float],
+    expected: float,
+) -> None:
+    rows = regression_data_factory(4)
+    rows["target"] = targets
+    monkeypatch.setattr(
+        tuning,
+        "make_cv_splits",
+        lambda *args, **kwargs: [(np.array([0, 1]), np.array([2, 3]))] * 2,
+    )
+    monkeypatch.setattr(tuning, "create_model", lambda **kwargs: (DummyRegressor(), {}))
+    config = TrainingConfig(
+        model=ModelConfig("dt", {}),
+        tuning=TuningConfig(enabled=True, n_trials=1, n_splits=2, metric="mae"),
+        target_transform=TargetTransformConfig(name=name),
+    )
+    assert (
+        optimize_hyperparameters(regression_use_case, config, rows).best_score
+        == expected
+    )
 
 
 @pytest.mark.integration

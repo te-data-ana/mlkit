@@ -20,6 +20,9 @@ model:
   model_params:
     n_estimators: 100
 
+target_transform:
+  name: log
+
 preprocessing:
   numeric_impute_strategy: median
   categorical_impute_strategy: most_frequent

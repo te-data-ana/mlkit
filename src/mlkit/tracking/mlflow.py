@@ -34,6 +34,7 @@ from mlkit.tracking.manifest import (
     target_values_snapshot,
 )
 from mlkit.tracking.model_card import ModelCardBuilder, ModelCardContext
+from mlkit.tracking.target_transform import target_transform_facts
 from mlkit.training.features import select_feature_columns
 from mlkit.use_cases import UseCase
 
@@ -223,6 +224,15 @@ class TrainingTracker:
                     "model": result.model_config,
                     **(
                         {
+                            "target_transform": target_transform_facts(
+                                config.target_transform
+                            )
+                        }
+                        if use_case.task == "regression"
+                        else {}
+                    ),
+                    **(
+                        {
                             "target_classes": list(use_case.class_labels),
                             "class_selection_strategy": use_case.class_selection_strategy,
                             "threshold": result.threshold,
@@ -400,6 +410,16 @@ def log_experiment_result(
     if use_case.time_column is not None:
         use_case_tags["time_column"] = use_case.time_column
     mlflow.set_tags(use_case_tags)
+    # log target transform if regression
+    if use_case.task == "regression":
+        mlflow.log_params(
+            {
+                f"target_transform_{name}": value
+                for name, value in target_transform_facts(
+                    config.target_transform
+                ).items()
+            }
+        )
     # log preprocessing hyper-parameters
     mlflow.log_params(
         {
@@ -492,6 +512,8 @@ def log_experiment_result(
     ]
     if feature_selection:
         trusted_types.append("mlkit.training.features._SelectedPreprocessor")
+    if config.target_transform.name != "none":
+        trusted_types.append("mlkit.models.target_transform.TargetTransformer")
     model_info = mlflow.sklearn.log_model(
         result.trained_pipeline,
         name="model",

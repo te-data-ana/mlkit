@@ -7,9 +7,15 @@ from unittest.mock import Mock
 import pandas as pd
 import pytest
 from sklearn.calibration import CalibratedClassifierCV
+from sklearn.metrics import mean_absolute_error
 from sklearn.pipeline import Pipeline
 
-from mlkit.config.schemas import FeatureSelectionConfig, ModelConfig, TrainingConfig
+from mlkit.config.schemas import (
+    FeatureSelectionConfig,
+    ModelConfig,
+    TargetTransformConfig,
+    TrainingConfig,
+)
 from mlkit.evaluation import select_f1_threshold
 from mlkit.training import TrainingResult, model_training, train_model
 from mlkit.use_cases import UseCase
@@ -66,6 +72,35 @@ def test_regressor_training_uses_continuous_targets(
         rows.iloc[16:].loc[:, list(regression_use_case.feature_columns)]
     )
     assert predictions.tolist() == pytest.approx([3.25] * 4)
+
+
+@pytest.mark.integration
+def test_transformed_regressor_selection_and_original_scale_metrics(
+    regression_use_case: UseCase,
+    regression_data_factory: Callable[[int], pd.DataFrame],
+) -> None:
+    rows = regression_data_factory(24)
+    config = TrainingConfig(
+        model=ModelConfig("rf", {"n_estimators": 5}),
+        target_transform=TargetTransformConfig(name="log1p"),
+        feature_selection=FeatureSelectionConfig(
+            enabled=True, threshold=-1, n_repeats=1
+        ),
+    )
+    result = train_model(
+        use_case=regression_use_case,
+        config=config,
+        fit_df=rows.iloc[:16],
+        validation_df=rows.iloc[16:20],
+        test_df=rows.iloc[20:],
+    )
+    predictions = result.trained_pipeline.predict(
+        rows.iloc[20:].loc[:, list(regression_use_case.feature_columns)]
+    )
+    assert result.feature_selection is not None
+    assert result.metrics["mae"] == pytest.approx(
+        round(mean_absolute_error(rows.iloc[20:]["target"], predictions), 2)
+    )
 
 
 @pytest.mark.integration

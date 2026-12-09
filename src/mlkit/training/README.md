@@ -25,6 +25,7 @@ The configuration `pipeline/<use_case>/params.yaml` determines the use cases
 * split,
 * model alias and parameters,
 * preprocessing,
+* regression target transformation,
 * tuning,
 * feature selection,
 * calibration,
@@ -57,6 +58,48 @@ selection** uses `validation`, the same cohort potentially used for feature
 selection. The `test` cohort evaluates the combined procedure; repeatedly
 making decisions on the same test cohort can lead to overfitting. The
 `monitoring` cohort is separate.
+
+## Regression target transformations
+
+`target_transform.name` is `none` by default; `log`, `log1p`, `logit`, and
+`custom` are available for regression only. The target transformer is fitted
+within each tuning fold, and predictions are inverse-transformed before tuning
+MAE, feature importance, SHAP, test metrics, batch prediction, and serving.
+The fitted transformer is saved with the model.
+
+```yaml
+target_transform:
+  name: logit
+  lower: 0.0
+  upper: 1.0
+  epsilon: 0.000001
+```
+
+- `log` requires strictly positive targets and uses `exp` as its inverse.
+If an inverse prediction overflows, underflows to zero, or is otherwise
+non-finite, prediction fails rather than returning an invalid value.
+- `log1p` accepts nonnegative targets, including zero, and uses `expm1` as its
+inverse. It does **not** guarantee nonnegative predictions: an estimator can
+predict a negative transformed value.
+- `logit` normalizes the configured finite bounds (default 0 and 1) to the unit
+interval; out-of-range training targets are rejected. Normalized values are
+clipped to `[epsilon, 1-epsilon]` before the logit, so endpoints and nearby values
+are not exactly recoverable. `epsilon` defaults to 0.000001, must be between 0 and
+0.001, and must be large enough that `1 - epsilon` is distinguishable from 1 in
+floating point. The inverse maps predictions to the configured interval;
+floating-point rounding can produce an endpoint.
+
+For `custom`, specify `forward` and `inverse` as `module:function` import
+paths. Both functions must accept and return a finite, two-dimensional
+single-column array of the same shape. They should be numerical inverses.
+For example:
+
+```yaml
+target_transform:
+  name: custom
+  forward: numpy:log1p
+  inverse: numpy:expm1
+```
 
 ## Calibration and class selection
 

@@ -69,6 +69,7 @@ stages:
       - pipeline/concrete/params.yaml:
           - use_case
           - model
+          - target_transform
           - preprocessing
           - training
           - tuning

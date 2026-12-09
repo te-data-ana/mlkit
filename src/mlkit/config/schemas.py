@@ -36,6 +36,51 @@ class PreprocessingConfig:
 
 
 @dataclass(frozen=True)
+class TargetTransformConfig:
+    """Configuration for an optional regression target transformation."""
+
+    name: str = "none"
+    lower: float = 0.0
+    upper: float = 1.0
+    epsilon: float = 1e-6
+    forward: str | None = None
+    inverse: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.name not in {"none", "log", "log1p", "logit", "custom"}:
+            raise ValueError(
+                "target_transform.name must be none, log, log1p, logit, or custom."
+            )
+        for name in ("lower", "upper", "epsilon"):
+            value = getattr(self, name)
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not isfinite(value)
+            ):
+                raise ValueError(f"target_transform.{name} must be a finite number.")
+        if self.lower >= self.upper or not isfinite(self.upper - self.lower):
+            raise ValueError("target_transform bounds must be finite and increasing.")
+        if not 0 < self.epsilon < 0.001 or 1.0 - self.epsilon == 1.0:
+            raise ValueError(
+                "target_transform.epsilon must be between 0 and 0.001 and "
+                "large enough to distinguish 1 - epsilon from 1."
+            )
+        if self.name == "custom":
+            if not all(
+                isinstance(path, str) and ":" in path and all(path.split(":", 1))
+                for path in (self.forward, self.inverse)
+            ):
+                raise ValueError(
+                    "Custom target transforms require module:function forward and inverse paths."
+                )
+        elif self.forward is not None or self.inverse is not None:
+            raise ValueError(
+                "Forward and inverse paths require a custom target transform."
+            )
+
+
+@dataclass(frozen=True)
 class TuningConfig:
     enabled: bool = False
     n_trials: int = 50
@@ -178,6 +223,9 @@ class TrainingConfig:
     random_state: int = 26
     seed_overrides: TrainingSeedOverrides = field(default_factory=TrainingSeedOverrides)
     preprocessing: PreprocessingConfig = field(default_factory=PreprocessingConfig)
+    target_transform: TargetTransformConfig = field(
+        default_factory=TargetTransformConfig
+    )
     tuning: TuningConfig = field(default_factory=TuningConfig)
     feature_selection: FeatureSelectionConfig = field(
         default_factory=FeatureSelectionConfig

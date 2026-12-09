@@ -54,7 +54,7 @@ def test_concrete_fractional_slag_and_continuous_target() -> None:
     del missing["cement"]
     with pytest.raises(ValidationError):
         ConcreteInputFeatures.model_validate(missing)
-    for target in (-1, float("nan"), float("inf")):
+    for target in (-1, 0, float("nan"), float("inf")):
         with pytest.raises(ValidationError):
             CONCRETE_USE_CASE.validate(
                 pd.DataFrame([_record() | {"concrete_compressive_strength": target}])

@@ -1,6 +1,7 @@
+import json
 import logging
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -17,13 +18,142 @@ from pydantic import BaseModel
 from sklearn.calibration import CalibratedClassifierCV
 
 import mlkit.tracking.mlflow as tracking
-from mlkit.config.schemas import FeatureSelectionConfig, ShapConfig, TrainingConfig
+from mlkit.config.schemas import (
+    FeatureSelectionConfig,
+    ModelConfig,
+    ShapConfig,
+    TargetTransformConfig,
+    TrainingConfig,
+)
 from mlkit.models import build_model_pipeline, create_model
 from mlkit.models.features import IdentityFeatureBuilder
 from mlkit.tracking import log_shap_plots
 from mlkit.training import TrainingResult
 from mlkit.training.model_training import train_model
 from mlkit.use_cases import UseCase
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("transform", "expected_facts", "expected_rows"),
+    [
+        (
+            TargetTransformConfig(name="none"),
+            {"name": "none"},
+            ["| Transformation | none |"],
+        ),
+        (
+            TargetTransformConfig(name="log"),
+            {"name": "log"},
+            ["| Transformation | log |"],
+        ),
+        (
+            TargetTransformConfig(name="log1p"),
+            {"name": "log1p"},
+            ["| Transformation | log1p |"],
+        ),
+        (
+            TargetTransformConfig(name="logit", lower=-1, upper=8, epsilon=0.0001),
+            {"name": "logit", "lower": -1, "upper": 8, "epsilon": 0.0001},
+            [
+                "| Transformation | logit |",
+                "| Lower Bound | -1 |",
+                "| Upper Bound | 8 |",
+                "| Epsilon | 0.0001 |",
+            ],
+        ),
+        (
+            TargetTransformConfig(
+                name="custom", forward="numpy:log1p", inverse="numpy:expm1"
+            ),
+            {"name": "custom", "forward": "numpy:log1p", "inverse": "numpy:expm1"},
+            [
+                "| Transformation | custom |",
+                "| Forward Function | numpy:log1p |",
+                "| Inverse Function | numpy:expm1 |",
+            ],
+        ),
+    ],
+)
+def test_logged_target_transform_can_be_reloaded(
+    tmp_path: Path,
+    regression_use_case: UseCase,
+    regression_data_factory: Callable[[int], pd.DataFrame],
+    sample_config_yaml: Path,
+    mlflow_test_setup: dict[str, object],
+    transform: TargetTransformConfig,
+    expected_facts: dict[str, str | float],
+    expected_rows: list[str],
+) -> None:
+    rows = regression_data_factory(20)
+    config = TrainingConfig(model=ModelConfig("dummy", {}), target_transform=transform)
+    result = train_model(
+        regression_use_case, config, rows.iloc[:12], rows.iloc[12:16], rows.iloc[16:]
+    )
+    experiment_id = tracking.setup_local_experiment(
+        experiment_name=f"transform-{transform.name}",
+        tracking_uri=str(mlflow_test_setup["tracking_uri"]),
+        artifact_dir=tmp_path / "artifacts",
+    )
+    with mlflow.start_run(experiment_id=experiment_id) as run:
+        info = tracking.log_experiment_result(
+            use_case=regression_use_case,
+            result=result,
+            config=config,
+            config_file_path=sample_config_yaml,
+        )
+        tracker = tracking.TrainingTracker(
+            run.info.run_id, "transform-test", run.info.start_time
+        )
+        tracker.log_documentation(
+            use_case=regression_use_case,
+            config=config,
+            result=result,
+            split_metadata={"split_strategy": "random"},
+            model_info=info,
+            model_name="transform-model",
+            model_version=None,
+            promotion_decision={},
+            manifest_path=None,
+        )
+        reloaded = mlflow.sklearn.load_model(info.model_uri)
+    client = MlflowClient(tracking_uri=str(mlflow_test_setup["tracking_uri"]))
+    params = client.get_run(run.info.run_id).data.params
+    assert {
+        key: value
+        for key, value in params.items()
+        if key.startswith("target_transform_")
+    } == {
+        f"target_transform_{key}": str(value) for key, value in expected_facts.items()
+    }
+    facts_path = Path(
+        client.download_artifacts(run.info.run_id, "documentation/training_facts.json")
+    )
+    assert (
+        json.loads(facts_path.read_text())["training"]["target_transform"]
+        == expected_facts
+    )
+    config_path = Path(
+        client.download_artifacts(run.info.run_id, "config/resolved_training.json")
+    )
+    assert json.loads(config_path.read_text())["target_transform"] == asdict(transform)
+    card_path = Path(
+        client.download_artifacts(run.info.run_id, "documentation/model_card.md")
+    )
+    card = card_path.read_text()
+    section = card.split("## Target Transformation", 1)[1].split(
+        "## Model Features", 1
+    )[0]
+    assert [line for line in section.splitlines() if line.startswith("|")] == [
+        "| Property | Value |",
+        "|----------|-------|",
+        *expected_rows,
+    ]
+    assert (
+        "Predictions and regression metrics are on the original target scale." in card
+    )
+    X = rows.iloc[16:].loc[:, list(regression_use_case.feature_columns)]
+    np.testing.assert_allclose(reloaded.predict(X), result.trained_pipeline.predict(X))
 
 
 @pytest.mark.integration
@@ -75,7 +205,13 @@ def test_training_run_logs_card_and_publishes_manifest(
     client = MlflowClient(tracking_uri=tracking_uri)
     assert client.get_run(run_id).info.status == "FINISHED"
     card_path = Path(client.download_artifacts(run_id, "documentation/model_card.md"))
-    assert "# Model Card" in card_path.read_text(encoding="utf-8")
+    card = card_path.read_text(encoding="utf-8")
+    assert "# Model Card" in card
+    assert "## Target Transformation" not in card
+    facts_path = Path(
+        client.download_artifacts(run_id, "documentation/training_facts.json")
+    )
+    assert "target_transform" not in json.loads(facts_path.read_text())["training"]
     assert manifest_path.exists() is write_manifest
     if write_manifest:
         artifact = Path(client.download_artifacts(run_id, "manifest/model.json"))
@@ -399,6 +535,7 @@ def test_log_experiment_result_logs_metrics_parameters_model_and_artifacts(
     assert logged_parameter_values["model_tuning_enabled"] is True
     assert logged_parameter_values["model_registration_enabled"] is True
     assert logged_parameter_values["model_promotion_enabled"] is True
+    assert not any(name.startswith("target_transform_") for name in logged_parameters)
     assert "class_threshold" in logged_parameters
     assert "promotion_weight_roc_auc" in logged_parameters
     assert "promotion_min_delta" in logged_parameters

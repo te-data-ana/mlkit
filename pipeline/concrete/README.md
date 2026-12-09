@@ -21,6 +21,10 @@ test cohort. Monitoring compares test predictions with independently scored
 monitoring data; prediction timestamps are simulated, not collection times or
 evidence of production drift. Promotion is opt-in and compares MAE in MPa.
 
+The preset uses `log` for the strictly positive strength target. Predictions and
+metrics are converted back to MPa.
+See [target transformations](../../src/mlkit/training/README.md#regression-target-transformations).
+
 UCI labels blast furnace slag as integer, but the supplied data contains
 fractional measurements, so the schema treats it as continuous.
 
