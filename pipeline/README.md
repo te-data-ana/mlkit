@@ -26,6 +26,7 @@ pipeline command when needed.
 
 | Case | Task | Data and split | Directory | Parameters | Training | Monitoring |
 | --- | --- | --- | --- | --- | --- | --- |
+| [Bikerent](bikerent/README.md) | Regression hourly rentals | UCI 275, temporal | [`bikerent/`](bikerent/) | [`params.yaml`](bikerent/params.yaml) | [`dvc.yaml`](bikerent/dvc.yaml) | [`monitoring/dvc.yaml`](bikerent/monitoring/dvc.yaml) |
 | [Churn](churn/README.md) | Binary customer churn | Supplied CSVs, synthetic dates, temporal | [`churn/`](churn/) | [`params.yaml`](churn/params.yaml) | [`dvc.yaml`](churn/dvc.yaml) | [`monitoring/dvc.yaml`](churn/monitoring/dvc.yaml) |
 | [Concrete](concrete/README.md) | Regression strength | UCI 165, random | [`concrete/`](concrete/) | [`params.yaml`](concrete/params.yaml) | [`dvc.yaml`](concrete/dvc.yaml) | [`monitoring/dvc.yaml`](concrete/monitoring/dvc.yaml) |
 | [Diabetes](diabetes/README.md) | Binary health indicator | UCI 891, stratified random | [`diabetes/`](diabetes/) | [`params.yaml`](diabetes/params.yaml) | [`dvc.yaml`](diabetes/dvc.yaml) | [`monitoring/dvc.yaml`](diabetes/monitoring/dvc.yaml) |

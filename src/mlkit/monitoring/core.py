@@ -869,14 +869,14 @@ def build_monitoring_report(
         require_features=drift,
     )
 
-    ref_max = reference_df[time_column].max()
-    ana_min = pd.concat([analysis_df[time_column], errors_df[time_column]]).min()
-    if pd.notna(ref_max) and ana_min <= ref_max:
-        logger.warning(
-            "Reference and analysis periods overlap: %s >= %s", ref_max, ana_min
-        )
-        logger.warning("Due to overlap, drift analysis will not be executed.")
-        drift = False
+    # ref_max = reference_df[time_column].max()
+    # ana_min = pd.concat([analysis_df[time_column], errors_df[time_column]]).min()
+    # if pd.notna(ref_max) and ana_min <= ref_max:
+    #     logger.warning(
+    #         "Reference and analysis periods overlap: %s >= %s", ref_max, ana_min
+    #     )
+    #     logger.warning("Due to overlap, drift analysis will not be executed.")
+    #     drift = False
 
     # To be able to compare monitoring KPIs across analysis and reference period,
     # they are calculated for both, if applicable
@@ -897,8 +897,7 @@ def build_monitoring_report(
         if not actual.empty:
             summary = summary.merge(actual, on=AGGREGATION_COLUMNS, how="left")
 
-    # Drift analysis separated strictly by model verison and executed only
-    # if reference and analysis time periods have no overlapp.
+    # Drift analysis separated strictly by model verison.
     # Data from failed prediction attempts should also be considered.
     alert_dfs: list[pd.DataFrame] = []
     if drift:

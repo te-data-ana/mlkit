@@ -8,6 +8,7 @@ dependencies = [
 ]
 
 [project.entry-points."mlkit.use_cases"]
+bikerent = "use_cases.bikerent:BIKERENT_USE_CASE"
 churn = "use_cases.churn:CHURN_USE_CASE"
 concrete = "use_cases.concrete:CONCRETE_USE_CASE"
 diabetes = "use_cases.diabetes:DIABETES_USE_CASE"
