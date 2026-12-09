@@ -23,6 +23,43 @@ class PromotionService:
     """Calculate configured quality scores and update champion aliases."""
 
     @staticmethod
+    def validate_configuration(
+        task: str, metric_weights: dict[str, float], min_delta: float
+    ) -> None:
+        """Validate a task's promotion configuration independently of metrics.
+
+        Args:
+            task: Task whose metrics are being compared.
+            metric_weights: Configured metric weights.
+            min_delta: Strict improvement required for promotion.
+
+        Raises:
+            ValueError: If the task or configuration is invalid.
+        """
+        if not isfinite(min_delta) or min_delta < 0:
+            raise ValueError("Promotion minimum delta must be finite and nonnegative.")
+        PromotionService._validate_weights(metric_weights)
+        if task == "regression":
+            if metric_weights != {"mae": 1.0}:
+                raise ValueError("Regression promotion requires MAE with weight 1.0.")
+        elif task == "classification":
+            if "mae" in metric_weights:
+                raise ValueError("Classification promotion does not support MAE.")
+        else:
+            raise ValueError(f"Unknown promotion task '{task}'.")
+
+    @staticmethod
+    def _validate_weights(metric_weights: dict[str, float]) -> None:
+        if not metric_weights or any(
+            not isfinite(weight) or weight < 0 for weight in metric_weights.values()
+        ):
+            raise ValueError(
+                "Promotion metric weights must be finite, non-negative, and nonempty."
+            )
+        if sum(metric_weights.values()) <= 0:
+            raise ValueError("Promotion metric weights must have a positive total.")
+
+    @staticmethod
     def calculate_weighted_score(
         metrics: dict[str, float],
         metric_weights: dict[str, float],
@@ -42,15 +79,8 @@ class PromotionService:
         Raises:
             ValueError: If metrics or weights are missing or invalid.
         """
-        if not metric_weights or any(
-            not isfinite(weight) or weight < 0 for weight in metric_weights.values()
-        ):
-            raise ValueError(
-                "Promotion metric weights must be finite, non-negative, and nonempty."
-            )
+        PromotionService._validate_weights(metric_weights)
         total_weight = sum(metric_weights.values())
-        if total_weight <= 0:
-            raise ValueError("Promotion metric weights must have a positive total.")
         missing_metrics = set(metric_weights).difference(metrics)
         if missing_metrics:
             raise ValueError(
@@ -89,94 +119,63 @@ class PromotionService:
             min_delta: Strict score improvement required to promote.
 
         Returns:
-            A promotion decision with weighted scores and metric details.
+            A promotion decision with task-appropriate scores and metric details.
 
         Raises:
             ValueError: If candidate metrics or configuration are invalid.
         """
-        if not isfinite(min_delta) or min_delta < 0:
-            raise ValueError("Promotion minimum delta must be finite and nonnegative.")
-        if task == "regression":
-            if metric_weights != {"mae": 1.0}:
-                raise ValueError("Regression promotion requires MAE with weight 1.0.")
-            if "mae" not in candidate_metrics:
-                raise ValueError("Candidate is missing the MAE metric.")
-            candidate_mae = candidate_metrics["mae"]
-            if not isfinite(candidate_mae) or candidate_mae < 0:
-                raise ValueError("Candidate MAE must be finite and nonnegative.")
-            if champion_metrics is not None and "mae" not in champion_metrics:
-                raise ValueError("Champion is missing the MAE metric.")
-            champion_mae = (
-                champion_metrics["mae"] if champion_metrics is not None else None
+        self.validate_configuration(task, metric_weights, min_delta)
+
+        def score(metrics: dict[str, float], name: str) -> float:
+            if task == "classification":
+                return self.calculate_weighted_score(metrics, metric_weights)
+            if "mae" not in metrics:
+                raise ValueError(f"{name} is missing the MAE metric.")
+            value = metrics["mae"]
+            if not isfinite(value) or value < 0:
+                raise ValueError(f"{name} MAE must be finite and nonnegative.")
+            return value
+
+        candidate_score = score(metrics=candidate_metrics, name="Candidate")
+        champion_score = None
+        score_delta = None
+        if champion_metrics is None:
+            promote = True
+            reason = "No champion model existed yet."
+        elif missing_champion_metrics := set(metric_weights).difference(
+            champion_metrics
+        ):
+            promote = False
+            missing = ", ".join(sorted(missing_champion_metrics))
+            reason = (
+                "Champion cannot be compared because its logged run is "
+                f"missing required metrics: {missing}."
             )
-            if champion_mae is not None and (
-                not isfinite(champion_mae) or champion_mae < 0
-            ):
-                raise ValueError("Champion MAE must be finite and nonnegative.")
-            delta = None if champion_mae is None else champion_mae - candidate_mae
-            promote = delta is None or delta > min_delta
-            return PromotionDecision(
-                candidate_score=candidate_mae,
-                champion_score=champion_mae,
-                score_delta=delta,
-                min_delta=min_delta,
-                promote=promote,
-                reason="No champion model existed yet."
-                if delta is None
-                else (
+        else:
+            champion_score = score(metrics=champion_metrics, name="Champion")
+            score_delta = (
+                champion_score - candidate_score
+                if task == "regression"
+                else candidate_score - champion_score
+            )
+            promote = score_delta > min_delta
+            if task == "regression":
+                reason = (
                     "Candidate MAE improved beyond the required delta."
                     if promote
                     else "Candidate MAE did not improve beyond the required delta."
-                ),
-            )
-        if task != "classification":
-            raise ValueError(f"Unknown promotion task '{task}'.")
-        if "mae" in metric_weights:
-            raise ValueError("Classification promotion does not support MAE.")
-        candidate_score = self.calculate_weighted_score(
-            metrics=candidate_metrics,
-            metric_weights=metric_weights,
-        )
-        if champion_metrics is None:
-            return PromotionDecision(
-                candidate_score=round(candidate_score, 5),
-                champion_score=None,
-                score_delta=None,
-                min_delta=min_delta,
-                promote=True,
-                reason="No champion model existed yet.",
-            )
-
-        missing_champion_metrics = set(metric_weights).difference(champion_metrics)
-        if missing_champion_metrics:
-            missing = ", ".join(sorted(missing_champion_metrics))
-            return PromotionDecision(
-                candidate_score=round(candidate_score, 5),
-                champion_score=None,
-                score_delta=None,
-                min_delta=min_delta,
-                promote=False,
-                reason=(
-                    "Champion cannot be compared because its logged run is "
-                    f"missing required metrics: {missing}."
-                ),
-            )
-
-        champion_score = self.calculate_weighted_score(
-            metrics=champion_metrics,
-            metric_weights=metric_weights,
-        )
-        score_delta = candidate_score - champion_score
-        promote = score_delta > min_delta
-        reason = (
-            "Candidate weighted quality score improved beyond the required delta."
-            if promote
-            else "Candidate does not achieve the required weighted quality improvement."
-        )
+                )
+            else:
+                reason = (
+                    "Candidate weighted quality score improved beyond the required delta."
+                    if promote
+                    else "Candidate does not achieve the required weighted quality improvement."
+                )
+                score_delta = round(score_delta, 5)
         return PromotionDecision(
-            candidate_score=round(candidate_score, 5),
-            champion_score=round(champion_score, 5),
-            score_delta=round(score_delta, 5),
+            candidate_score=candidate_score,
+            champion_score=champion_score,
+            score_delta=score_delta,
             min_delta=min_delta,
             promote=promote,
             reason=reason,

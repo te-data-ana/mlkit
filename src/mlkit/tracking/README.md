@@ -57,8 +57,13 @@ A candidate must exceed the `champion` by `promotion.min_delta`.
 The previous champion is retained under `former_champion`. Older champions
 missing configured metrics are not comparable/automatically replaced.
 
-Regression comparison checks split metadata, task and use case; multiclass
-comparison checks the use case, ordered classes and metric profile.
+All comparisons check the use case, task, target contract, split name and
+recorded split metadata. Split metadata does not prove that the underlying
+data is identical.
+
+Inspect and resolve an existing champion deliberately before establishing a
+new one; the training job never removes or replaces an incompatible alias
+automatically.
 
 ## Manifests and model cards
 

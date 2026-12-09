@@ -11,8 +11,8 @@ stages:
       size: 2497
     - path: src/mlkit
       hash: md5
-      md5: f5e20c70bd67bf58e2b046e1c0642264.dir
-      size: 399144
+      md5: ca13c56a82d3288b5ade3e403e5b5134.dir
+      size: 397957
       nfiles: 59
     - path: use_cases/pyproject.toml
       hash: md5
@@ -57,8 +57,8 @@ stages:
       size: 2497
     - path: src/mlkit
       hash: md5
-      md5: f5e20c70bd67bf58e2b046e1c0642264.dir
-      size: 399144
+      md5: ca13c56a82d3288b5ade3e403e5b5134.dir
+      size: 397957
       nfiles: 59
     - path: use_cases/pyproject.toml
       hash: md5
@@ -104,8 +104,8 @@ stages:
       size: 2497
     - path: src/mlkit
       hash: md5
-      md5: f5e20c70bd67bf58e2b046e1c0642264.dir
-      size: 399144
+      md5: ca13c56a82d3288b5ade3e403e5b5134.dir
+      size: 397957
       nfiles: 59
     - path: use_cases/pyproject.toml
       hash: md5
@@ -153,19 +153,19 @@ stages:
           max_display: 8
         split.name: random-42
         training:
-          n_jobs: 16
+          n_jobs: 8
         tuning:
           enabled: true
-          n_trials: 128
+          n_trials: 32
           n_splits: 4
           metric: mae
         use_case: concrete
     outs:
     - path: data/concrete/manifests
       hash: md5
-      md5: b73a86a2cc2845ee8d4a53be0ab6217b.dir
-      size: 1440
-      nfiles: 3
+      md5: 7aa8b71c4de72e4b3f8a72679859f9a0.dir
+      size: 480
+      nfiles: 1
   batch_predict:
     cmd: DATA_DIR=$PWD/data/concrete uv run mlkit batch-predict --use_case
       concrete --input_dataset splits/random-42_test.parquet --output_dataset
@@ -174,7 +174,7 @@ stages:
     deps:
     - path: data/concrete/manifests/concrete-rf-random-42.json
       hash: md5
-      md5: dca1087dd7b6f7dccd5b9985c4c1e42c
+      md5: 696ae2221ec07aea68b6b8e750963815
       size: 480
     - path: data/concrete/splits/random-42_test.parquet
       hash: md5
@@ -186,8 +186,8 @@ stages:
       size: 2497
     - path: src/mlkit
       hash: md5
-      md5: f5e20c70bd67bf58e2b046e1c0642264.dir
-      size: 399144
+      md5: ca13c56a82d3288b5ade3e403e5b5134.dir
+      size: 397957
       nfiles: 59
     - path: use_cases/pyproject.toml
       hash: md5
@@ -210,6 +210,6 @@ stages:
     outs:
     - path: data/concrete/predictions
       hash: md5
-      md5: 8845517e40fad826879cc22789cc744d.dir
+      md5: 57f0685ed2992d56fcb77b6341fe6823.dir
       size: 34557
       nfiles: 3

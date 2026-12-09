@@ -691,11 +691,13 @@ def test_training_rejects_split_strategy_mismatch(
 
 @pytest.mark.unit
 @pytest.mark.parametrize("promote_model", [False, True])
+@pytest.mark.parametrize("champion_present", [False, True])
 def test_registration_uses_derived_name_and_only_promotion_aliases(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     promote_model: bool,
+    champion_present: bool,
     config_factory: Callable[..., TrainingConfig],
 ) -> None:
     use_case = binary_use_case.name
@@ -732,7 +734,18 @@ def test_registration_uses_derived_name_and_only_promotion_aliases(
     )
     registry = MagicMock()
     registry.register_model.return_value = registered_version
-    registry.get_champion_version.return_value = None
+    registry.get_champion_version.return_value = (
+        SimpleNamespace(version="2", run_id="champion-run")
+        if champion_present
+        else None
+    )
+    registry.get_comparable_metrics.return_value = {
+        "roc_auc": 0.5,
+        "pr_auc": 0.5,
+        "f1": 0.5,
+        "brier_score": 0.5,
+        "calibration_error": 0.5,
+    }
     tracker = MagicMock(run_id="training-run")
     tracker.log_documentation.return_value = "# Model Card"
     run = MagicMock()
@@ -784,12 +797,23 @@ def test_registration_uses_derived_name_and_only_promotion_aliases(
         model_name=model_name,
     )
     if promote_model:
-        registry.set_alias.assert_called_once_with(
+        registry.set_alias.assert_any_call(
             model_name=model_name,
             model_alias="champion",
             model_version=7,
         )
-        registry.get_champion_version.assert_called_once_with(model_name=model_name)
+        if champion_present:
+            registry.get_comparable_metrics.assert_called_once()
+            assert (
+                registry.get_comparable_metrics.call_args.kwargs["run_id"]
+                == "champion-run"
+            )
+            registry.set_alias.assert_any_call(
+                model_name=model_name, model_alias="former_champion", model_version="2"
+            )
+        else:
+            registry.get_comparable_metrics.assert_not_called()
+            registry.get_champion_version.assert_called_once_with(model_name=model_name)
     else:
         registry.set_alias.assert_not_called()
         registry.get_champion_version.assert_not_called()
@@ -800,6 +824,122 @@ def test_registration_uses_derived_name_and_only_promotion_aliases(
     registry.update_model_description.assert_called_once_with(
         model_name=model_name, model_version=7, description="# Model Card"
     )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "case_fixture", ["binary_use_case", "multiclass_use_case", "regression_use_case"]
+)
+def test_training_compares_existing_champion_for_every_task(
+    request: pytest.FixtureRequest,
+    case_fixture: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    config_factory: Callable[..., TrainingConfig],
+) -> None:
+    use_case: UseCase = request.getfixturevalue(case_fixture)
+    use_case = replace(
+        use_case, split_strategy="temporal", time_column="reference_date"
+    )
+    write_temporal_metadata(tmp_path / "splits")
+    config = replace(config_factory(), register_model=True)
+    if use_case.task == "regression":
+        config = replace(
+            config,
+            promotion=replace(config.promotion, metric_weights={"mae": 1.0}),
+        )
+    tracker = MagicMock(run_id="candidate-run")
+    run = MagicMock()
+    run.return_value.__enter__.return_value = tracker
+    registry = MagicMock()
+    registry.register_model.return_value = SimpleNamespace(version="3")
+    registry.get_champion_version.return_value = SimpleNamespace(
+        version="2", run_id="champion-run"
+    )
+    candidate_metrics = (
+        {"mae": 2.0}
+        if use_case.task == "regression"
+        else {
+            "roc_auc": 0.8,
+            "pr_auc": 0.8,
+            "f1": 0.8,
+            "brier_score": 0.2,
+            "calibration_error": 0.1,
+        }
+    )
+    registry.get_comparable_metrics.return_value = candidate_metrics.copy()
+    result = MagicMock()
+    result.metrics = candidate_metrics
+    monkeypatch.setattr(train, "configure_logging", MagicMock())
+    monkeypatch.setattr(train, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
+    monkeypatch.setattr(train, "get_use_case", lambda _: use_case)
+    monkeypatch.setattr(
+        train,
+        "load_and_validate_training_splits",
+        lambda **_: (pd.DataFrame(), pd.DataFrame({"value": [1]}), pd.DataFrame()),
+    )
+    monkeypatch.setattr(train, "training_run", run)
+    monkeypatch.setattr(train, "train_model", MagicMock(return_value=result))
+    monkeypatch.setattr(train, "log_shap_plots", MagicMock())
+    monkeypatch.setattr(train, "log_experiment_result", MagicMock())
+    monkeypatch.setattr(train, "ModelRegistry", lambda: registry)
+    settings = SimpleNamespace(
+        data_dir=tmp_path, artifact_dir=tmp_path, mlflow_tracking_uri="sqlite:///unused"
+    )
+    train.run_training_job("c.yaml", promote_model=True, settings=settings)
+    kwargs = registry.get_comparable_metrics.call_args.kwargs
+    assert kwargs["run_id"] == "champion-run"
+    assert kwargs["expected_use_case"] == use_case
+    assert kwargs["split_name"] == config.split_name
+    assert kwargs["split_metadata"]
+    registry.set_alias.assert_not_called()
+
+
+@pytest.mark.unit
+def test_incompatible_champion_does_not_change_alias(
+    binary_use_case: UseCase,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    config_factory: Callable[..., TrainingConfig],
+) -> None:
+    write_temporal_metadata(tmp_path / "splits")
+    config = replace(config_factory(), register_model=True)
+    tracker = MagicMock(run_id="candidate-run")
+    run = MagicMock()
+    run.return_value.__enter__.return_value = tracker
+    registry = MagicMock()
+    registry.register_model.return_value = SimpleNamespace(version="3")
+    registry.get_champion_version.return_value = SimpleNamespace(
+        version="2", run_id="champion-run"
+    )
+    registry.get_comparable_metrics.side_effect = ValueError("metadata does not match")
+    result = MagicMock()
+    result.metrics = {
+        "roc_auc": 0.8,
+        "pr_auc": 0.8,
+        "f1": 0.8,
+        "brier_score": 0.2,
+        "calibration_error": 0.1,
+    }
+    monkeypatch.setattr(train, "configure_logging", MagicMock())
+    monkeypatch.setattr(train, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
+    monkeypatch.setattr(
+        train,
+        "load_and_validate_training_splits",
+        lambda **_: (pd.DataFrame(), pd.DataFrame({"label": [0, 1]}), pd.DataFrame()),
+    )
+    monkeypatch.setattr(train, "training_run", run)
+    monkeypatch.setattr(train, "train_model", MagicMock(return_value=result))
+    monkeypatch.setattr(train, "log_shap_plots", MagicMock())
+    monkeypatch.setattr(train, "log_experiment_result", MagicMock())
+    monkeypatch.setattr(train, "ModelRegistry", lambda: registry)
+    settings = SimpleNamespace(
+        data_dir=tmp_path, artifact_dir=tmp_path, mlflow_tracking_uri="sqlite:///unused"
+    )
+    with pytest.raises(ValueError, match="metadata does not match"):
+        train.run_training_job("c.yaml", promote_model=True, settings=settings)
+    assert registry.get_comparable_metrics.call_args.kwargs["run_id"] == "champion-run"
+    registry.set_alias.assert_not_called()
 
 
 @pytest.mark.unit

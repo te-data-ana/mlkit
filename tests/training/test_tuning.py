@@ -1,5 +1,6 @@
 from collections.abc import Callable
 from dataclasses import replace
+from types import SimpleNamespace
 from typing import Any, Self
 
 import numpy as np
@@ -51,6 +52,166 @@ def test_optimize_multiclass_pr_auc(
         train_df=multiclass_data_factory(90),
     )
     assert 0 <= result.best_score <= 1
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("fixture_name", "metric", "expected", "direction"),
+    [
+        ("binary_use_case", "roc_auc", 0.5, "maximize"),
+        ("binary_use_case", "pr_auc", 0.75, "maximize"),
+        ("multiclass_use_case", "roc_auc", 0.5, "maximize"),
+        ("multiclass_use_case", "pr_auc", 2 / 3, "maximize"),
+        ("regression_use_case", "mae", 0.75, "minimize"),
+    ],
+)
+def test_fold_scoring_uses_mean_and_task_direction(
+    request: pytest.FixtureRequest,
+    monkeypatch: pytest.MonkeyPatch,
+    config_factory: Callable[..., TrainingConfig],
+    fixture_name: str,
+    metric: str,
+    expected: float,
+    direction: str,
+) -> None:
+    use_case: UseCase = request.getfixturevalue(fixture_name)
+    multiclass = fixture_name == "multiclass_use_case"
+    labels = [0, 1, 2, 0, 1, 2] if multiclass else [0, 1, 0, 1]
+    frame = pd.DataFrame(
+        {name: np.arange(len(labels)) for name in use_case.feature_columns}
+    )
+    frame[use_case.target_column] = labels
+    split = 3 if multiclass else 2
+    folds = [
+        (np.arange(split), np.arange(split)),
+        (np.arange(split), np.arange(split, 2 * split)),
+    ]
+    monkeypatch.setattr(tuning, "make_cv_splits", lambda *args, **kwargs: folds)
+
+    class PipelineSpy:
+        classes_ = np.array([2, 0, 1] if multiclass else [0, 1])
+
+        def fit(self, X: pd.DataFrame, y: pd.Series) -> Self:
+            return self
+
+        def predict(self, X: pd.DataFrame) -> np.ndarray:
+            return np.array([1.0, 3.0, 0.0, 1.0])[X.index]
+
+        def predict_proba(self, X: pd.DataFrame) -> np.ndarray:
+            if not multiclass:
+                scores = np.array([0.1, 0.9, 0.9, 0.1])[X.index]
+                return np.column_stack([1 - scores, scores])
+            probabilities = np.full((len(X), 3), 0.1)
+            for row, index in enumerate(X.index):
+                label = labels[index]
+                probabilities[row] = (
+                    np.full(3, 0.1) if index < split else np.full(3, 0.475)
+                )
+                probabilities[row, label] = 0.8 if index < split else 0.05
+            return probabilities[:, [2, 0, 1]]
+
+    monkeypatch.setattr(tuning, "build_model_pipeline", lambda **kwargs: PipelineSpy())
+    original_create_study = optuna.create_study
+    directions: list[str] = []
+
+    def create_study(**kwargs: Any) -> optuna.Study:
+        directions.append(kwargs["direction"])
+        return original_create_study(**kwargs)
+
+    monkeypatch.setattr(optuna, "create_study", create_study)
+    config = replace(
+        config_factory(model_alias="dt"),
+        tuning=TuningConfig(n_trials=1, n_splits=2, metric=metric),
+    )
+    result = optimize_hyperparameters(use_case, config, frame)
+    assert result.best_score == pytest.approx(round(expected, 5))
+    assert directions == [direction]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("decision_shape", ["ovr", "ovo"])
+def test_multiclass_decision_scores_are_aligned_and_ovo_rejected(
+    multiclass_use_case: UseCase,
+    monkeypatch: pytest.MonkeyPatch,
+    config_factory: Callable[..., TrainingConfig],
+    decision_shape: str,
+) -> None:
+    labels = [0, 1, 2, 0, 1, 2]
+    frame = pd.DataFrame(
+        {name: np.arange(6) for name in multiclass_use_case.feature_columns}
+    )
+    frame[multiclass_use_case.target_column] = labels
+    folds = [
+        (np.arange(3), np.arange(3)),
+        (np.arange(3), np.arange(3, 6)),
+    ]
+    monkeypatch.setattr(tuning, "make_cv_splits", lambda *args, **kwargs: folds)
+
+    class DecisionPipeline:
+        classes_ = np.array([2, 0, 1])
+
+        def __init__(self) -> None:
+            self.named_steps = {
+                "model": SimpleNamespace(decision_function_shape=decision_shape)
+            }
+
+        def fit(self, X: pd.DataFrame, y: pd.Series) -> Self:
+            return self
+
+        def decision_function(self, X: pd.DataFrame) -> np.ndarray:
+            return np.eye(3)[np.array(labels)[X.index]][:, [2, 0, 1]]
+
+    monkeypatch.setattr(
+        tuning, "build_model_pipeline", lambda **kwargs: DecisionPipeline()
+    )
+    config = replace(
+        config_factory(model_alias="dt"),
+        tuning=TuningConfig(n_trials=1, n_splits=2, metric="roc_auc"),
+    )
+    if decision_shape == "ovo":
+        with pytest.raises(ValueError, match="one-vs-one"):
+            optimize_hyperparameters(multiclass_use_case, config, frame)
+    else:
+        result = optimize_hyperparameters(multiclass_use_case, config, frame)
+        assert result.best_score == 1.0
+
+
+@pytest.mark.unit
+def test_tuning_rejects_metric_for_wrong_task(
+    regression_use_case: UseCase,
+    regression_data_factory: Callable[[int], pd.DataFrame],
+    config_factory: Callable[..., TrainingConfig],
+) -> None:
+    config = replace(
+        config_factory(model_alias="dt"),
+        tuning=TuningConfig(n_trials=1, n_splits=2, metric="roc_auc"),
+    )
+    with pytest.raises(ValueError, match="Unsupported tuning metric"):
+        optimize_hyperparameters(
+            regression_use_case, config, regression_data_factory(8)
+        )
+
+
+@pytest.mark.unit
+def test_tuning_rejects_classifier_without_ranking_output(
+    binary_use_case: UseCase,
+    temporal_sample_training_df: pd.DataFrame,
+    monkeypatch: pytest.MonkeyPatch,
+    config_factory: Callable[..., TrainingConfig],
+) -> None:
+    class NoRankingPipeline:
+        def fit(self, X: pd.DataFrame, y: pd.Series) -> Self:
+            return self
+
+    monkeypatch.setattr(
+        tuning, "build_model_pipeline", lambda **kwargs: NoRankingPipeline()
+    )
+    config = replace(
+        config_factory(model_alias="dt"),
+        tuning=TuningConfig(n_trials=1, n_splits=2, metric="roc_auc"),
+    )
+    with pytest.raises(ValueError, match="neither predict_proba nor decision_function"):
+        optimize_hyperparameters(binary_use_case, config, temporal_sample_training_df)
 
 
 @pytest.mark.unit

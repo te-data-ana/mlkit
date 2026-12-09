@@ -10,37 +10,37 @@ stages:
     deps:
     - path: data/students/manifests/students-lr-oos-42.json
       hash: md5
-      md5: 96399db6c850d3be5ce8dc4acdd9f3e6
-      size: 7465
+      md5: 44b04e998cf7215c2c3b87af5d364b8b
+      size: 509
     - path: data/students/splits/oos-42_monitoring.parquet
       hash: md5
       md5: 65cbe3c5f0ffeaa4e75dfcb4dbb19632
       size: 37900
     - path: pyproject.toml
       hash: md5
-      md5: 6755256d0ba3058386e9f491c091876e
-      size: 2374
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
     - path: src/mlkit
       hash: md5
-      md5: c90a819cfa32f67d38562b00ae9cf953.dir
-      size: 342407
-      nfiles: 52
+      md5: ca13c56a82d3288b5ade3e403e5b5134.dir
+      size: 397957
+      nfiles: 59
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 2ce48609708cdc27b91c2ce755abfde3
-      size: 726
+      md5: 43992712fed8680f564c4b54e525921c
+      size: 776
     - path: use_cases/src/use_cases/students
       hash: md5
-      md5: a8c6df9baf1f2cdbd4ddeb7ee1b19a7e.dir
-      size: 5107
+      md5: f62a236085eaf24884e1551c2f5ad888.dir
+      size: 5171
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      md5: 6ac0e17e554a876c9f3842b22ac78092
       size: 407152
     params:
       pipeline/students/params.yaml:
-        model.classifier: lr
+        model.model_alias: lr
         monitoring.sample_date: '2026-11-01'
         random_state: 42
         seeds.monitoring: inherit
@@ -49,8 +49,8 @@ stages:
     outs:
     - path: data/students/api_logs
       hash: md5
-      md5: 6f974ef7c57b78193ee7e3ab7942474f.dir
-      size: 3394403
+      md5: accacb563e941bd8289edef95289f823.dir
+      size: 565848
       nfiles: 1
   ingest_prediction_logs:
     cmd: DATA_DIR=$PWD/data/students LOGGING_DIR=$PWD/data/students/api_logs uv
@@ -59,30 +59,30 @@ stages:
     deps:
     - path: data/students/api_logs
       hash: md5
-      md5: 6f974ef7c57b78193ee7e3ab7942474f.dir
-      size: 3394403
+      md5: accacb563e941bd8289edef95289f823.dir
+      size: 565848
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: 6755256d0ba3058386e9f491c091876e
-      size: 2374
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
     - path: src/mlkit
       hash: md5
-      md5: c90a819cfa32f67d38562b00ae9cf953.dir
-      size: 342407
-      nfiles: 52
+      md5: ca13c56a82d3288b5ade3e403e5b5134.dir
+      size: 397957
+      nfiles: 59
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 2ce48609708cdc27b91c2ce755abfde3
-      size: 726
+      md5: 43992712fed8680f564c4b54e525921c
+      size: 776
     - path: use_cases/src/use_cases/students
       hash: md5
-      md5: a8c6df9baf1f2cdbd4ddeb7ee1b19a7e.dir
-      size: 5107
+      md5: f62a236085eaf24884e1551c2f5ad888.dir
+      size: 5171
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      md5: 6ac0e17e554a876c9f3842b22ac78092
       size: 407152
     params:
       pipeline/students/params.yaml:
@@ -91,8 +91,8 @@ stages:
     outs:
     - path: data/students/api_predictions
       hash: md5
-      md5: bbdbde0b3ee96cc08d74c87bf2ebe6f6.dir
-      size: 200250
+      md5: 5f60c125c3615f7244ad9d06a49c331f.dir
+      size: 70540
       nfiles: 1
   ingest_error_logs:
     cmd: DATA_DIR=$PWD/data/students LOGGING_DIR=$PWD/data/students/api_logs uv
@@ -100,30 +100,30 @@ stages:
     deps:
     - path: data/students/api_logs
       hash: md5
-      md5: 6f974ef7c57b78193ee7e3ab7942474f.dir
-      size: 3394403
+      md5: accacb563e941bd8289edef95289f823.dir
+      size: 565848
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: 6755256d0ba3058386e9f491c091876e
-      size: 2374
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
     - path: src/mlkit/data
       hash: md5
-      md5: b4a9b25a16fd07ba32299525cc5ffe3c.dir
-      size: 47191
-      nfiles: 9
+      md5: d581bed4ea6ecb9031382a6889fefb64.dir
+      size: 51901
+      nfiles: 10
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 2ce48609708cdc27b91c2ce755abfde3
-      size: 726
+      md5: 43992712fed8680f564c4b54e525921c
+      size: 776
     - path: use_cases/src/use_cases/students
       hash: md5
-      md5: a8c6df9baf1f2cdbd4ddeb7ee1b19a7e.dir
-      size: 5107
+      md5: f62a236085eaf24884e1551c2f5ad888.dir
+      size: 5171
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      md5: 6ac0e17e554a876c9f3842b22ac78092
       size: 407152
     params:
       pipeline/students/params.yaml:
@@ -150,43 +150,43 @@ stages:
       nfiles: 0
     - path: data/students/api_predictions
       hash: md5
-      md5: bbdbde0b3ee96cc08d74c87bf2ebe6f6.dir
-      size: 200250
+      md5: 5f60c125c3615f7244ad9d06a49c331f.dir
+      size: 70540
       nfiles: 1
     - path: data/students/manifests/students-lr-oos-42.json
       hash: md5
-      md5: 96399db6c850d3be5ce8dc4acdd9f3e6
-      size: 7465
+      md5: 44b04e998cf7215c2c3b87af5d364b8b
+      size: 509
     - path: data/students/predictions/students_lr_oos-42
       hash: md5
-      md5: 103a96272f5e5da017f2ceff5a2c92ad.dir
-      size: 73384
+      md5: 2421b265e59119b79c8391d064db6e5a.dir
+      size: 73832
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: 6755256d0ba3058386e9f491c091876e
-      size: 2374
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
     - path: src/mlkit
       hash: md5
-      md5: c90a819cfa32f67d38562b00ae9cf953.dir
-      size: 342407
-      nfiles: 52
+      md5: ca13c56a82d3288b5ade3e403e5b5134.dir
+      size: 397957
+      nfiles: 59
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 2ce48609708cdc27b91c2ce755abfde3
-      size: 726
+      md5: 43992712fed8680f564c4b54e525921c
+      size: 776
     - path: use_cases/src/use_cases/students
       hash: md5
-      md5: a8c6df9baf1f2cdbd4ddeb7ee1b19a7e.dir
-      size: 5107
+      md5: f62a236085eaf24884e1551c2f5ad888.dir
+      size: 5171
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      md5: 6ac0e17e554a876c9f3842b22ac78092
       size: 407152
     params:
       pipeline/students/params.yaml:
-        model.classifier: lr
+        model.model_alias: lr
         monitoring:
           sample_date: '2026-11-01'
           reference_dataset: predictions
@@ -199,6 +199,6 @@ stages:
     outs:
     - path: data/students/monitoring/students_lr_oos-42
       hash: md5
-      md5: 74fb88ef2d68cf9ae2b3deb5c55471e6.dir
+      md5: 46239a939b1d76a6ba3f4e3c0683dd94.dir
       size: 1584
       nfiles: 1

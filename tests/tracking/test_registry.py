@@ -64,22 +64,86 @@ def test_multiclass_comparison_requires_matching_metric_contract(
     registry.client.get_run.return_value.data.tags = {
         "use_case_name": "multi_uc",
         "num_classes": "3",
+        "split_name": "s",
         **target_tags(multiclass_use_case),
     }
-    registry.client.get_run.return_value.data.params = {
-        "class_metric_profile": "macro_ovr"
-    }
-    registry.validate_multiclass_comparison(
+    registry.client.get_run.return_value.data.metrics = {"roc_auc": 0.8}
+    assert registry.get_comparable_metrics(
         run_id="run",
         expected_use_case=multiclass_use_case,
-    )
-    with pytest.raises(ValueError, match="incompatible multiclass"):
-        registry.validate_multiclass_comparison(
+        split_name="s",
+        split_metadata={},
+    ) == {"roc_auc": 0.8}
+    with pytest.raises(ValueError, match="contract"):
+        registry.get_comparable_metrics(
             run_id="run",
             expected_use_case=replace(
                 multiclass_use_case, target_values=ClassTargetValues((0, 2, 1))
             ),
+            split_name="s",
+            split_metadata={},
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "fixture_name",
+    ["binary_use_case", "multiclass_use_case", "regression_use_case"],
+)
+@pytest.mark.parametrize("mismatch", [None, "split", "metadata", "target"])
+def test_comparison_contract_for_all_tasks(
+    registry: ModelRegistry,
+    request: pytest.FixtureRequest,
+    fixture_name: str,
+    mismatch: str | None,
+) -> None:
+    use_case: UseCase = request.getfixturevalue(fixture_name)
+    run = registry.client.get_run.return_value
+    run.data.tags = {
+        "use_case_name": use_case.name,
+        "split_name": "s",
+        **target_tags(use_case),
+    }
+    if fixture_name == "binary_use_case":
+        run.data.tags["num_classes"] = "2"
+    if fixture_name == "multiclass_use_case":
+        run.data.tags["num_classes"] = "3"
+    run.data.metrics = {"metric": 0.4}
+    run.data.params = {"split_seed": "42"}
+    if mismatch == "split":
+        run.data.tags["split_name"] = "other"
+    elif mismatch == "metadata":
+        run.data.params["split_seed"] = "43"
+    elif mismatch == "target":
+        run.data.tags["target_column"] = "other"
+
+    kwargs = {
+        "run_id": "champion-run",
+        "expected_use_case": use_case,
+        "split_name": "s",
+        "split_metadata": {"split_seed": 42},
+    }
+    if mismatch is None:
+        assert registry.get_comparable_metrics(**kwargs) == {"metric": 0.4}
+        registry.client.get_run.assert_called_once_with(run_id="champion-run")
+    else:
+        with pytest.raises(ValueError):
+            registry.get_comparable_metrics(**kwargs)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("count", [None, "bad", "2"])
+def test_comparison_rejects_bad_multiclass_count(
+    registry: ModelRegistry, multiclass_use_case: UseCase, count: str | None
+) -> None:
+    run = registry.client.get_run.return_value
+    run.data.tags = {
+        "use_case_name": multiclass_use_case.name,
+        "num_classes": count,
+        **target_tags(multiclass_use_case),
+    }
+    with pytest.raises(ValueError, match="class count"):
+        registry.get_comparable_metrics("run", multiclass_use_case, "s", {})
 
 
 @pytest.mark.unit

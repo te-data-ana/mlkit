@@ -45,6 +45,18 @@ if TYPE_CHECKING:
     from mlkit.training.tuning import TuningResult
 
 
+def serialize_target_values(target_values: dict[str, Any]) -> str:
+    """Serialize a target contract consistently for MLflow tags.
+
+    Args:
+        target_values: JSON-compatible target contract.
+
+    Returns:
+        Canonical compact JSON.
+    """
+    return json.dumps(target_values, sort_keys=True, separators=(",", ":"))
+
+
 def setup_local_experiment(
     experiment_name: str,
     tracking_uri: str | None = None,
@@ -379,9 +391,7 @@ def log_experiment_result(
         "use_case_name": use_case.name,
         "task": use_case.task,
         "target_column": use_case.target_column,
-        "target_values": json.dumps(
-            target_values_snapshot(use_case), sort_keys=True, separators=(",", ":")
-        ),
+        "target_values": serialize_target_values(target_values_snapshot(use_case)),
         "calibration": calibration_method,
         "threshold_selection": result.threshold_data,
     }
@@ -411,8 +421,6 @@ def log_experiment_result(
         }
         if result.threshold is not None:
             class_parameters["class_threshold"] = result.threshold
-        else:
-            class_parameters["class_metric_profile"] = "macro_ovr"
         mlflow.log_params(class_parameters)
     # log invocation parameters
     feature_selection = config.feature_selection.enabled

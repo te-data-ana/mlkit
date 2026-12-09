@@ -7,6 +7,25 @@ from mlkit.tracking.promotion import PromotionDecision, PromotionService
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("task", "weights", "delta"),
+    [
+        ("unknown", {"roc_auc": 1.0}, 0.0),
+        ("classification", {"mae": 1.0}, 0.0),
+        ("regression", {"mae": 0.5}, 0.0),
+        ("classification", {}, 0.0),
+        ("classification", {"roc_auc": -1.0}, 0.0),
+        ("classification", {"roc_auc": 1.0}, float("nan")),
+    ],
+)
+def test_promotion_configuration_rejects_invalid_inputs(
+    task: str, weights: dict[str, float], delta: float
+) -> None:
+    with pytest.raises(ValueError):
+        PromotionService.validate_configuration(task, weights, delta)
+
+
+@pytest.mark.unit
 def test_regression_promotion_minimizes_mae_and_rejects_nonfinite() -> None:
     service = PromotionService()
     common = {
@@ -21,6 +40,37 @@ def test_regression_promotion_minimizes_mae_and_rejects_nonfinite() -> None:
     ).promote
     with pytest.raises(ValueError):
         service.evaluate_candidate(candidate_metrics={"mae": float("nan")}, **common)
+
+
+@pytest.mark.unit
+def test_regression_missing_champion_metric_rejects_without_promotion() -> None:
+    service = PromotionService()
+    decision = service.evaluate_candidate(
+        task="regression",
+        candidate_metrics={"mae": 2.0},
+        champion_metrics={},
+        metric_weights={"mae": 1.0},
+        min_delta=0.1,
+    )
+    assert not decision.promote
+    assert decision.champion_score is None
+    assert decision.score_delta is None
+    assert "mae" in decision.reason
+    with pytest.raises(ValueError):
+        service.promote_candidate(decision, Mock(), "model", 1)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("champion_mae", [float("nan"), -1.0])
+def test_regression_rejects_invalid_champion_metric(champion_mae: float) -> None:
+    with pytest.raises(ValueError, match="Champion MAE"):
+        PromotionService().evaluate_candidate(
+            task="regression",
+            candidate_metrics={"mae": 2.0},
+            champion_metrics={"mae": champion_mae},
+            metric_weights={"mae": 1.0},
+            min_delta=0.0,
+        )
 
 
 @pytest.mark.unit

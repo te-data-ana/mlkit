@@ -9,25 +9,25 @@ stages:
     deps:
     - path: pyproject.toml
       hash: md5
-      md5: 6755256d0ba3058386e9f491c091876e
-      size: 2374
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
     - path: src/mlkit
       hash: md5
-      md5: eca6022ca78a541d06fd444d072e5075.dir
-      size: 342505
-      nfiles: 52
+      md5: ca13c56a82d3288b5ade3e403e5b5134.dir
+      size: 397957
+      nfiles: 59
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 2ce48609708cdc27b91c2ce755abfde3
-      size: 726
+      md5: 43992712fed8680f564c4b54e525921c
+      size: 776
     - path: use_cases/src/use_cases/students
       hash: md5
-      md5: a8c6df9baf1f2cdbd4ddeb7ee1b19a7e.dir
-      size: 5107
+      md5: f62a236085eaf24884e1551c2f5ad888.dir
+      size: 5171
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      md5: 6ac0e17e554a876c9f3842b22ac78092
       size: 407152
     params:
       pipeline/students/params.yaml:
@@ -55,25 +55,25 @@ stages:
       size: 119171
     - path: pyproject.toml
       hash: md5
-      md5: 6755256d0ba3058386e9f491c091876e
-      size: 2374
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
     - path: src/mlkit
       hash: md5
-      md5: eca6022ca78a541d06fd444d072e5075.dir
-      size: 342505
-      nfiles: 52
+      md5: ca13c56a82d3288b5ade3e403e5b5134.dir
+      size: 397957
+      nfiles: 59
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 2ce48609708cdc27b91c2ce755abfde3
-      size: 726
+      md5: 43992712fed8680f564c4b54e525921c
+      size: 776
     - path: use_cases/src/use_cases/students
       hash: md5
-      md5: a8c6df9baf1f2cdbd4ddeb7ee1b19a7e.dir
-      size: 5107
+      md5: f62a236085eaf24884e1551c2f5ad888.dir
+      size: 5171
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      md5: 6ac0e17e554a876c9f3842b22ac78092
       size: 407152
     params:
       pipeline/students/params.yaml:
@@ -102,25 +102,25 @@ stages:
       nfiles: 5
     - path: pyproject.toml
       hash: md5
-      md5: 6755256d0ba3058386e9f491c091876e
-      size: 2374
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
     - path: src/mlkit
       hash: md5
-      md5: eca6022ca78a541d06fd444d072e5075.dir
-      size: 342505
-      nfiles: 52
+      md5: ca13c56a82d3288b5ade3e403e5b5134.dir
+      size: 397957
+      nfiles: 59
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 2ce48609708cdc27b91c2ce755abfde3
-      size: 726
+      md5: 43992712fed8680f564c4b54e525921c
+      size: 776
     - path: use_cases/src/use_cases/students
       hash: md5
-      md5: a8c6df9baf1f2cdbd4ddeb7ee1b19a7e.dir
-      size: 5107
+      md5: f62a236085eaf24884e1551c2f5ad888.dir
+      size: 5171
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      md5: 6ac0e17e554a876c9f3842b22ac78092
       size: 407152
     params:
       pipeline/students/params.yaml:
@@ -133,8 +133,8 @@ stages:
           threshold: 0.0
           n_repeats: 5
         model:
-          classifier: lr
-          classifier_params:
+          model_alias: lr
+          model_params:
             max_iter: 200
         preprocessing:
           numeric_impute_strategy: median
@@ -151,7 +151,7 @@ stages:
         random_state: 42
         registration:
           enabled: true
-        seeds.classifier: inherit
+        seeds.model: inherit
         seeds.training: inherit
         shap:
           max_background: 25
@@ -169,8 +169,8 @@ stages:
     outs:
     - path: data/students/manifests
       hash: md5
-      md5: 2ab80cbc1053fe06fed5d21f11237e57.dir
-      size: 7297
+      md5: 67957d0e3b36f2f76aa5c4b117484091.dir
+      size: 509
       nfiles: 1
   batch_predict:
     cmd: DATA_DIR=$PWD/data/students uv run mlkit batch-predict --use_case
@@ -180,42 +180,42 @@ stages:
     deps:
     - path: data/students/manifests/students-lr-oos-42.json
       hash: md5
-      md5: bc077c98bd78c877e9e22d7e0aa91bf1
-      size: 7297
+      md5: 44b04e998cf7215c2c3b87af5d364b8b
+      size: 509
     - path: data/students/splits/oos-42_test.parquet
       hash: md5
       md5: b38f05bc7f34201c7b612ec9619196e7
       size: 47260
     - path: pyproject.toml
       hash: md5
-      md5: 6755256d0ba3058386e9f491c091876e
-      size: 2374
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
     - path: src/mlkit
       hash: md5
-      md5: eca6022ca78a541d06fd444d072e5075.dir
-      size: 342505
-      nfiles: 52
+      md5: ca13c56a82d3288b5ade3e403e5b5134.dir
+      size: 397957
+      nfiles: 59
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 2ce48609708cdc27b91c2ce755abfde3
-      size: 726
+      md5: 43992712fed8680f564c4b54e525921c
+      size: 776
     - path: use_cases/src/use_cases/students
       hash: md5
-      md5: a8c6df9baf1f2cdbd4ddeb7ee1b19a7e.dir
-      size: 5107
+      md5: f62a236085eaf24884e1551c2f5ad888.dir
+      size: 5171
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      md5: 6ac0e17e554a876c9f3842b22ac78092
       size: 407152
     params:
       pipeline/students/params.yaml:
-        model.classifier: lr
+        model.model_alias: lr
         split.name: oos-42
         use_case: students
     outs:
     - path: data/students/predictions
       hash: md5
-      md5: 74bc0908d6b676a79cda5b3e1fad8932.dir
-      size: 73776
+      md5: 3bd8547016c4f8fdf73e9aa816a8d197.dir
+      size: 73832
       nfiles: 1

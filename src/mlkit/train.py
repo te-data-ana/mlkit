@@ -157,14 +157,12 @@ def run_training_job(
         promote_model = config.promotion.enabled
         model_alias = config.model.model_alias
         use_case = get_use_case(config.use_case)
-        if use_case.task == "regression" and promote_model:
-            if config.promotion.metric_weights != {"mae": 1.0}:
-                raise ValueError("Regression promotion requires MAE with weight 1.0.")
-        elif (
-            use_case.task == "classification"
-            and "mae" in config.promotion.metric_weights
-        ):
-            raise ValueError("Classification promotion does not support MAE.")
+        if promote_model:
+            PromotionService.validate_configuration(
+                task=use_case.task,
+                metric_weights=config.promotion.metric_weights,
+                min_delta=config.promotion.min_delta,
+            )
         experiment_name = f"{use_case.name}-{split_name}"
         model_name = f"{use_case.name}-model"
         run_name = f"{use_case.name}-{model_alias}-{split_name}"
@@ -308,21 +306,11 @@ def run_training_job(
 
                         if champion:
                             logger.info("Retrieving metric for current champion model.")
-                            if use_case.task == "regression":
-                                registry.validate_regression_comparison(
-                                    run_id=champion.run_id,
-                                    expected_use_case=use_case,
-                                    split_name=split_name,
-                                    split_metadata=split_metadata,
-                                )
-                            elif len(use_case.class_labels) > 2:
-                                registry.validate_multiclass_comparison(
-                                    run_id=champion.run_id,
-                                    expected_use_case=use_case,
-                                )
-                            champion_metrics = registry.get_metrics_by_alias(
-                                model_name=model_name,
-                                model_alias="champion",
+                            champion_metrics = registry.get_comparable_metrics(
+                                run_id=champion.run_id,
+                                expected_use_case=use_case,
+                                split_name=split_name,
+                                split_metadata=split_metadata,
                             )
                         else:
                             logger.info(

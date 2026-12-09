@@ -3,12 +3,12 @@ stages:
   batch_predict:
     cmd: DATA_DIR=$PWD/data/concrete uv run mlkit batch-predict --use_case
       concrete --input_dataset splits/random-42_monitoring.parquet
-      --output_dataset batch_predictions/concrete_hgb_random-42 --model_manifest
-      manifests/concrete-hgb-random-42.json --add_prediction_timestamp
+      --output_dataset batch_predictions/concrete_rf_random-42 --model_manifest
+      manifests/concrete-rf-random-42.json --add_prediction_timestamp
     deps:
-    - path: data/concrete/manifests/concrete-hgb-random-42.json
+    - path: data/concrete/manifests/concrete-rf-random-42.json
       hash: md5
-      md5: ff227edad271965e3ef1b0a5a0667c43
+      md5: 696ae2221ec07aea68b6b8e750963815
       size: 480
     - path: data/concrete/splits/random-42_monitoring.parquet
       hash: md5
@@ -20,8 +20,8 @@ stages:
       size: 2497
     - path: src/mlkit
       hash: md5
-      md5: f5e20c70bd67bf58e2b046e1c0642264.dir
-      size: 399144
+      md5: ca13c56a82d3288b5ade3e403e5b5134.dir
+      size: 397957
       nfiles: 59
     - path: use_cases/pyproject.toml
       hash: md5
@@ -38,36 +38,36 @@ stages:
       size: 407152
     params:
       pipeline/concrete/params.yaml:
-        model.model_alias: hgb
+        model.model_alias: rf
         split.name: random-42
         use_case: concrete
     outs:
     - path: data/concrete/batch_predictions
       hash: md5
-      md5: 3931b3ec4eabc56ce80c131c9b07621d.dir
-      size: 12248
-      nfiles: 1
+      md5: b96882de7c5566a1cad7e6bcac8267f7.dir
+      size: 24496
+      nfiles: 2
   monitor:
     cmd: DATA_DIR=$PWD/data/concrete uv run mlkit monitor --use_case concrete
-      --reference_dataset predictions/concrete_hgb_random-42 --analysis_dataset
-      batch_predictions/concrete_hgb_random-42 --source_reference batch
+      --reference_dataset predictions/concrete_rf_random-42 --analysis_dataset
+      batch_predictions/concrete_rf_random-42 --source_reference batch
       --source_analysis batch --model_manifest
-      manifests/concrete-hgb-random-42.json --output_dir
-      data/concrete/monitoring/concrete_hgb_random-42 --mlflow_experiment_name
-      concrete-monitoring --run_name concrete_hgb_random-42
+      manifests/concrete-rf-random-42.json --output_dir
+      data/concrete/monitoring/concrete_rf_random-42 --mlflow_experiment_name
+      concrete-monitoring --run_name concrete_rf_random-42
     deps:
-    - path: data/concrete/batch_predictions/concrete_hgb_random-42
+    - path: data/concrete/batch_predictions/concrete_rf_random-42
       hash: md5
-      md5: 2b290613ddf6ad29cb5a350fac7ca8e5.dir
+      md5: 6a22fa143190257ee21d19efb033e3d2.dir
       size: 12248
       nfiles: 1
-    - path: data/concrete/manifests/concrete-hgb-random-42.json
+    - path: data/concrete/manifests/concrete-rf-random-42.json
       hash: md5
-      md5: ff227edad271965e3ef1b0a5a0667c43
+      md5: 696ae2221ec07aea68b6b8e750963815
       size: 480
-    - path: data/concrete/predictions/concrete_hgb_random-42
+    - path: data/concrete/predictions/concrete_rf_random-42
       hash: md5
-      md5: 5cd503a62d28998b5be10c09825c6106.dir
+      md5: 0ba5008e0c2fb8d5306bdccac52234bd.dir
       size: 11519
       nfiles: 1
     - path: pyproject.toml
@@ -76,8 +76,8 @@ stages:
       size: 2497
     - path: src/mlkit
       hash: md5
-      md5: f5e20c70bd67bf58e2b046e1c0642264.dir
-      size: 399144
+      md5: ca13c56a82d3288b5ade3e403e5b5134.dir
+      size: 397957
       nfiles: 59
     - path: use_cases/pyproject.toml
       hash: md5
@@ -94,7 +94,7 @@ stages:
       size: 407152
     params:
       pipeline/concrete/params.yaml:
-        model.model_alias: hgb
+        model.model_alias: rf
         monitoring:
           reference_dataset: predictions
           analysis_dataset: batch_predictions
@@ -103,8 +103,8 @@ stages:
         split.name: random-42
         use_case: concrete
     outs:
-    - path: data/concrete/monitoring/concrete_hgb_random-42
+    - path: data/concrete/monitoring/concrete_rf_random-42
       hash: md5
-      md5: 865b12f152e5cb88296f9e56e6b1699d.dir
+      md5: 412e2132f85332c81f8fab54570e6b17.dir
       size: 742
       nfiles: 1
