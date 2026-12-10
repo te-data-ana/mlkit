@@ -133,6 +133,26 @@ def main(argv: Sequence[str] | None = None) -> None:
             "repeat for every source value."
         ),
     )
+    uci_parser.add_argument(
+        "--select-target",
+        help="Select one normalized target from a multi-target snapshot.",
+    )
+    uci_parser.add_argument(
+        "--rename-column",
+        nargs=2,
+        action="append",
+        default=[],
+        metavar=("SOURCE", "DESTINATION"),
+        help="Rename a normalized UCI column; repeat as needed.",
+    )
+    uci_parser.add_argument(
+        "--date-column",
+        nargs=2,
+        action="append",
+        default=[],
+        metavar=("COLUMN", "FORMAT"),
+        help="Parse a normalized date column using an explicit format.",
+    )
 
     split_parser = subparsers.add_parser(
         "create-split",
@@ -580,6 +600,10 @@ def main(argv: Sequence[str] | None = None) -> None:
 
         try:
             target_mappings = parse_target_mappings(args.map_target)
+            if len(dict(args.rename_column)) != len(args.rename_column):
+                raise ValueError("UCI column rename sources must be unique.")
+            if len(dict(args.date_column)) != len(args.date_column):
+                raise ValueError("UCI date columns must be unique.")
         except ValueError as exc:
             uci_parser.error(str(exc))
         use_case = get_use_case(args.use_case) if args.use_case else None
@@ -595,6 +619,9 @@ def main(argv: Sequence[str] | None = None) -> None:
             target_mappings=target_mappings,
             use_case=use_case,
             deduplicate=args.deduplicate,
+            select_target=args.select_target,
+            column_renames=dict(args.rename_column),
+            date_columns=dict(args.date_column),
         )
         return
 

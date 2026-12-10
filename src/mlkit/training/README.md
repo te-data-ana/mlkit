@@ -45,8 +45,9 @@ separately configured and is disabled in the presets. See
 ## Cohorts, tuning and selection
 
 Optional `Optuna` **tuning** uses only the `fit` cohort. Temporal use cases use
-*expanding historical folds* with equal timestamps kept together; other cases
-use *stratified or shuffled random folds*.
+*expanding historical folds* with equal timestamps kept together; *group-random*
+cases keep each group entirely within one fold; other cases use *stratified or
+shuffled random folds*.
 
 Optional **feature selection** fits a preliminary model and measures
 *permutation importance* on `validation`, then refits the final model. It

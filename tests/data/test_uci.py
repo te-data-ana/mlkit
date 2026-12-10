@@ -206,6 +206,53 @@ def test_prepare_uci_preserves_multiple_arbitrary_targets(tmp_path: Path) -> Non
 
 
 @pytest.mark.unit
+def test_prepare_uci_selects_target_renames_and_parses_dates(tmp_path: Path) -> None:
+    _write_snapshot(
+        directory=tmp_path,
+        features=pd.DataFrame({"Jitter(%)": [0.2], "date": ["1/3/2015"]}),
+        targets=pd.DataFrame({"motor_UPDRS": [1.0], "total_UPDRS": [2.0]}),
+    )
+    pd.DataFrame({"subject#": [1]}).to_parquet(tmp_path / "ids.parquet")
+    output = tmp_path / "prepared.parquet"
+    prepare_uci_snapshot(
+        tmp_path,
+        output,
+        select_target="total_updrs",
+        column_renames={"jitter%": "jitter_pct", "subject#": "subject_id"},
+        date_columns={"date": "%m/%d/%Y"},
+    )
+    result = pd.read_parquet(output)
+    assert set(result.columns) == {"jitter_pct", "date", "subject_id", "total_updrs"}
+    assert result.loc[0, "date"] == pd.Timestamp("2015-01-03")
+    assert list(pd.read_parquet(tmp_path / "targets.parquet").columns) == [
+        "motor_UPDRS",
+        "total_UPDRS",
+    ]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"select_target": "missing"},
+        {"column_renames": {"missing": "other"}},
+        {"column_renames": {"value": "label"}},
+        {"date_columns": {"value": ""}},
+    ],
+)
+def test_prepare_uci_rejects_invalid_selection_and_renames(
+    tmp_path: Path, options: dict[str, object]
+) -> None:
+    _write_snapshot(
+        directory=tmp_path,
+        features=pd.DataFrame({"value": [1]}),
+        targets=pd.DataFrame({"label": [1]}),
+    )
+    with pytest.raises(ValueError):
+        prepare_uci_snapshot(tmp_path, tmp_path / "prepared.parquet", **options)
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("with_use_case", [False, True])
 def test_prepare_uci_deduplicates_using_ids(
     tmp_path: Path, with_use_case: bool
@@ -612,6 +659,9 @@ def test_uci_cli_resolves_use_case_before_fetch_and_preparation(
                 "target_mappings": {"label": {0: 1}},
                 "use_case": use_case,
                 "deduplicate": True,
+                "select_target": None,
+                "column_renames": {},
+                "date_columns": {},
             },
         ),
     ]

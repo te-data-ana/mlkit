@@ -48,9 +48,12 @@ class UseCase:
     feature_schema: type[BaseModel] = BaseModel
     feature_builder_factory: Callable[[], BaseEstimator] = IdentityFeatureBuilder
     categorical_columns: tuple[str, ...] = ()
-    split_strategy: Literal["temporal", "stratified_random", "random"] = "temporal"
+    split_strategy: Literal[
+        "temporal", "stratified_random", "random", "group_random"
+    ] = "temporal"
     time_column: str | None = None
     index_column: str | None = None
+    group_column: str | None = None
     metadata_fields: Mapping[str, Any] = field(default_factory=dict)
     target_values: ClassTargetValues | ContinuousTargetValues = field(
         default_factory=ClassTargetValues
@@ -63,9 +66,14 @@ class UseCase:
             raise ValueError("Use-case target column must not be empty.")
         if self.task not in {"classification", "regression"}:
             raise ValueError("Use-case task must be classification or regression.")
-        if self.split_strategy not in {"temporal", "stratified_random", "random"}:
+        if self.split_strategy not in {
+            "temporal",
+            "stratified_random",
+            "random",
+            "group_random",
+        }:
             raise ValueError(
-                "Use-case split strategy must be temporal, stratified_random or random."
+                "Use-case split strategy must be temporal, stratified_random, random or group_random."
             )
         if (
             self.task == "regression" and self.split_strategy == "stratified_random"
@@ -77,6 +85,13 @@ class UseCase:
             raise ValueError("Use-case time column must be nonempty text or None.")
         if self.split_strategy == "temporal" and self.time_column is None:
             raise ValueError("Temporal use cases require a nonempty time column.")
+        if self.split_strategy == "group_random":
+            if not self.group_column or self.group_column not in self.metadata_fields:
+                raise ValueError(
+                    "Group splits require a group column declared as metadata."
+                )
+        elif self.group_column is not None:
+            raise ValueError("A group column is only supported for group splits.")
         if self.target_column == self.event_time_column:
             raise ValueError("Use-case target and time columns must be distinct.")
         if not self.feature_columns:

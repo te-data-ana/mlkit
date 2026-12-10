@@ -1,21 +1,22 @@
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Annotated, Any
 from unittest.mock import Mock
 
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 from sklearn.dummy import DummyRegressor
 
 from mlkit.data import validate_data
 from mlkit.serving import api, model_loader
 from mlkit.serving.model_loader import LoadedModel, ModelMetadata, load_model
 from mlkit.serving.prediction_logger import PredictionLogger
-from mlkit.use_cases import UseCase
+from mlkit.use_cases import ContinuousTargetValues, UseCase
 
 
 @pytest.fixture
@@ -127,6 +128,34 @@ def test_regression_api_and_prediction_log(
     event = json.loads((tmp_path / "predictions.jsonl").read_text())
     assert event["predicted_value"] == predicted_value
     assert "predicted_probabilities" not in event
+
+
+@pytest.mark.integration
+def test_regression_api_allows_finite_predictions_outside_observed_target_domain(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    regression_use_case: UseCase,
+    regression_data_factory: Callable[[int], pd.DataFrame],
+) -> None:
+    use_case = replace(
+        regression_use_case,
+        target_values=ContinuousTargetValues(
+            Annotated[float, Field(ge=0, multiple_of=1, allow_inf_nan=False)]
+        ),
+    )
+    frame = regression_data_factory(2).drop(columns="target")
+    model = DummyRegressor().fit(frame, [-0.5, -0.5])
+    loaded = LoadedModel(
+        model, ModelMetadata("regression-model", None, 1, None), use_case
+    )
+    monkeypatch.setattr(api, "load_model", lambda **_: loaded)
+    monkeypatch.setattr(api, "PredictionLogger", PredictionLogger)
+    monkeypatch.delenv("MODEL_MANIFEST", raising=False)
+    monkeypatch.setenv("LOGGING_DIR", str(tmp_path))
+    with TestClient(api.create_app(use_case)) as client:
+        response = client.post("/predict", json=frame.iloc[0].to_dict())
+    assert response.status_code == 200
+    assert response.json()["predicted_value"] == -0.5
 
 
 @pytest.mark.unit

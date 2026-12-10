@@ -12,6 +12,60 @@ pytestmark = pytest.mark.usecase
 
 @pytest.mark.dvc
 @pytest.mark.integration
+@pytest.mark.parametrize(
+    ("use_case", "dataset_id", "target"),
+    [
+        ("news_pop", 332, "shares"),
+        ("productivity", 597, "actual_productivity"),
+        ("parkinsons", 189, "total_updrs"),
+    ],
+)
+def test_new_regression_pipelines_wire_api_monitoring(
+    use_case: str, dataset_id: int, target: str
+) -> None:
+    root = Path(__file__).resolve().parents[2]
+    with Repo(str(root)) as repo:
+        stages = {
+            stage.addressing: stage
+            for stage in repo.index.stages
+            if stage.addressing.startswith(f"pipeline/{use_case}/")
+        }
+        assert set(stages) == {
+            f"pipeline/{use_case}/dvc.yaml:fetch_and_prepare_uci",
+            f"pipeline/{use_case}/dvc.yaml:create_split",
+            f"pipeline/{use_case}/dvc.yaml:train_model",
+            f"pipeline/{use_case}/dvc.yaml:batch_predict",
+            f"pipeline/{use_case}/monitoring/dvc.yaml:serve_samples",
+            f"pipeline/{use_case}/monitoring/dvc.yaml:ingest_prediction_logs",
+            f"pipeline/{use_case}/monitoring/dvc.yaml:ingest_error_logs",
+            f"pipeline/{use_case}/monitoring/dvc.yaml:monitor",
+        }
+        fetch = shlex.split(
+            stages[f"pipeline/{use_case}/dvc.yaml:fetch_and_prepare_uci"].cmd
+        )
+        serve = shlex.split(
+            stages[f"pipeline/{use_case}/monitoring/dvc.yaml:serve_samples"].cmd
+        )
+        monitor = shlex.split(
+            stages[f"pipeline/{use_case}/monitoring/dvc.yaml:monitor"].cmd
+        )
+        assert fetch[fetch.index("--dataset-id") + 1] == str(dataset_id)
+        assert serve[serve.index("--sample_size") + 1] == "100"
+        dropped = serve[serve.index("--drop_columns") + 1 :]
+        assert target in dropped
+        if use_case == "parkinsons":
+            assert "subject_id" in dropped
+        assert monitor[monitor.index("--source_analysis") + 1] == "api"
+        assert monitor[monitor.index("--analysis_dataset") + 1] == "api_predictions"
+        assert all(
+            str(out).startswith(f"data/{use_case}/")
+            for stage in stages.values()
+            for out in stage.outs
+        )
+
+
+@pytest.mark.dvc
+@pytest.mark.integration
 def test_dvc_stages_track_and_configure_seed_parameters() -> None:
     root = Path(__file__).resolve().parents[2]
     expected = {

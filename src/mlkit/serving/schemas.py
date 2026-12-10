@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, create_model
 from mlkit.use_cases import UseCase
 
 Probability = Annotated[float, Field(ge=0.0, le=1.0, allow_inf_nan=False)]
+FinitePrediction = Annotated[float, Field(allow_inf_nan=False)]
 
 
 def prediction_response_schema(use_case: UseCase) -> type[BaseModel]:
@@ -27,7 +28,7 @@ def prediction_response_schema(use_case: UseCase) -> type[BaseModel]:
         }
         if use_case.task == "classification"
         else {
-            "predicted_value": (use_case.target_values.annotation, ...),
+            "predicted_value": (FinitePrediction, ...),
         }
     )
     return create_model(

@@ -38,6 +38,11 @@ columns are retained, including multiple or non-binary targets. With a use case,
 result values; repeat it for each mapping. Quote JSON strings in the shell,
 for example `--map-target species '"setosa"' 0`.
 
+For multi-target data, `--select-target` explicitly selects one normalized
+target without changing the raw snapshot. `--rename-column SOURCE DESTINATION`
+renames normalized columns, and `--date-column COLUMN FORMAT` parses dates
+with an explicit format; both options can be repeated.
+
 `--deduplicate` removes duplicate source identifier, feature and target rows
 from the prepared output, not the snapshot. Comparison ignores the DataFrame
 index and happens before target mapping and use case filtering; the first
@@ -84,6 +89,10 @@ Annother option is to use `--input_parquet` relative to `DATA_DIR` instead.
 For (stratified) random use cases fractions refer to the full input, `fit`
 receives the remainder, `monitoring` may be zero. Setting `--random_state`
 is optional.
+
+For group-random use cases the fractions apply to unique groups, not rows.
+Groups are disjoint between cohorts and actual row fractions are recorded in
+the metadata. Group identifiers are metadata and are not model features.
 
 ```bash
 DATA_DIR=$PWD/data/<use_case> \

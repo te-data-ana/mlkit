@@ -117,10 +117,10 @@ def make_cv_splits(
     """Create cross-validation folds using the use-case split strategy.
 
     Args:
-        use_case: Contract defining the target, strategy, and optional time column.
+        use_case: Contract defining the target, strategy, time and group columns.
         df: Training records.
         n_splits: Number of folds.
-        random_state: Seed used for stratified random folds.
+        random_state: Seed used for random folds.
 
     Returns:
         Positional train and validation indices for each fold.
@@ -153,4 +153,26 @@ def make_cv_splits(
             raise ValueError("Random CV requires a non-missing target.")
         splitter = KFold(n_splits=n_splits, shuffle=True, random_state=random_state)
         return list(splitter.split(df))
+    if use_case.split_strategy == "group_random":
+        group_column = use_case.group_column
+        if (
+            group_column is None
+            or group_column not in df
+            or df[group_column].isna().any()
+            or use_case.target_column not in df
+            or df[use_case.target_column].isna().any()
+        ):
+            raise ValueError("Group CV requires non-missing groups and targets.")
+        groups = np.array(sorted(df[group_column].unique()))
+        if n_splits < 2 or len(groups) < n_splits:
+            raise ValueError("Group CV requires at least one group per fold.")
+        splitter = KFold(n_splits=n_splits, shuffle=True, random_state=random_state)
+        values = df[group_column].to_numpy()
+        return [
+            (
+                np.flatnonzero(np.isin(values, groups[train])),
+                np.flatnonzero(np.isin(values, groups[validation])),
+            )
+            for train, validation in splitter.split(groups)
+        ]
     raise ValueError(f"Unknown cross-validation strategy: {use_case.split_strategy}")

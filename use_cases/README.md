@@ -16,9 +16,13 @@ Every use case has a `name` and `description` and declares the type of `task`
 * `feature_schema` and a feature builder,
 * `categorical_columns`,
 * `split_strategy`,
-* optional `time_column`, `index_column` and `metadata_fields`.
+* optional `time_column`, `index_column`, `group_column` and `metadata_fields`.
 
 Temporal use cases require a `time_column`; for others, events use `timestamp`.
+
+Group-random use cases declare a group column as metadata; splitting and
+cross-validation keep its values disjoint without using it as a feature.
+
 `target_values` is a `ClassTargetValues` ordered class set for classification
 (default `(0, 1)`) or a `ContinuousTargetValues` Pydantic annotation for
 regression. Regression annotations must accept numerical values and reject

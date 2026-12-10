@@ -59,7 +59,7 @@ class ModelCardBuilder:
         split_metadata = context.split_metadata
         strategy = split_metadata["split_strategy"]
         regression = context.use_case.task == "regression"
-        random_split = strategy in {"random", "stratified_random"}
+        random_split = strategy in {"random", "stratified_random", "group_random"}
         detail_rows = [f"| Target Column | {context.use_case.target_column} |"]
         if not random_split and context.use_case.time_column is not None:
             detail_rows.append(f"| Time Column | {context.use_case.time_column} |")
@@ -100,6 +100,7 @@ class ModelCardBuilder:
             "random": "random test set",
             "stratified_random": "random stratified test set",
             "temporal": "out-of-time test set",
+            "group_random": "randomized disjointsubject group test set",
         }[strategy]
         threshold_note = (
             (

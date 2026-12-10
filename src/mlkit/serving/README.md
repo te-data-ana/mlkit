@@ -38,7 +38,8 @@ Apart from
 * class probabilities,
 * binary threshold for binary classification,
 
-**regression results** do not include probabilities or a threshold.
+**regression results** do not include probabilities or a threshold. Predictions
+must be finite but are not constrained to the observed target domain.
 
 A manifest cannot be combined with `--model_name` or `--model_version`.
 Run `uv run mlkit batch-predict --help` for input and model options.

@@ -49,7 +49,7 @@ class SplitMetadata(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    strategy: Literal["temporal", "stratified_random", "random"]
+    strategy: Literal["temporal", "stratified_random", "random", "group_random"]
     fit_fraction: RoundedFraction
     validation_fraction: RoundedFraction
     test_fraction: RoundedFraction
@@ -116,7 +116,7 @@ class SplitMetadata(BaseModel):
                     previous_end = last
             elif start is not None or end is not None:
                 raise ValueError("Random splits cannot have temporal bounds.")
-        if (self.strategy in {"stratified_random", "random"}) != (
+        if (self.strategy in {"stratified_random", "random", "group_random"}) != (
             self.random_state is not None
         ):
             raise ValueError("A random seed is required only for random splits.")
@@ -216,20 +216,47 @@ def _random_parts(
     random_state: int,
     *,
     stratified: bool = True,
+    group_column: str | None = None,
 ) -> dict[str, pd.DataFrame]:
-    quotas = {name: fraction * len(df) for name, fraction in fractions.items()}
-    sizes = {name: int(quota) for name, quota in quotas.items()}
-    remainder = len(df) - sum(sizes.values())
-    order = sorted(COHORTS, key=lambda name: -(quotas[name] - sizes[name]))
-    for name in order[:remainder]:
-        sizes[name] += 1
-    if any(sizes[name] == 0 for name in COHORTS if fractions[name] > 0):
-        raise ValueError("Input is too small for the requested split fractions.")
-    remaining = df
+    data = df
+    if group_column is not None:
+        if stratified:
+            raise ValueError("Group splitting does not support stratification.")
+        if group_column not in df or df[group_column].isna().any():
+            raise ValueError("Group splitting requires non-missing group identifiers.")
+        data = pd.DataFrame({group_column: sorted(df[group_column].unique())})
+
+    quotas = {name: fraction * len(data) for name, fraction in fractions.items()}
+    if group_column is not None:
+        active = [name for name in COHORTS if fractions[name] > 0]
+        if len(data) < len(active):
+            raise ValueError("Input is too small for the requested split fractions.")
+        sizes = {
+            name: max(1, int(quotas[name])) if name in active else 0 for name in COHORTS
+        }
+        while sum(sizes.values()) > len(data):
+            name = max(
+                (name for name in active if sizes[name] > 1),
+                key=lambda name: sizes[name] - quotas[name],
+            )
+            sizes[name] -= 1
+        while sum(sizes.values()) < len(data):
+            name = max(active, key=lambda name: quotas[name] - sizes[name])
+            sizes[name] += 1
+    else:
+        sizes = {name: int(quota) for name, quota in quotas.items()}
+        remainder = len(data) - sum(sizes.values())
+        order = sorted(COHORTS, key=lambda name: -(quotas[name] - sizes[name]))
+        for name in order[:remainder]:
+            sizes[name] += 1
+        if any(sizes[name] == 0 for name in COHORTS if fractions[name] > 0):
+            raise ValueError("Input is too small for the requested split fractions.")
+
+    remaining = data
     parts = {}
     for name in ("validation", "test", "monitoring"):
         if sizes[name] == 0:
-            parts[name] = df.iloc[:0].copy()
+            parts[name] = data.iloc[:0].copy()
             continue
         remaining, parts[name] = train_test_split(
             remaining,
@@ -238,6 +265,11 @@ def _random_parts(
             stratify=remaining[target] if stratified else None,
         )
     parts["fit"] = remaining
+    if group_column is not None:
+        return {
+            name: df.loc[df[group_column].isin(part[group_column])].copy()
+            for name, part in parts.items()
+        }
     return parts
 
 
@@ -295,8 +327,8 @@ def create_data_splits(
 ) -> SplitMetadata:
     """Create all cohorts and persist their validated metadata.
 
-    Fractions refer to the full input. Temporal boundaries preserve timestamp
-    groups; random cohorts are seeded and stratified.
+    Fractions refer to rows, except group-random splits use unique groups.
+    Temporal boundaries preserve timestamps; random cohorts are seeded.
 
     Args:
         use_case: Split strategy and target/time-column contract.
@@ -305,7 +337,7 @@ def create_data_splits(
         validation_fraction: Fraction reserved for threshold selection.
         test_fraction: Fraction reserved for evaluation.
         monitoring_fraction: Fraction reserved for monitoring; zero disables it.
-        random_state: Seed for stratified random splitting.
+        random_state: Seed for random splitting.
         settings: Runtime settings for output locations.
 
     Returns:
@@ -330,15 +362,16 @@ def create_data_splits(
         if use_case.time_column is None:
             raise ValueError("Temporal splitting requires a time column.")
         parts = _temporal_parts(df, use_case.time_column, fractions)
-    elif use_case.split_strategy in {"stratified_random", "random"}:
+    elif use_case.split_strategy in {"stratified_random", "random", "group_random"}:
         if type(random_state) is not int or random_state < 0:
             raise ValueError("Random split seed must be a nonnegative integer.")
         parts = _random_parts(
-            df,
-            target,
-            fractions,
-            random_state,
+            df=df,
+            target=target,
+            fractions=fractions,
+            random_state=random_state,
             stratified=use_case.split_strategy == "stratified_random",
+            group_column=use_case.group_column,
         )
     else:
         raise ValueError(f"Unsupported split strategy: {use_case.split_strategy}")
@@ -354,7 +387,7 @@ def create_data_splits(
             raise ValueError(f"Nonempty {name} cohort must contain all target classes.")
 
     values: dict[str, object] = {"strategy": use_case.split_strategy}
-    if use_case.split_strategy in {"stratified_random", "random"}:
+    if use_case.split_strategy in {"stratified_random", "random", "group_random"}:
         values["random_state"] = random_state
     for name in COHORTS:
         part = parts[name]
@@ -404,7 +437,7 @@ def create_split(
         validation_fraction: Fraction reserved for threshold selection.
         test_fraction: Fraction reserved for evaluation.
         monitoring_fraction: Fraction reserved for monitoring; zero disables it.
-        random_state: Seed for stratified random splitting.
+        random_state: Seed for random splitting.
         settings: Runtime settings for input and output locations.
 
     Returns:
@@ -430,7 +463,7 @@ def create_split(
             settings=settings,
             require_valid_timestamps=True,
         )
-    elif use_case.split_strategy in {"stratified_random", "random"}:
+    elif use_case.split_strategy in {"stratified_random", "random", "group_random"}:
         if (
             not input_parquet
             or dataset_name is not None

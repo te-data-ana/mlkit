@@ -1,0 +1,219 @@
+schema: '2.0'
+stages:
+  fetch_and_prepare_uci:
+    cmd: uv run --extra datasets mlkit fetch-and-prepare-uci --dataset-id 597
+      --snapshot-dir data/productivity/raw/uci --output-path
+      data/productivity/prepared.parquet --use_case productivity --date-column
+      date %m/%d/%Y
+    deps:
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: 8836bcdaae5934b717dfec5bd502e5f8.dir
+      size: 419127
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 4d92b51d0a9634074a466d006b7af1d1
+      size: 1044
+    - path: use_cases/src/use_cases/productivity
+      hash: md5
+      md5: 6a371dfdee7f7e246f02109c1136c5e1.dir
+      size: 2574
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/productivity/params.yaml:
+        dataset_id: 597
+        use_case: productivity
+    outs:
+    - path: data/productivity/prepared.parquet
+      hash: md5
+      md5: e6b4e2b62b560ea44e6a618be019c71b
+      size: 28629
+    - path: data/productivity/raw/uci
+      hash: md5
+      md5: 7a06d285c65c93d9aab00baf4de91958.dir
+      size: 35947
+      nfiles: 4
+  create_split:
+    cmd: DATA_DIR=$PWD/data/productivity uv run mlkit create-split --use_case
+      productivity --dataset_name prepared.parquet --split_name
+      temporal-70-10-10-10 --random_state 42 --split_random_state inherit
+      --validation_fraction 0.1 --test_fraction 0.1 --monitoring_fraction 0.1
+    deps:
+    - path: data/productivity/prepared.parquet
+      hash: md5
+      md5: e6b4e2b62b560ea44e6a618be019c71b
+      size: 28629
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: 8836bcdaae5934b717dfec5bd502e5f8.dir
+      size: 419127
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 4d92b51d0a9634074a466d006b7af1d1
+      size: 1044
+    - path: use_cases/src/use_cases/productivity
+      hash: md5
+      md5: 6a371dfdee7f7e246f02109c1136c5e1.dir
+      size: 2574
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/productivity/params.yaml:
+        random_state: 42
+        seeds.split: inherit
+        split:
+          name: temporal-70-10-10-10
+          validation_fraction: 0.1
+          test_fraction: 0.1
+          monitoring_fraction: 0.1
+        use_case: productivity
+    outs:
+    - path: data/productivity/splits
+      hash: md5
+      md5: ae24901dda75a9cab2e7ef0969265e11.dir
+      size: 57390
+      nfiles: 5
+  train_model:
+    cmd: DATA_DIR=$PWD/data/productivity uv run mlkit train --config
+      pipeline/productivity/params.yaml
+    deps:
+    - path: data/productivity/splits
+      hash: md5
+      md5: ae24901dda75a9cab2e7ef0969265e11.dir
+      size: 57390
+      nfiles: 5
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: 8836bcdaae5934b717dfec5bd502e5f8.dir
+      size: 419127
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 4d92b51d0a9634074a466d006b7af1d1
+      size: 1044
+    - path: use_cases/src/use_cases/productivity
+      hash: md5
+      md5: 6a371dfdee7f7e246f02109c1136c5e1.dir
+      size: 2574
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/productivity/params.yaml:
+        calibration:
+          method: none
+          n_splits: 3
+          n_bins: 10
+        feature_selection:
+          enabled: false
+          threshold: 0.0
+          n_repeats: 5
+        model:
+          model_alias: rf
+          model_params:
+            n_estimators: 100
+        preprocessing:
+          numeric_impute_strategy: median
+          categorical_impute_strategy: most_frequent
+        promotion:
+          enabled: false
+          min_delta: 0.2
+          metric_weights:
+            mae: 1.0
+        random_state: 42
+        registration:
+          enabled: true
+        seeds.model: inherit
+        seeds.training: inherit
+        shap:
+          max_background: 25
+          max_samples: 25
+          max_display: 8
+        split.name: temporal-70-10-10-10
+        target_transform:
+          name: log1p
+        training:
+          n_jobs: 8
+        tuning:
+          enabled: true
+          n_trials: 32
+          n_splits: 4
+          metric: mae
+        use_case: productivity
+    outs:
+    - path: data/productivity/manifests
+      hash: md5
+      md5: e3919ac8e1e7dfe6c8ecfc9b53ae2a48.dir
+      size: 478
+      nfiles: 1
+  batch_predict:
+    cmd: DATA_DIR=$PWD/data/productivity uv run mlkit batch-predict --use_case
+      productivity --input_dataset splits/temporal-70-10-10-10_test.parquet
+      --output_dataset predictions/productivity_rf_temporal-70-10-10-10
+      --model_manifest manifests/productivity-rf-temporal-70-10-10-10.json
+    deps:
+    - path:
+        data/productivity/manifests/productivity-rf-temporal-70-10-10-10.json
+      hash: md5
+      md5: 106aa571b85891d05c8596c444c24a34
+      size: 478
+    - path: data/productivity/splits/temporal-70-10-10-10_test.parquet
+      hash: md5
+      md5: a1711c0548856371821b4e12fc35b48c
+      size: 10970
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: 8836bcdaae5934b717dfec5bd502e5f8.dir
+      size: 419127
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 4d92b51d0a9634074a466d006b7af1d1
+      size: 1044
+    - path: use_cases/src/use_cases/productivity
+      hash: md5
+      md5: 6a371dfdee7f7e246f02109c1136c5e1.dir
+      size: 2574
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/productivity/params.yaml:
+        model.model_alias: rf
+        split.name: temporal-70-10-10-10
+        use_case: productivity
+    outs:
+    - path: data/productivity/predictions
+      hash: md5
+      md5: 025356849fc19ef5a02b93b78a1cebca.dir
+      size: 24366
+      nfiles: 2

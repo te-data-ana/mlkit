@@ -103,6 +103,9 @@ def prepare_uci_snapshot(
     target_mappings: Mapping[str, Mapping[Scalar, Scalar]] | None = None,
     use_case: UseCase | None = None,
     deduplicate: bool = False,
+    select_target: str | None = None,
+    column_renames: Mapping[str, str] | None = None,
+    date_columns: Mapping[str, str] | None = None,
 ) -> None:
     """Store UCI snapshot data in a combined Parquet file,
     optionally mapping targets and validating it.
@@ -113,6 +116,9 @@ def prepare_uci_snapshot(
         target_mappings: Explicit value mappings keyed by normalized target name.
         use_case: Optional single-target use-case contract for validation.
         deduplicate: Remove exact duplicate source rows after validation.
+        select_target: Explicit normalized target to select from a multi-target table.
+        column_renames: Explicit renames of normalized input columns.
+        date_columns: Normalized column names and explicit datetime formats.
 
     Raises:
         ValueError: If the snapshot, mappings, or use-case targets are invalid.
@@ -141,6 +147,37 @@ def prepare_uci_snapshot(
         if deduplicate
         else None
     )
+    renames = column_renames or {}
+    if any(
+        old not in column_names or not isinstance(new, str) or not new
+        for old, new in renames.items()
+    ):
+        raise ValueError(
+            "UCI column renames require existing names and nonempty destinations."
+        )
+    renamed_names = [renames.get(name, name) for name in column_names]
+    if len(set(renamed_names)) != len(renamed_names):
+        raise ValueError("UCI column renames must not produce duplicate names.")
+    for table in tables:
+        table.rename(columns=renames, inplace=True)
+    if select_target is not None:
+        if select_target not in targets.columns:
+            raise ValueError(f"Unknown UCI target column '{select_target}'.")
+        if use_case is not None and select_target != use_case.target_column:
+            raise ValueError("Selected UCI target must match the use-case target.")
+        targets = targets.loc[:, [select_target]].copy()
+        tables = [features, *([ids] if ids is not None else []), targets]
+    for column, date_format in (date_columns or {}).items():
+        matches = [
+            table
+            for table in (features, ids, targets)
+            if table is not None and column in table
+        ]
+        if len(matches) != 1 or not date_format:
+            raise ValueError(f"Invalid UCI date column or format for '{column}'.")
+        matches[0][column] = pd.to_datetime(
+            matches[0][column], format=date_format, errors="raise"
+        )
     if use_case is not None and list(targets.columns) != [use_case.target_column]:
         raise ValueError(
             f"Use case '{use_case.name}' requires one target column named "

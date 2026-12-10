@@ -39,6 +39,35 @@ def test_regression_random_cv_is_seeded_and_disjoint(
 
 
 @pytest.mark.unit
+def test_group_cv_keeps_subjects_disjoint_and_seeded(
+    regression_use_case: UseCase,
+    regression_data_factory: Callable[[int], pd.DataFrame],
+) -> None:
+    use_case = replace(
+        regression_use_case,
+        split_strategy="group_random",
+        group_column="subject_id",
+        metadata_fields={"subject_id": int},
+    )
+    frame = regression_data_factory(40)
+    frame["subject_id"] = [index // 2 for index in range(len(frame))]
+    shuffled = frame.sample(frac=1, random_state=8).reset_index(drop=True)
+    folds = make_cv_splits(use_case, df=frame, n_splits=4, random_state=12)
+    again = make_cv_splits(use_case, df=shuffled, n_splits=4, random_state=12)
+    for (train, test), (_, shuffled_test) in zip(folds, again):
+        assert set(frame.iloc[train]["subject_id"]).isdisjoint(
+            frame.iloc[test]["subject_id"]
+        )
+        assert set(frame.iloc[test]["subject_id"]) == set(
+            shuffled.iloc[shuffled_test]["subject_id"]
+        )
+    with pytest.raises(ValueError, match="group per fold"):
+        make_cv_splits(use_case, frame, n_splits=21)
+    with pytest.raises(ValueError, match="non-missing groups"):
+        make_cv_splits(use_case, frame.drop(columns="subject_id"), n_splits=4)
+
+
+@pytest.mark.unit
 def test_random_cv_is_seeded_stratified_without_timestamps(
     binary_use_case: UseCase,
 ) -> None:
