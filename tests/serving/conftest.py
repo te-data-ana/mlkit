@@ -66,7 +66,7 @@ def sample_metadata() -> ModelMetadata:
 @pytest.fixture
 def sample_prediction_result(sample_metadata) -> PredictionResult:
     return PredictionResult(
-        predicted_class=1,
+        predicted_value=1,
         predicted_probabilities={"0": 0.13, "1": 0.87},
         timestamp=datetime.now(UTC),
         metadata=sample_metadata,
@@ -110,7 +110,7 @@ def sample_prediction_event() -> PredictionEvent:
         model_name="model",
         model_alias="champion",
         model_version=1,
-        predicted_class=1,
+        predicted_value=1,
         predicted_probabilities={"0": 0.1, "1": 0.9},
         threshold=0.5,
     )
@@ -144,7 +144,7 @@ def prediction_event_factory() -> Callable[..., PredictionEvent]:
             model_name=kwargs.get("model_name", "model"),
             model_alias=kwargs.get("model_alias", "champion"),
             model_version=kwargs.get("model_version", 1),
-            predicted_class=kwargs.get("predicted_class", 1),
+            predicted_value=kwargs.get("predicted_value", 1),
             predicted_probabilities=kwargs.get(
                 "predicted_probabilities", {"0": 0.1, "1": 0.9}
             ),

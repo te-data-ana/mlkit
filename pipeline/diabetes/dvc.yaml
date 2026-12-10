@@ -79,7 +79,7 @@ stages:
           - split.name
           - random_state
           - seeds.training
-          - seeds.classifier
+          - seeds.model
     outs:
       - data/${use_case}/manifests:
           persist: true
@@ -90,11 +90,11 @@ stages:
       uv run mlkit batch-predict
       --use_case ${use_case}
       --input_dataset splits/${split.name}_test.parquet
-      --output_dataset predictions/${use_case}_${model.classifier}_${split.name}
-      --model_manifest manifests/${use_case}-${model.classifier}-${split.name}.json
+      --output_dataset predictions/${use_case}_${model.model_alias}_${split.name}
+      --model_manifest manifests/${use_case}-${model.model_alias}-${split.name}.json
     deps:
       - data/${use_case}/splits/${split.name}_test.parquet
-      - data/${use_case}/manifests/${use_case}-${model.classifier}-${split.name}.json
+      - data/${use_case}/manifests/${use_case}-${model.model_alias}-${split.name}.json
       - src/mlkit
       - use_cases/src/use_cases/${use_case}
       - use_cases/pyproject.toml
@@ -103,7 +103,7 @@ stages:
     params:
       - pipeline/diabetes/params.yaml:
           - use_case
-          - model.classifier
+          - model.model_alias
           - split.name
     outs:
       - data/${use_case}/predictions:

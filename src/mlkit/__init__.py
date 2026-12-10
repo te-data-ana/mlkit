@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["main"]
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 
 def _parse_boolean(value: str) -> bool:
@@ -116,6 +116,13 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="Remove exact duplicate source rows after validation and target mapping.",
     )
     uci_parser.add_argument(
+        "--include-other",
+        action="append",
+        default=[],
+        metavar="COLUMN",
+        help="Include a named UCI Other-role column as a feature; repeat as needed.",
+    )
+    uci_parser.add_argument(
         "--map-target",
         nargs=3,
         action="append",
@@ -125,6 +132,26 @@ def main(argv: Sequence[str] | None = None) -> None:
             "Map a value in a normalized target column using non-null JSON scalars; "
             "repeat for every source value."
         ),
+    )
+    uci_parser.add_argument(
+        "--select-target",
+        help="Select one normalized target from a multi-target snapshot.",
+    )
+    uci_parser.add_argument(
+        "--rename-column",
+        nargs=2,
+        action="append",
+        default=[],
+        metavar=("SOURCE", "DESTINATION"),
+        help="Rename a normalized UCI column; repeat as needed.",
+    )
+    uci_parser.add_argument(
+        "--date-column",
+        nargs=2,
+        action="append",
+        default=[],
+        metavar=("COLUMN", "FORMAT"),
+        help="Parse a normalized date column using an explicit format.",
     )
 
     split_parser = subparsers.add_parser(
@@ -201,7 +228,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="Tuning and CV seed override, or 'inherit'.",
     )
     train_parser.add_argument(
-        "--classifier_random_state",
+        "--model_random_state",
         type=lambda value: "inherit" if value == "inherit" else parse_seed(value),
         help="Classifier seed override, or 'inherit'.",
     )
@@ -573,16 +600,28 @@ def main(argv: Sequence[str] | None = None) -> None:
 
         try:
             target_mappings = parse_target_mappings(args.map_target)
+            if len(dict(args.rename_column)) != len(args.rename_column):
+                raise ValueError("UCI column rename sources must be unique.")
+            if len(dict(args.date_column)) != len(args.date_column):
+                raise ValueError("UCI date columns must be unique.")
         except ValueError as exc:
             uci_parser.error(str(exc))
         use_case = get_use_case(args.use_case) if args.use_case else None
-        fetch_uci_snapshot(args.dataset_id, args.snapshot_dir)
+        if args.include_other:
+            fetch_uci_snapshot(
+                args.dataset_id, args.snapshot_dir, include_other=args.include_other
+            )
+        else:
+            fetch_uci_snapshot(args.dataset_id, args.snapshot_dir)
         prepare_uci_snapshot(
             args.snapshot_dir,
             args.output_path,
             target_mappings=target_mappings,
             use_case=use_case,
             deduplicate=args.deduplicate,
+            select_target=args.select_target,
+            column_renames=dict(args.rename_column),
+            date_columns=dict(args.date_column),
         )
         return
 
@@ -649,12 +688,12 @@ def main(argv: Sequence[str] | None = None) -> None:
             settings=settings,
             random_state=args.random_state,
             training_random_state=args.training_random_state,
-            classifier_random_state=args.classifier_random_state,
+            model_random_state=args.model_random_state,
         )
         logger.info(
-            "Successfully trained %s model: AUC=%.4f",
-            result.classifier_config["model_name"],
-            result.metrics["roc_auc"],
+            "Successfully trained %s model: %s",
+            result.model_config["model_name"],
+            result.metrics,
         )
         return
 

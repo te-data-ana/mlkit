@@ -1,8 +1,10 @@
 from dataclasses import dataclass
+from html import escape
 from textwrap import dedent
 from typing import Any
 
 from mlkit.config.schemas import TrainingConfig
+from mlkit.tracking.target_transform import target_transform_facts
 from mlkit.training import TrainingResult
 from mlkit.use_cases import UseCase
 
@@ -56,7 +58,8 @@ class ModelCardBuilder:
         decision = context.promotion_decision
         split_metadata = context.split_metadata
         strategy = split_metadata["split_strategy"]
-        random_split = strategy == "stratified_random"
+        regression = context.use_case.task == "regression"
+        random_split = strategy in {"random", "stratified_random", "group_random"}
         detail_rows = [f"| Target Column | {context.use_case.target_column} |"]
         if not random_split and context.use_case.time_column is not None:
             detail_rows.append(f"| Time Column | {context.use_case.time_column} |")
@@ -93,9 +96,12 @@ class ModelCardBuilder:
             if key in split_metadata:
                 detail_rows.append(f"| {label} | {split_metadata[key]} |")
         split_rows = "\n".join(detail_rows)
-        evaluation_name = (
-            "random stratified test set" if random_split else "out-of-time test set"
-        )
+        evaluation_name = {
+            "random": "random test set",
+            "stratified_random": "random stratified test set",
+            "temporal": "out-of-time test set",
+            "group_random": "randomized disjointsubject group test set",
+        }[strategy]
         threshold_note = (
             (
                 "The decision threshold was selected by maximizing F1 on the "
@@ -119,6 +125,66 @@ class ModelCardBuilder:
             f"- {feature}" for feature in context.result.feature_names_out
         )
 
+        target_transform_section = ""
+        if regression:
+            labels = {
+                "name": "Transformation",
+                "lower": "Lower Bound",
+                "upper": "Upper Bound",
+                "epsilon": "Epsilon",
+                "forward": "Forward Function",
+                "inverse": "Inverse Function",
+            }
+            rows = []
+            for name, value in target_transform_facts(config.target_transform).items():
+                cell = escape(" ".join(str(value).splitlines())).replace("|", "&#124;")
+                rows.append(f"| {labels[name]} | {cell} |")
+            target_transform_section = "\n".join(
+                [
+                    "## Target Transformation",
+                    "",
+                    "| Property | Value |",
+                    "|----------|-------|",
+                    *rows,
+                    "",
+                    "Predictions and regression metrics are on the original target scale.",
+                    "",
+                ]
+            )
+
+        calibration_section = ""
+        if not regression:
+            calibration_section = dedent(
+                f"""
+                ## Probability Calibration and Threshold
+
+                | Property | Value |
+                |----------|-------|
+                | Calibration Method | {config.calibration.method} |
+                | Class Selection Strategy | {context.use_case.class_selection_strategy} |
+                | Threshold Selection Data | {context.result.threshold_data} |
+                | Optimal Class Threshold | {threshold_value} |
+
+                Note: {threshold_note}
+                """
+            ).strip()
+        metric_names = (
+            (("MAE", "mae"), ("RMSE", "rmse"), ("R²", "r2"))
+            if regression
+            else (
+                ("ROC AUC", "roc_auc"),
+                ("PR AUC", "pr_auc"),
+                ("Accuracy", "accuracy"),
+                ("Precision", "precision"),
+                ("Recall", "recall"),
+                ("F1", "f1"),
+                ("Brier Score", "brier_score"),
+                ("Calibration Error (ECE)", "calibration_error"),
+            )
+        )
+        metric_rows = "\n".join(
+            f"| {label} | {metrics[key]:.4f} |" for label, key in metric_names
+        )
         promotion_section = ""
         if decision:
             champion_metric = (
@@ -132,14 +198,15 @@ class ModelCardBuilder:
                 else "N/A"
             )
 
+            score_label = "MAE (target units)" if regression else "Weighted Score"
             promotion_section = dedent(
                 f"""
                 ## Promotion Decision
 
                 | Property | Value |
                 |----------|-------|
-                | Weighted Candidate Score | {decision["candidate_score"]:.4f} |
-                | Weighted Champion Score | {champion_metric} |
+                | Candidate {score_label} | {decision["candidate_score"]:.4f} |
+                | Champion {score_label} | {champion_metric} |
                 | Required Delta | {decision["min_delta"]:.4f} |
                 | Actual Delta | {metric_delta} |
                 | Promoted | {decision["promote"]} |
@@ -165,8 +232,9 @@ class ModelCardBuilder:
 | MLflow Model URI | {context.model_uri} |
 | Model Name | {context.model_name} |
 | Model Version | {context.model_version if context.model_version is not None else "Not registered"} |
-| Classifier Name | {context.result.classifier_config["model_name"]} |
-| Classifier Alias | {config.model.classifier} |
+| Task | {context.use_case.task} |
+| Estimator Name | {context.result.model_config["model_name"]} |
+| Estimator Alias | {config.model.model_alias} |
 | Split Name | {config.split_name} |
 
 ## Training Dataset
@@ -176,6 +244,8 @@ Trained on {context.use_case.name} data.
 | Property | Value |
 |----------|-------|
 {split_rows}
+
+{target_transform_section}
 
 ## Model Features
 
@@ -188,29 +258,13 @@ Trained on {context.use_case.name} data.
 | Numeric | {config.preprocessing.numeric_impute_strategy} |
 | Categorical | {config.preprocessing.categorical_impute_strategy} |
 
-## Probability Calibration and Threshold
-
-| Property | Value |
-|----------|-------|
-| Calibration Method | {config.calibration.method} |
-| Class Selection Strategy | {context.use_case.class_selection_strategy} |
-| Threshold Selection Data | {context.result.threshold_data} |
-| Optimal Class Threshold | {threshold_value} |
-
-Note: {threshold_note}
+{calibration_section}
 
 ## Evaluation on {evaluation_name}
 
 | Metric | Value |
 |--------|-------|
-| ROC AUC | {metrics["roc_auc"]:.4f} |
-| PR AUC | {metrics["pr_auc"]:.4f} |
-| Accuracy | {metrics["accuracy"]:.4f} |
-| Precision | {metrics["precision"]:.4f} |
-| Recall | {metrics["recall"]:.4f} |
-| F1 | {metrics["f1"]:.4f} |
-| Brier Score | {metrics["brier_score"]:.4f} |
-| Calibration Error (ECE) | {metrics["calibration_error"]:.4f} |
+{metric_rows}
 
 {promotion_section}
 """

@@ -38,10 +38,10 @@ def test_training_seeds_inherit_and_can_be_overridden(
     sample_config_yaml: Path,
 ) -> None:
     config, _ = load_config(sample_config_yaml)
-    assert (config.training_seed, config.classifier_seed) == (26, 42)
+    assert (config.training_seed, config.model_seed) == (26, 42)
     config = replace(
         config, random_state=10, seed_overrides=TrainingSeedOverrides(training=0)
     )
-    assert (config.training_seed, config.classifier_seed) == (0, 10)
+    assert (config.training_seed, config.model_seed) == (0, 10)
     assert parse_seed_override("inherit") is None
     assert parse_seed_override("0") == 0

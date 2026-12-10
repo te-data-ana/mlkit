@@ -15,7 +15,7 @@ Successful training runs include
 * original and resolved configuration,
 * split and feature metadata,
 * metrics,
-* a reliability diagram and
+* a reliability diagram for classification and
 * a generated Markdown model card and its source facts.
 
 Depending on the run, artifacts also include
@@ -43,14 +43,27 @@ state: preserve both the database in `TRACKING_DIR` and files in
 Registration and promotion are independent settings; library defaults are
 disabled, while the provided pipeline presets enable registration and disable
 promotion. CLI overrides include `--register-model`, `--no-register-model`,
-`--promote-model`, and `--no-promote-model`.
+`--promote-model`, and `--no-promote-model`. A registered model receives
+an immutable version.
 
-A registered model receives an immutable version. Promotion compares a
-configured weighted score: ROC AUC, PR AUC and F1 contribute positively;
-Brier score and calibration error are inverted. A candidate must exceed the
-`champion` by `promotion.min_delta`. The previous champion is retained under
-`former_champion`. Older champions missing configured metrics are not
-comparable and are not automatically replaced.
+For **classification**, promotion compares a configured weighted score:
+ROC AUC, PR AUC and F1 contribute positively, Brier score and calibration error
+are inverted.
+
+For **regression**, promotion instead compares held-out MAE: lower is better
+and `promotion.min_delta` is in target units.
+
+A candidate must exceed the `champion` by `promotion.min_delta`.
+The previous champion is retained under `former_champion`. Older champions
+missing configured metrics are not comparable/automatically replaced.
+
+All comparisons check the use case, task, target contract, split name and
+recorded split metadata. Split metadata does not prove that the underlying
+data is identical.
+
+Inspect and resolve an existing champion deliberately before establishing a
+new one; the training job never removes or replaces an incompatible alias
+automatically.
 
 ## Manifests and model cards
 
@@ -58,7 +71,10 @@ A **training manifest** identifies
 * the run,
 * exact logged model URI and ID,
 * optional registered version,
-* use case,
+* use case, task and target column,
+* a serializable snapshot of target values or continuous-target constraints.
+
+**Classification manifests** additionaly record
 * target classes,
 * decision strategy and
 * binary threshold.

@@ -1,10 +1,10 @@
 # MLkit
 
-MLkit is a reusable toolkit for classification workflows and a portfolio
-project demonstrating a practical approach to data science, ML engineering
-and MLOps. It brings use-case-specific data contracts together with shared
-tools for experimentation, model lifecycle management, inference and
-monitoring.
+MLkit is a reusable toolkit for classification and regression workflows.
+As a portfolio project it demonstrates a practical approach to data science,
+ML engineering and MLOps. It brings use-case-specific data contracts together
+with shared tools for experimentation, model lifecycle management, inference
+and monitoring.
 
 ## Contents
 
@@ -78,12 +78,13 @@ semantics, monitoring, outputs and limitations, and the
 
 | Use case | Task | What it illustrates |
 | --- | --- | --- |
-| [Customer churn](pipeline/churn/README.md) | Binary | Temporal workflow with synthetic reference dates |
-| [Diabetes](pipeline/diabetes/README.md) | Binary | Health indicators and batch monitoring |
-| [IoT network](pipeline/iot_network/README.md) | 12-class | Network traffic classification |
-| [Mushroom](pipeline/mushroom/README.md) | Binary | Categorical and nullable features |
-| [Phishing](pipeline/phishing/README.md) | Binary | URL-feature classification |
-| [Students](pipeline/students/README.md) | Three-class | Academic outcome classification |
+| [Customer churn](pipeline/churn/README.md) | Binary classification | Temporal workflow with synthetic reference dates |
+| [Concrete](pipeline/concrete/README.md) | Regression | Concrete strength prediction and regression monitoring |
+| [Diabetes](pipeline/diabetes/README.md) | Binary classification | Health indicators and batch monitoring |
+| [IoT network](pipeline/iot_network/README.md) | 12-class classification | Network traffic classification |
+| [Mushroom](pipeline/mushroom/README.md) | Binary classification | Categorical and nullable features |
+| [Phishing](pipeline/phishing/README.md) | Binary classification | URL-feature classification |
+| [Students](pipeline/students/README.md) | 3-class classification | Academic outcome classification |
 
 These are demonstrations, not decision systems. The case guides document
 dataset attribution, privacy considerations and specific safety limitations.

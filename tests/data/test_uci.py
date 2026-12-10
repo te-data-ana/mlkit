@@ -107,6 +107,74 @@ def test_uci_snapshot_replaces_stale_ids(
     assert not (tmp_path / "ids.parquet").exists()
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("columns", "role", "misaligned"),
+    [
+        (["color", "color"], "Other", False),
+        (["color"], "Feature", False),
+        (["missing"], "Other", False),
+        (["color"], "Other", True),
+    ],
+)
+def test_uci_snapshot_rejects_invalid_other_columns(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    columns: list[str],
+    role: str,
+    misaligned: bool,
+) -> None:
+    dataset = SimpleNamespace(
+        data=SimpleNamespace(
+            features=pd.DataFrame({"x": [1]}),
+            targets=pd.DataFrame({"y": [2]}),
+            ids=None,
+            original=pd.DataFrame({"color": ["red"]}, index=[1 if misaligned else 0]),
+        ),
+        variables=pd.DataFrame({"name": ["color"], "role": [role]}),
+        metadata={},
+    )
+    monkeypatch.setitem(
+        sys.modules, "ucimlrepo", SimpleNamespace(fetch_ucirepo=lambda **_: dataset)
+    )
+    with pytest.raises(ValueError, match="Other"):
+        fetch_uci_snapshot(186, tmp_path, include_other=columns)
+    assert not (tmp_path / "features.parquet").exists()
+
+
+@pytest.mark.unit
+def test_uci_cli_includes_other_column(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    dataset = SimpleNamespace(
+        data=SimpleNamespace(
+            features=pd.DataFrame({"x": [1]}),
+            targets=pd.DataFrame({"y": [2]}),
+            ids=None,
+            original=pd.DataFrame({"x": [1], "y": [2], "color": ["red"]}),
+        ),
+        variables=pd.DataFrame({"name": ["color"], "role": ["Other"]}),
+        metadata={},
+    )
+    monkeypatch.setitem(
+        sys.modules, "ucimlrepo", SimpleNamespace(fetch_ucirepo=lambda **_: dataset)
+    )
+    mlkit.main(
+        [
+            "fetch-and-prepare-uci",
+            "--dataset-id",
+            "186",
+            "--snapshot-dir",
+            str(tmp_path / "snapshot"),
+            "--output-path",
+            str(tmp_path / "prepared.parquet"),
+            "--include-other",
+            "color",
+        ]
+    )
+    assert pd.read_parquet(tmp_path / "prepared.parquet")["color"].tolist() == ["red"]
+
+
 def _write_snapshot(
     directory: Path, features: pd.DataFrame, targets: pd.DataFrame
 ) -> None:
@@ -138,6 +206,53 @@ def test_prepare_uci_preserves_multiple_arbitrary_targets(tmp_path: Path) -> Non
 
 
 @pytest.mark.unit
+def test_prepare_uci_selects_target_renames_and_parses_dates(tmp_path: Path) -> None:
+    _write_snapshot(
+        directory=tmp_path,
+        features=pd.DataFrame({"Jitter(%)": [0.2], "date": ["1/3/2015"]}),
+        targets=pd.DataFrame({"motor_UPDRS": [1.0], "total_UPDRS": [2.0]}),
+    )
+    pd.DataFrame({"subject#": [1]}).to_parquet(tmp_path / "ids.parquet")
+    output = tmp_path / "prepared.parquet"
+    prepare_uci_snapshot(
+        tmp_path,
+        output,
+        select_target="total_updrs",
+        column_renames={"jitter%": "jitter_pct", "subject#": "subject_id"},
+        date_columns={"date": "%m/%d/%Y"},
+    )
+    result = pd.read_parquet(output)
+    assert set(result.columns) == {"jitter_pct", "date", "subject_id", "total_updrs"}
+    assert result.loc[0, "date"] == pd.Timestamp("2015-01-03")
+    assert list(pd.read_parquet(tmp_path / "targets.parquet").columns) == [
+        "motor_UPDRS",
+        "total_UPDRS",
+    ]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"select_target": "missing"},
+        {"column_renames": {"missing": "other"}},
+        {"column_renames": {"value": "label"}},
+        {"date_columns": {"value": ""}},
+    ],
+)
+def test_prepare_uci_rejects_invalid_selection_and_renames(
+    tmp_path: Path, options: dict[str, object]
+) -> None:
+    _write_snapshot(
+        directory=tmp_path,
+        features=pd.DataFrame({"value": [1]}),
+        targets=pd.DataFrame({"label": [1]}),
+    )
+    with pytest.raises(ValueError):
+        prepare_uci_snapshot(tmp_path, tmp_path / "prepared.parquet", **options)
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("with_use_case", [False, True])
 def test_prepare_uci_deduplicates_using_ids(
     tmp_path: Path, with_use_case: bool
@@ -147,6 +262,8 @@ def test_prepare_uci_deduplicates_using_ids(
 
     use_case = UseCase(
         name="example",
+        description="Example use case",
+        task="classification",
         target_column="label",
         time_column=None,
         split_strategy="stratified_random",
@@ -196,6 +313,8 @@ def test_prepare_uci_maps_labels_and_validates_use_case(tmp_path: Path) -> None:
 
     use_case = UseCase(
         name="flowers",
+        description="Flowers use case",
+        task="classification",
         target_column="species",
         time_column=None,
         split_strategy="stratified_random",
@@ -230,6 +349,43 @@ def test_prepare_uci_maps_labels_and_validates_use_case(tmp_path: Path) -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("features", "targets", "mapping", "error"),
+    [
+        ({"Value": [1, 2]}, {"Label": [0, 2]}, None, "must be among"),
+        ({"Value": [1, 2]}, {"Label": [0, 2]}, {"label": {0: 1, 1: 0}}, "unmapped"),
+        ({"Value": [1, 2], "Label": [0, 1]}, {"Label": [0, 1]}, None, "overlap"),
+    ],
+)
+def test_prepare_uci_rejects_invalid_classification_snapshot_with_use_case(
+    tmp_path: Path,
+    features: dict[str, list[int]],
+    targets: dict[str, list[int]],
+    mapping: dict[str, dict[int, int]] | None,
+    error: str,
+) -> None:
+    class Features(BaseModel):
+        value: int
+
+    use_case = UseCase(
+        name="example",
+        description="Synthetic classification case",
+        task="classification",
+        target_column="label",
+        split_strategy="stratified_random",
+        feature_schema=Features,
+        feature_builder_factory=IdentityFeatureBuilder,
+    )
+    _write_snapshot(tmp_path, pd.DataFrame(features), pd.DataFrame(targets))
+    output = tmp_path / "prepared.parquet"
+    with pytest.raises(ValueError, match=error):
+        prepare_uci_snapshot(
+            tmp_path, output, target_mappings=mapping, use_case=use_case
+        )
+    assert not output.exists()
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("with_use_case", [False, True])
 @pytest.mark.parametrize("deduplicate", [False, True])
 def test_prepare_uci_deduplicates_source_before_mapping_and_filtering(
@@ -240,6 +396,8 @@ def test_prepare_uci_deduplicates_source_before_mapping_and_filtering(
 
     use_case = UseCase(
         name="example",
+        description="Example use case",
+        task="classification",
         target_column="label",
         time_column=None,
         split_strategy="stratified_random",
@@ -288,6 +446,8 @@ def test_prepare_uci_validates_all_rows_before_deduplicating(tmp_path: Path) -> 
 
     use_case = UseCase(
         name="example",
+        description="Example use case",
+        task="classification",
         target_column="label",
         time_column=None,
         split_strategy="stratified_random",
@@ -311,6 +471,8 @@ def test_prepare_uci_deduplicates_across_validation_chunks(tmp_path: Path) -> No
 
     use_case = UseCase(
         name="example",
+        description="Example use case",
+        task="classification",
         target_column="label",
         time_column=None,
         split_strategy="stratified_random",
@@ -497,6 +659,9 @@ def test_uci_cli_resolves_use_case_before_fetch_and_preparation(
                 "target_mappings": {"label": {0: 1}},
                 "use_case": use_case,
                 "deduplicate": True,
+                "select_target": None,
+                "column_renames": {},
+                "date_columns": {},
             },
         ),
     ]

@@ -1,14 +1,71 @@
 import warnings
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import numpy as np
 import pandas as pd
 import pytest
+from pydantic import BaseModel
 
 from mlkit.config import RuntimeSettings
 from mlkit.monitoring import core
 from mlkit.use_cases import UseCase
+
+
+@pytest.mark.integration
+def test_regression_monitoring_unlabeled_analysis(
+    regression_use_case: UseCase,
+    regression_data_factory: Callable[[int], pd.DataFrame],
+) -> None:
+    frame = regression_data_factory(150)
+    frame["predicted_value"] = frame["target"] + 1
+    frame["model_version"] = 1
+    report = core.build_monitoring_report(
+        reference=frame.iloc[:100],
+        analysis=frame.iloc[100:].drop(columns="target"),
+        use_case=regression_use_case,
+        source_analysis="batch",
+    ).summary
+    analysis = report.loc[report["period"] == "analysis"].iloc[0]
+    reference = report.loc[report["period"] == "reference"]
+    assert analysis["prediction_count"] == 50
+    assert np.isfinite(analysis["dle_mae"])
+    assert np.isfinite(analysis["dle_rmse"])
+    assert pd.isna(analysis["realized_mae"])
+    assert (reference["realized_mae"] == 1.0).all()
+
+
+@pytest.mark.integration
+def test_regression_monitoring_with_categorical_strings(
+    regression_use_case: UseCase,
+    regression_data_factory: Callable[[int], pd.DataFrame],
+) -> None:
+    class Features(BaseModel):
+        amount: float
+        cycle: float
+        color: str
+
+    use_case = replace(
+        regression_use_case, feature_schema=Features, categorical_columns=("color",)
+    )
+    frame = regression_data_factory(150)
+    frame["color"] = ["red", "white"] * 75
+    frame["predicted_value"] = frame["target"] + 1
+    frame["model_version"] = 1
+    original_infer_string = pd.get_option("future.infer_string")
+    report = core.build_monitoring_report(
+        reference=frame.iloc[:100],
+        analysis=frame.iloc[100:].drop(columns="target"),
+        use_case=use_case,
+        source_analysis="batch",
+    ).summary
+    analysis = report.loc[report["period"] == "analysis"].iloc[0]
+    assert analysis["prediction_count"] == 50
+    assert np.isfinite(analysis["dle_mae"])
+    assert np.isfinite(analysis["dle_rmse"])
+    assert pd.get_option("future.infer_string") == original_infer_string
 
 
 class _FakeResult:
@@ -156,7 +213,7 @@ def test_prepare_validated_df_requires_predictions_target_and_features(
         )
 
     missing_prediction_cols = df.drop(
-        columns=["predicted_probability_1", core.PRED_CLASS_COLUMN]
+        columns=["predicted_probability_1", core.PRED_VALUE_COLUMN]
     )
     with pytest.raises(ValueError, match="missing required columns"):
         core._prepare_validated_df(
@@ -243,7 +300,7 @@ def test_drift_alert_summary_and_cbpe_summary_build_monitoring_tables() -> None:
             ("roc_auc", "value"),
         ]
     )
-    cbpe_summary = core._cbpe_summary(
+    cbpe_summary = core._nml_summary(
         result=cbpe_result,
         model_version=3,
         calculator_name="cbpe",

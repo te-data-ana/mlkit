@@ -1,0 +1,217 @@
+schema: '2.0'
+stages:
+  fetch_and_prepare_uci:
+    cmd: uv run --extra datasets mlkit fetch-and-prepare-uci --dataset-id 165
+      --snapshot-dir data/concrete/raw/uci --output-path
+      data/concrete/prepared.parquet --use_case concrete --deduplicate
+    deps:
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: 2b810509a9bf99f9df3e3fd734010c77.dir
+      size: 409973
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 43992712fed8680f564c4b54e525921c
+      size: 776
+    - path: use_cases/src/use_cases/concrete
+      hash: md5
+      md5: dcd80c3827301023b47419debca05ebd.dir
+      size: 1377
+      nfiles: 2
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/concrete/params.yaml:
+        dataset_id: 165
+        use_case: concrete
+    outs:
+    - path: data/concrete/prepared.parquet
+      hash: md5
+      md5: 236a26fe4941aa34c9db9d53e5432d38
+      size: 23611
+    - path: data/concrete/raw/uci
+      hash: md5
+      md5: d8454e6c62b76d1d4ec3b7124d39e4fb.dir
+      size: 28995
+      nfiles: 4
+  create_split:
+    cmd: DATA_DIR=$PWD/data/concrete uv run mlkit create-split --use_case
+      concrete --input_parquet prepared.parquet --split_name random-42
+      --random_state 42 --split_random_state inherit --validation_fraction 0.1
+      --test_fraction 0.1 --monitoring_fraction 0.1
+    deps:
+    - path: data/concrete/prepared.parquet
+      hash: md5
+      md5: 236a26fe4941aa34c9db9d53e5432d38
+      size: 23611
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: 2b810509a9bf99f9df3e3fd734010c77.dir
+      size: 409973
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 43992712fed8680f564c4b54e525921c
+      size: 776
+    - path: use_cases/src/use_cases/concrete
+      hash: md5
+      md5: dcd80c3827301023b47419debca05ebd.dir
+      size: 1377
+      nfiles: 2
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/concrete/params.yaml:
+        random_state: 42
+        seeds.split: inherit
+        split:
+          name: random-42
+          validation_fraction: 0.1
+          test_fraction: 0.1
+          monitoring_fraction: 0.1
+        use_case: concrete
+    outs:
+    - path: data/concrete/splits
+      hash: md5
+      md5: e7b8bbf356e6a0ae1eafb4b2d87a03c1.dir
+      size: 49726
+      nfiles: 5
+  train_model:
+    cmd: DATA_DIR=$PWD/data/concrete uv run mlkit train --config
+      pipeline/concrete/params.yaml
+    deps:
+    - path: data/concrete/splits
+      hash: md5
+      md5: e7b8bbf356e6a0ae1eafb4b2d87a03c1.dir
+      size: 49726
+      nfiles: 5
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: 2b810509a9bf99f9df3e3fd734010c77.dir
+      size: 409973
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 43992712fed8680f564c4b54e525921c
+      size: 776
+    - path: use_cases/src/use_cases/concrete
+      hash: md5
+      md5: dcd80c3827301023b47419debca05ebd.dir
+      size: 1377
+      nfiles: 2
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/concrete/params.yaml:
+        calibration:
+          method: none
+          n_splits: 3
+          n_bins: 10
+        feature_selection:
+          enabled: false
+          threshold: 0.0
+          n_repeats: 5
+        model:
+          model_alias: rf
+          model_params:
+            n_estimators: 100
+        preprocessing:
+          numeric_impute_strategy: median
+          categorical_impute_strategy: most_frequent
+        promotion:
+          enabled: false
+          min_delta: 0.2
+          metric_weights:
+            mae: 1.0
+        random_state: 42
+        registration:
+          enabled: true
+        seeds.model: inherit
+        seeds.training: inherit
+        shap:
+          max_background: 25
+          max_samples: 25
+          max_display: 8
+        split.name: random-42
+        target_transform:
+          name: log
+        training:
+          n_jobs: 8
+        tuning:
+          enabled: true
+          n_trials: 32
+          n_splits: 4
+          metric: mae
+        use_case: concrete
+    outs:
+    - path: data/concrete/manifests
+      hash: md5
+      md5: ecf6046546623fa86daffe3b5cb77632.dir
+      size: 978
+      nfiles: 2
+  batch_predict:
+    cmd: DATA_DIR=$PWD/data/concrete uv run mlkit batch-predict --use_case
+      concrete --input_dataset splits/random-42_test.parquet --output_dataset
+      predictions/concrete_rf_random-42 --model_manifest
+      manifests/concrete-rf-random-42.json
+    deps:
+    - path: data/concrete/manifests/concrete-rf-random-42.json
+      hash: md5
+      md5: 8ac6ee1db4078ecea9a3a8bda492876c
+      size: 489
+    - path: data/concrete/splits/random-42_test.parquet
+      hash: md5
+      md5: f85d39ace352ac78deb3e3b57c99ad43
+      size: 9403
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: 2b810509a9bf99f9df3e3fd734010c77.dir
+      size: 409973
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 43992712fed8680f564c4b54e525921c
+      size: 776
+    - path: use_cases/src/use_cases/concrete
+      hash: md5
+      md5: dcd80c3827301023b47419debca05ebd.dir
+      size: 1377
+      nfiles: 2
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/concrete/params.yaml:
+        model.model_alias: rf
+        split.name: random-42
+        use_case: concrete
+    outs:
+    - path: data/concrete/predictions
+      hash: md5
+      md5: d451107f0eb4ab532bfc588e2b865e34.dir
+      size: 34557
+      nfiles: 3

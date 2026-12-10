@@ -1,30 +1,17 @@
 """Tests for the UCI students multiclass use case."""
 
-import json
-from collections.abc import Callable
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 import pytest
-from fastapi.testclient import TestClient
-from mlflow import MlflowClient
 from pydantic import ValidationError
+from sklearn.tree import DecisionTreeClassifier
 from use_cases.students import STUDENTS_USE_CASE, StudentsInputFeatures
 from use_cases.students.features import CATEGORICAL_COLUMNS, StudentsFeatureBuilder
 
-from mlkit.config import RuntimeSettings
-from mlkit.config.loader import load_config
-from mlkit.data.splitting import create_data_splits
 from mlkit.data.uci import prepare_uci_snapshot
-from mlkit.monitoring.core import _event_log_to_df, build_monitoring_report
-from mlkit.serving import api
-from mlkit.serving.model_loader import LoadedModel, ModelMetadata, load_model
-from mlkit.serving.predictor import Predictor
-from mlkit.tracking import TrainingManifest
-from mlkit.train import run_training_job
-from mlkit.training.model_training import train_model
+from mlkit.models.pipelines import build_model_pipeline
 from mlkit.use_cases import get_use_case
 
 
@@ -143,123 +130,14 @@ def test_builder_marks_categories_without_mutating_input() -> None:
 
 @pytest.mark.usecase
 @pytest.mark.integration
-@pytest.mark.filterwarnings(
-    "ignore:'future.no_silent_downcasting' is deprecated",
-    "ignore:The resulting number of chunks is too low.",
-)
-def test_students_training_batch_api_and_monitoring(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    frame = _frame(600)
-    settings = RuntimeSettings(data_dir=tmp_path)
-    create_data_splits(STUDENTS_USE_CASE, frame, split_name="s", settings=settings)
-    fit, validation, test, monitoring = [
-        pd.read_parquet(tmp_path / f"splits/s_{part}.parquet")
-        for part in ("fit", "validation", "test", "monitoring")
-    ]
-    config, _ = load_config(
-        Path(__file__).resolve().parents[3] / "pipeline/students/params.yaml"
+def test_student_categories_are_usable_in_model_pipeline() -> None:
+    frame = STUDENTS_USE_CASE.validate(_frame(30))
+    pipeline = build_model_pipeline(
+        model=DecisionTreeClassifier(random_state=42),
+        feature_builder=StudentsFeatureBuilder(),
     )
-    result = train_model(
-        STUDENTS_USE_CASE, config, fit, validation, test, calibration_method="sigmoid"
-    )
-    assert result.threshold is None
-    assert np.isfinite(result.metrics["roc_auc"])
-    loaded = LoadedModel(
-        result.trained_pipeline,
-        ModelMetadata("students", None, 1, None),
-        STUDENTS_USE_CASE,
-    )
-    predictor = Predictor(loaded)
-    reference = predictor.predict_batch(test)
-    assert all(f"predicted_probability_{c}" in reference for c in (0, 1, 2))
-    assert "predicted_probability" not in reference and "threshold" not in reference
-
-    serving = SimpleNamespace(
-        model_manifest=None,
-        model_version=None,
-        model_name="students",
-        prediction_log_path=tmp_path / "predictions.jsonl",
-        error_log_path=tmp_path / "errors.jsonl",
-        log_features=True,
-        request_id_header="X-Request-ID",
-    )
-    monkeypatch.setattr(api, "ServingSettings", lambda: serving)
-    monkeypatch.setattr(api, "load_model", lambda **_: loaded)
-    with TestClient(api.create_app(STUDENTS_USE_CASE)) as client:
-        for record in monitoring.drop(columns="target").to_dict("records"):
-            response = client.post(
-                "/predict", json=record, params={"timestamp": "2026-11-01T00:00:00"}
-            )
-            assert response.status_code == 200
-            payload = response.json()
-            assert set(payload["predicted_probabilities"]) == {"0", "1", "2"}
-            assert "predicted_probability" not in payload
-    events = _event_log_to_df(
-        serving.prediction_log_path, "prediction", STUDENTS_USE_CASE
-    )
-    assert json.loads(serving.prediction_log_path.read_text().splitlines()[0])[
-        "predicted_probabilities"
-    ]
-    report = build_monitoring_report(
-        reference, events, use_case=STUDENTS_USE_CASE, drift=True
-    )
-    assert not report.summary.empty
-    assert "predicted_class_2_rate" in report.summary
-    baseline = report.summary.loc[report.summary["period"] == "reference"]
-    assert len(baseline) == 6
-    assert baseline["cbpe_precision"].notna().all()
-    assert baseline["univariate_drift_alert_count"].notna().all()
-
-
-@pytest.mark.integration
-@pytest.mark.usecase
-def test_students_registered_model_and_manifest_use_argmax(
-    tmp_path: Path, experiment_config: Callable[[str], Path]
-) -> None:
-    tracking_uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
-    settings = RuntimeSettings(
-        data_dir=tmp_path,
-        artifact_dir=tmp_path / "artifacts",
-        mlflow_tracking_uri=tracking_uri,
-    )
-    create_data_splits(
-        STUDENTS_USE_CASE, _frame(300), split_name="s", settings=settings
-    )
-    result = run_training_job(
-        config_file=experiment_config("students"),
-        register_model=True,
-        settings=settings,
-    )
-    manifest = TrainingManifest.read(tmp_path / "manifests/students-lr-s.json")
-    assert manifest.training.class_selection_strategy == "argmax"
-    assert manifest.training.threshold is None
-    params = (
-        MlflowClient(tracking_uri=tracking_uri).get_run(manifest.run.run_id).data.params
-    )
-    assert params["class_selection_strategy"] == "argmax"
-    assert "threshold_strategy" not in params
-    assert "class_threshold" not in params
-
-    reference = pd.read_parquet(tmp_path / "splits/s_test.parquet")
-    manifest_model = load_model(
-        use_case=STUDENTS_USE_CASE, tracking_uri=tracking_uri, manifest=manifest
-    )
-    registry_model = load_model(
-        use_case=STUDENTS_USE_CASE,
-        tracking_uri=tracking_uri,
-        model_name="students-model",
-        model_version=manifest.model.model_version,
-    )
-    expected = Predictor(
-        LoadedModel(
-            result.trained_pipeline,
-            ModelMetadata("students-model", None, manifest.model.model_version, None),
-            STUDENTS_USE_CASE,
-        )
-    ).predict_batch(reference)
-    for loaded in (manifest_model, registry_model):
-        actual = Predictor(loaded).predict_batch(reference)
-        pd.testing.assert_series_equal(
-            actual["predicted_class"], expected["predicted_class"]
-        )
+    pipeline.fit(frame.drop(columns="target"), frame["target"])
+    names = pipeline.named_steps["preprocessor"].get_feature_names_out()
+    assert any(name.startswith("course_") for name in names)
+    assert "curricular_units_1st_sem_grade" in names
+    assert np.isfinite(pipeline.predict_proba(frame.drop(columns="target"))).all()

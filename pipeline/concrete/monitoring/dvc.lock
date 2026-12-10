@@ -1,0 +1,110 @@
+schema: '2.0'
+stages:
+  batch_predict:
+    cmd: DATA_DIR=$PWD/data/concrete uv run mlkit batch-predict --use_case
+      concrete --input_dataset splits/random-42_monitoring.parquet
+      --output_dataset batch_predictions/concrete_rf_random-42 --model_manifest
+      manifests/concrete-rf-random-42.json --add_prediction_timestamp
+    deps:
+    - path: data/concrete/manifests/concrete-rf-random-42.json
+      hash: md5
+      md5: 8ac6ee1db4078ecea9a3a8bda492876c
+      size: 489
+    - path: data/concrete/splits/random-42_monitoring.parquet
+      hash: md5
+      md5: d36714533027c519cede35a69473cd00
+      size: 9457
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: 2b810509a9bf99f9df3e3fd734010c77.dir
+      size: 409973
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 43992712fed8680f564c4b54e525921c
+      size: 776
+    - path: use_cases/src/use_cases/concrete
+      hash: md5
+      md5: dcd80c3827301023b47419debca05ebd.dir
+      size: 1377
+      nfiles: 2
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/concrete/params.yaml:
+        model.model_alias: rf
+        split.name: random-42
+        use_case: concrete
+    outs:
+    - path: data/concrete/batch_predictions
+      hash: md5
+      md5: 5d9b52303cdad2cc990c20b10ad2cfe5.dir
+      size: 24496
+      nfiles: 2
+  monitor:
+    cmd: DATA_DIR=$PWD/data/concrete uv run mlkit monitor --use_case concrete
+      --reference_dataset predictions/concrete_rf_random-42 --analysis_dataset
+      batch_predictions/concrete_rf_random-42 --source_reference batch
+      --source_analysis batch --model_manifest
+      manifests/concrete-rf-random-42.json --output_dir
+      data/concrete/monitoring/concrete_rf_random-42 --mlflow_experiment_name
+      concrete-monitoring --run_name concrete_rf_random-42
+    deps:
+    - path: data/concrete/batch_predictions/concrete_rf_random-42
+      hash: md5
+      md5: 7b41aaa319ebbf48fb22133fa06cc934.dir
+      size: 12248
+      nfiles: 1
+    - path: data/concrete/manifests/concrete-rf-random-42.json
+      hash: md5
+      md5: 8ac6ee1db4078ecea9a3a8bda492876c
+      size: 489
+    - path: data/concrete/predictions/concrete_rf_random-42
+      hash: md5
+      md5: 4cfbeed4951d223b759c7e0a3740ae34.dir
+      size: 11519
+      nfiles: 1
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: 2b810509a9bf99f9df3e3fd734010c77.dir
+      size: 409973
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 43992712fed8680f564c4b54e525921c
+      size: 776
+    - path: use_cases/src/use_cases/concrete
+      hash: md5
+      md5: dcd80c3827301023b47419debca05ebd.dir
+      size: 1377
+      nfiles: 2
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/concrete/params.yaml:
+        model.model_alias: rf
+        monitoring:
+          reference_dataset: predictions
+          analysis_dataset: batch_predictions
+          source_reference: batch
+          source_analysis: batch
+        split.name: random-42
+        use_case: concrete
+    outs:
+    - path: data/concrete/monitoring/concrete_rf_random-42
+      hash: md5
+      md5: 5ada12805e1ef30c171c0829d8952642.dir
+      size: 742
+      nfiles: 1

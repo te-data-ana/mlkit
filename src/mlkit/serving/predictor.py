@@ -16,18 +16,20 @@ logger = logging.getLogger(__name__)
 @dataclass
 class PredictionResult:
     timestamp: datetime
-    predicted_class: int
-    predicted_probabilities: dict[str, float]
+    predicted_value: int | float
     metadata: ModelMetadata
+    predicted_probabilities: dict[str, float] | None = None
 
     def to_response(self, time_column: str) -> dict[str, Any]:
         """Serialize the result using the selected use case's timestamp name."""
-        return {
+        response = {
             time_column: self.timestamp,
-            "predicted_class": self.predicted_class,
-            "predicted_probabilities": self.predicted_probabilities,
+            "predicted_value": self.predicted_value,
             "metadata": asdict(self.metadata),
         }
+        if self.predicted_probabilities is not None:
+            response["predicted_probabilities"] = self.predicted_probabilities
+        return response
 
 
 class Predictor:
@@ -42,7 +44,13 @@ class Predictor:
         self.metadata = loaded_model.metadata
         self.use_case = loaded_model.use_case
         if (
-            len(self.use_case.target_classes) > 2
+            self.use_case.task == "regression"
+            and self.metadata.model_threshold is not None
+        ):
+            raise ValueError("Regression prediction must not use a class threshold.")
+        if (
+            self.use_case.task == "classification"
+            and len(self.use_case.class_labels) > 2
             and self.metadata.model_threshold is not None
         ):
             raise ValueError(
@@ -77,18 +85,24 @@ class Predictor:
 
         try:
             df = pd.DataFrame([features.model_dump()])
-            probabilities = self._probabilities(df)
-            predicted_class = int(self._classes(probabilities)[0])
-            class_probabilities = {
-                str(label): float(probabilities[0, index])
-                for index, label in enumerate(self.use_case.target_classes)
-            }
+            if self.use_case.task == "regression":
+                predicted_value = float(self._values(df)[0])
+                predicted_probabilities = None
+            elif self.use_case.task == "classification":
+                probabilities = self._probabilities(df)
+                predicted_value = int(self._classes(probabilities)[0])
+                predicted_probabilities = {
+                    str(label): float(probabilities[0, index])
+                    for index, label in enumerate(self.use_case.class_labels)
+                }
+            else:
+                raise ValueError(f"Unknown task {self.use_case.task}.")
 
             return PredictionResult(
                 timestamp=timestamp,
-                predicted_class=predicted_class,
-                predicted_probabilities=class_probabilities,
+                predicted_value=predicted_value,
                 metadata=self.metadata,
+                predicted_probabilities=predicted_probabilities,
             )
         except Exception:
             logger.exception("Single-record prediction failed.")
@@ -114,13 +128,16 @@ class Predictor:
         """
         try:
             logger.info("Starting batch prediction for %d rows.", len(df))
-            probabilities = self._probabilities(df)
             result = df.copy()
-            for index, label in enumerate(self.use_case.target_classes):
-                result[f"predicted_probability_{label}"] = probabilities[:, index]
-            result["predicted_class"] = self._classes(probabilities)
-            if len(self.use_case.target_classes) == 2:
-                result["threshold"] = self.metadata.model_threshold
+            if self.use_case.task == "regression":
+                result["predicted_value"] = self._values(df)
+            else:
+                probabilities = self._probabilities(df)
+                result["predicted_value"] = self._classes(probabilities)
+                for index, label in enumerate(self.use_case.class_labels):
+                    result[f"predicted_probability_{label}"] = probabilities[:, index]
+                if len(self.use_case.class_labels) == 2:
+                    result["threshold"] = self.metadata.model_threshold
             result["model_version"] = self.metadata.model_version
             if (
                 add_prediction_timestamp
@@ -137,22 +154,30 @@ class Predictor:
             logger.exception("Batch prediction failed for %d rows.", len(df))
             raise
 
+    def _values(self, df: pd.DataFrame) -> np.ndarray:
+        values = np.asarray(self.model.predict(df), dtype=float)
+        if values.shape != (len(df),) or not np.isfinite(values).all():
+            raise ValueError(
+                "Regression predictions must be finite and match input rows."
+            )
+        return values
+
     def _probabilities(self, df: pd.DataFrame) -> np.ndarray:
         probabilities = validate_and_align_probabilities(
             probabilities=self.model.predict_proba(df),
             model_classes=self.model.classes_,
-            target_classes=self.use_case.target_classes,
+            target_classes=self.use_case.class_labels,
         )
         if len(probabilities) != len(df):
             raise ValueError("Model probability output must contain one row per input.")
         return probabilities
 
     def _classes(self, probabilities: np.ndarray) -> np.ndarray:
-        if len(self.use_case.target_classes) == 2:
+        if len(self.use_case.class_labels) == 2:
             if self.metadata.model_threshold is None:
                 raise ValueError("Binary prediction requires a decision threshold.")
             return (probabilities[:, 1] >= self.metadata.model_threshold).astype(int)
-        return np.asarray(self.use_case.target_classes)[probabilities.argmax(axis=1)]
+        return np.asarray(self.use_case.class_labels)[probabilities.argmax(axis=1)]
 
     @staticmethod
     def _timestamp() -> datetime:

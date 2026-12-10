@@ -40,7 +40,7 @@ def run_training_job(
     settings: RuntimeSettings | None = None,
     random_state: int | None = None,
     training_random_state: int | Literal["inherit"] | None = None,
-    classifier_random_state: int | Literal["inherit"] | None = None,
+    model_random_state: int | Literal["inherit"] | None = None,
 ) -> TrainingResult:
     """Run the configured training, tracking, registration, and promotion flow.
 
@@ -61,10 +61,10 @@ def run_training_job(
             tracking locations.
         random_state: Optional root seed overriding the training config.
         training_random_state: Tuning/CV seed override or ``inherit``.
-        classifier_random_state: Classifier seed override or ``inherit``.
+        model_random_state: Model seed override or ``inherit``.
 
     Returns:
-        TrainingResult containing the fitted pipeline, metrics, classifier
+        TrainingResult containing the fitted pipeline, metrics, model
         configuration, feature names, and selected threshold.
 
     Raises:
@@ -72,7 +72,7 @@ def run_training_job(
             data file is not found.
         pydantic.ValidationError: If a training record violates its schema.
         TypeError: If run-time boolean options are not booleans.
-        ValueError: If a run-time training option, classifier, or promotion
+        ValueError: If a run-time training option, model, or promotion
             operation is invalid.
 
     Side Effects:
@@ -113,12 +113,12 @@ def run_training_job(
                     if training_random_state == "inherit"
                     else training_random_state
                 ),
-                classifier=(
-                    config.seed_overrides.classifier
-                    if classifier_random_state is None
+                model=(
+                    config.seed_overrides.model
+                    if model_random_state is None
                     else None
-                    if classifier_random_state == "inherit"
-                    else classifier_random_state
+                    if model_random_state == "inherit"
+                    else model_random_state
                 ),
             ),
             tuning=replace(
@@ -155,11 +155,17 @@ def run_training_job(
         tune_model = config.tuning.enabled
         register_model = config.register_model
         promote_model = config.promotion.enabled
-        classifier_alias = config.model.classifier
+        model_alias = config.model.model_alias
         use_case = get_use_case(config.use_case)
+        if promote_model:
+            PromotionService.validate_configuration(
+                task=use_case.task,
+                metric_weights=config.promotion.metric_weights,
+                min_delta=config.promotion.min_delta,
+            )
         experiment_name = f"{use_case.name}-{split_name}"
         model_name = f"{use_case.name}-model"
-        run_name = f"{use_case.name}-{classifier_alias}-{split_name}"
+        run_name = f"{use_case.name}-{model_alias}-{split_name}"
         manifest_file = settings.data_dir / f"manifests/{run_name}.json"
 
         split_metadata_path = resolved_split_dir / f"{split_name}.json"
@@ -173,8 +179,8 @@ def run_training_job(
 
         logger.info("Loaded training configuration from '%s'.", config_file_path)
         logger.info(
-            "Configured classifier alias '%s' with class selection strategy '%s'.",
-            classifier_alias,
+            "Configured model alias '%s' with class selection strategy '%s'.",
+            model_alias,
             use_case.class_selection_strategy,
         )
         logger.info(
@@ -194,9 +200,11 @@ def run_training_job(
                 "Training requires a nonempty validation cohort for SHAP; "
                 "set split.validation_fraction > 0 and regenerate the splits."
             )
-        if config.feature_selection.enabled and set(
-            validation_df[use_case.target_column]
-        ) != set(use_case.target_classes):
+        if (
+            use_case.task == "classification"
+            and config.feature_selection.enabled
+            and set(validation_df[use_case.target_column]) != set(use_case.class_labels)
+        ):
             raise ValueError(
                 "Feature selection requires every target class in the validation cohort."
             )
@@ -225,7 +233,7 @@ def run_training_job(
                 run_id = tracker.run_id
                 tracker.log_context(
                     config_file=config_file,
-                    classifier=classifier_alias,
+                    model_alias=model_alias,
                     split_name=split_name,
                     split_metadata=split_metadata,
                 )
@@ -248,7 +256,7 @@ def run_training_job(
                 else:
                     logger.info(
                         "Hyperparameter tuning is disabled for this run; using configured "
-                        "classifier parameters."
+                        "model parameters."
                     )
                 result = train_model(
                     use_case=use_case,
@@ -267,13 +275,13 @@ def run_training_job(
                     use_case=use_case,
                     config=config,
                 )
-                result.metrics["promotion_score"] = round(
-                    PromotionService.calculate_weighted_score(
-                        result.metrics,
-                        config.promotion.metric_weights,
-                    ),
-                    5,
-                )
+                if use_case.task == "classification":
+                    result.metrics["promotion_score"] = (
+                        PromotionService.calculate_weighted_score(
+                            metrics=result.metrics,
+                            metric_weights=config.promotion.metric_weights,
+                        )
+                    )
                 model_info = log_experiment_result(
                     use_case=use_case,
                     result=result,
@@ -298,15 +306,11 @@ def run_training_job(
 
                         if champion:
                             logger.info("Retrieving metric for current champion model.")
-                            if len(use_case.target_classes) > 2:
-                                registry.validate_multiclass_comparison(
-                                    run_id=champion.run_id,
-                                    expected_use_case=use_case.name,
-                                    target_classes=use_case.target_classes,
-                                )
-                            champion_metrics = registry.get_metrics_by_alias(
-                                model_name=model_name,
-                                model_alias="champion",
+                            champion_metrics = registry.get_comparable_metrics(
+                                run_id=champion.run_id,
+                                expected_use_case=use_case,
+                                split_name=split_name,
+                                split_metadata=split_metadata,
                             )
                         else:
                             logger.info(
@@ -316,13 +320,12 @@ def run_training_job(
                             champion_metrics = None
 
                         promotion_service = PromotionService()
-                        promotion_decision = (
-                            promotion_service.evaluate_weighted_candidate(
-                                candidate_metrics=result.metrics,
-                                champion_metrics=champion_metrics,
-                                metric_weights=config.promotion.metric_weights,
-                                min_delta=config.promotion.min_delta,
-                            )
+                        promotion_decision = promotion_service.evaluate_candidate(
+                            task=use_case.task,
+                            candidate_metrics=result.metrics,
+                            champion_metrics=champion_metrics,
+                            metric_weights=config.promotion.metric_weights,
+                            min_delta=config.promotion.min_delta,
                         )
                         promotion_decision_dict = promotion_decision.model_dump()
 
@@ -396,9 +399,8 @@ def run_training_job(
             raise
 
         logger.info(
-            "Training job completed for classifier '%s' on split '%s' "
-            "(MLflow run '%s').",
-            classifier_alias,
+            "Training job completed for model '%s' on split '%s' (MLflow run '%s').",
+            model_alias,
             split_name,
             run_id,
         )

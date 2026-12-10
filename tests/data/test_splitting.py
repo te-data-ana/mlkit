@@ -1,5 +1,6 @@
 import json
 from collections.abc import Callable
+from dataclasses import replace
 from itertools import pairwise
 from pathlib import Path
 from types import SimpleNamespace
@@ -41,6 +42,105 @@ def _parts(data_dir: Path, name: str = "s") -> list[pd.DataFrame]:
         pd.read_parquet(data_dir / "splits" / f"{name}_{part}.parquet")
         for part in NAMES
     ]
+
+
+@pytest.mark.unit
+def test_group_split_preserves_subjects_and_is_independent_of_row_order(
+    regression_use_case: UseCase,
+    regression_data_factory: Callable[[int], pd.DataFrame],
+    data_dir: Path,
+) -> None:
+    use_case = replace(
+        regression_use_case,
+        split_strategy="group_random",
+        group_column="subject_id",
+        metadata_fields={"subject_id": int},
+    )
+    frame = regression_data_factory(40)
+    frame["subject_id"] = [index // 2 for index in range(len(frame))]
+    for name, data in (("one", frame), ("two", frame.sample(frac=1, random_state=5))):
+        splitting.create_data_splits(use_case, data, split_name=name, random_state=7)
+    groups = [set(part["subject_id"]) for part in _parts(data_dir, "one")]
+    assert groups == [set(part["subject_id"]) for part in _parts(data_dir, "two")]
+    assert sum(map(len, groups)) == len(set.union(*groups)) == 20
+    metadata = splitting.load_split_metadata(data_dir / "splits/one.json")
+    assert metadata.strategy == "group_random"
+    assert metadata.random_state == 7
+
+
+@pytest.mark.unit
+def test_group_split_rejects_missing_or_insufficient_groups(
+    regression_use_case: UseCase,
+    regression_data_factory: Callable[[int], pd.DataFrame],
+    data_dir: Path,
+) -> None:
+    use_case = replace(
+        regression_use_case,
+        split_strategy="group_random",
+        group_column="subject_id",
+        metadata_fields={"subject_id": int},
+    )
+    frame = regression_data_factory(20)
+    with pytest.raises(ValueError, match="group identifiers"):
+        splitting.create_data_splits(use_case, frame)
+    frame["subject_id"] = 1
+    with pytest.raises(ValueError, match="too small"):
+        splitting.create_data_splits(use_case, frame)
+
+
+@pytest.mark.unit
+def test_group_split_rejects_stratification() -> None:
+    frame = pd.DataFrame({"subject_id": [1, 2], "target": [0, 1]})
+    with pytest.raises(ValueError, match="does not support stratification"):
+        splitting._random_parts(
+            df=frame,
+            target="target",
+            fractions=splitting._fractions(0.1, 0.1, 0.1),
+            random_state=42,
+            stratified=True,
+            group_column="subject_id",
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("group_count", [4, 5, 6, 7])
+def test_group_split_assigns_every_active_cohort_when_feasible(
+    regression_use_case: UseCase,
+    regression_data_factory: Callable[[int], pd.DataFrame],
+    data_dir: Path,
+    group_count: int,
+) -> None:
+    use_case = replace(
+        regression_use_case,
+        split_strategy="group_random",
+        group_column="subject_id",
+        metadata_fields={"subject_id": int},
+    )
+    frame = regression_data_factory(group_count * 2)
+    frame["subject_id"] = [index // 2 for index in range(len(frame))]
+    splitting.create_data_splits(use_case, frame, split_name="small")
+    groups = [set(part["subject_id"]) for part in _parts(data_dir, "small")]
+    assert all(groups)
+    assert sum(map(len, groups)) == len(set.union(*groups)) == group_count
+
+
+@pytest.mark.unit
+def test_regression_random_split_is_reproducible_and_disjoint(
+    regression_use_case: UseCase,
+    regression_data_factory: Callable[[int], pd.DataFrame],
+    data_dir: Path,
+) -> None:
+    frame = regression_data_factory(40)
+    for name in ("one", "two"):
+        splitting.create_data_splits(
+            regression_use_case, frame, split_name=name, random_state=12
+        )
+    parts = _parts(data_dir, "one")
+    for part, again in zip(parts, _parts(data_dir, "two")):
+        pd.testing.assert_frame_equal(part, again)
+    cohorts = [set(part["amount"]) for part in parts]
+    assert set.union(*cohorts) == set(frame["amount"])
+    assert sum(map(len, cohorts)) == len(set.union(*cohorts)) == len(frame)
 
 
 @pytest.mark.unit

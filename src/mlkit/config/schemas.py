@@ -6,16 +6,16 @@ from mlkit.config.seeds import resolve_seed, validate_seed
 
 
 @dataclass
-class ClassifierConfig:
-    classifier: str
-    classifier_params: dict[str, Any]
+class ModelConfig:
+    model_alias: str
+    model_params: dict[str, Any]
 
     def __post_init__(self) -> None:
-        """Validate classifier configuration."""
-        if not isinstance(self.classifier, str) or not self.classifier:
-            raise ValueError("classifier alias must be provided as a string.")
-        if not isinstance(self.classifier_params, dict):
-            raise TypeError("classifier_params must be a dictionary.")
+        """Validate model configuration."""
+        if not isinstance(self.model_alias, str) or not self.model_alias:
+            raise ValueError("model_alias must be provided as a string.")
+        if not isinstance(self.model_params, dict):
+            raise TypeError("model_params must be a dictionary.")
 
 
 @dataclass
@@ -36,6 +36,51 @@ class PreprocessingConfig:
 
 
 @dataclass(frozen=True)
+class TargetTransformConfig:
+    """Configuration for an optional regression target transformation."""
+
+    name: str = "none"
+    lower: float = 0.0
+    upper: float = 1.0
+    epsilon: float = 1e-6
+    forward: str | None = None
+    inverse: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.name not in {"none", "log", "log1p", "logit", "custom"}:
+            raise ValueError(
+                "target_transform.name must be none, log, log1p, logit, or custom."
+            )
+        for name in ("lower", "upper", "epsilon"):
+            value = getattr(self, name)
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not isfinite(value)
+            ):
+                raise ValueError(f"target_transform.{name} must be a finite number.")
+        if self.lower >= self.upper or not isfinite(self.upper - self.lower):
+            raise ValueError("target_transform bounds must be finite and increasing.")
+        if not 0 < self.epsilon < 0.001 or 1.0 - self.epsilon == 1.0:
+            raise ValueError(
+                "target_transform.epsilon must be between 0 and 0.001 and "
+                "large enough to distinguish 1 - epsilon from 1."
+            )
+        if self.name == "custom":
+            if not all(
+                isinstance(path, str) and ":" in path and all(path.split(":", 1))
+                for path in (self.forward, self.inverse)
+            ):
+                raise ValueError(
+                    "Custom target transforms require module:function forward and inverse paths."
+                )
+        elif self.forward is not None or self.inverse is not None:
+            raise ValueError(
+                "Forward and inverse paths require a custom target transform."
+            )
+
+
+@dataclass(frozen=True)
 class TuningConfig:
     enabled: bool = False
     n_trials: int = 50
@@ -49,8 +94,8 @@ class TuningConfig:
             raise ValueError("tuning.n_trials must be a positive integer.")
         if type(self.n_splits) is not int or self.n_splits < 2:
             raise ValueError("tuning.n_splits must be at least 2.")
-        if self.metric not in {"roc_auc", "pr_auc"}:
-            raise ValueError("tuning.metric must be roc_auc or pr_auc.")
+        if self.metric not in {"roc_auc", "pr_auc", "mae"}:
+            raise ValueError("tuning.metric must be roc_auc, pr_auc or mae.")
 
 
 @dataclass(frozen=True)
@@ -125,6 +170,7 @@ class PromotionConfig:
             "f1",
             "brier_score",
             "calibration_error",
+            "mae",
         }
         if (
             not isinstance(self.metric_weights, dict)
@@ -140,6 +186,10 @@ class PromotionConfig:
             for weight in self.metric_weights.values()
         ):
             raise ValueError("metric_weights must be finite and non-negative.")
+        if "mae" in self.metric_weights and set(self.metric_weights) != {"mae"}:
+            raise ValueError(
+                "Regression MAE promotion cannot mix classification metrics."
+            )
         if sum(self.metric_weights.values()) <= 0:
             raise ValueError("metric_weights must have a positive total weight.")
         if (
@@ -155,17 +205,17 @@ class TrainingSeedOverrides:
     """Optional independent seeds for training components."""
 
     training: int | None = None
-    classifier: int | None = None
+    model: int | None = None
 
     def __post_init__(self) -> None:
-        for seed in (self.training, self.classifier):
+        for seed in (self.training, self.model):
             if seed is not None:
                 validate_seed(seed)
 
 
 @dataclass(frozen=True)
 class TrainingConfig:
-    model: ClassifierConfig
+    model: ModelConfig
     use_case: str = ""
     split_name: str = "default"
     n_jobs: int = 1
@@ -173,6 +223,9 @@ class TrainingConfig:
     random_state: int = 26
     seed_overrides: TrainingSeedOverrides = field(default_factory=TrainingSeedOverrides)
     preprocessing: PreprocessingConfig = field(default_factory=PreprocessingConfig)
+    target_transform: TargetTransformConfig = field(
+        default_factory=TargetTransformConfig
+    )
     tuning: TuningConfig = field(default_factory=TuningConfig)
     feature_selection: FeatureSelectionConfig = field(
         default_factory=FeatureSelectionConfig
@@ -191,10 +244,9 @@ class TrainingConfig:
             raise ValueError("training.n_jobs must be a positive integer or -1.")
         if type(self.register_model) is not bool:
             raise TypeError("registration.enabled must be a boolean.")
-        if "random_state" in self.model.classifier_params:
+        if "random_state" in self.model.model_params:
             raise ValueError(
-                "Set classifier randomness using seeds.classifier, "
-                "not classifier_params.random_state."
+                "Set model randomness using seeds.model, not model_params.random_state."
             )
 
     @property
@@ -203,6 +255,6 @@ class TrainingConfig:
         return resolve_seed(self.random_state, self.seed_overrides.training)
 
     @property
-    def classifier_seed(self) -> int:
-        """Return the effective classifier seed."""
-        return resolve_seed(self.random_state, self.seed_overrides.classifier)
+    def model_seed(self) -> int:
+        """Return the effective model seed."""
+        return resolve_seed(self.random_state, self.seed_overrides.model)

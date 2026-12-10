@@ -24,50 +24,106 @@ def _offset_validation_error(exc: ValidationError, start: int) -> ValidationErro
 
 
 @dataclass(frozen=True)
+class ClassTargetValues:
+    """Ordered labels for a classification target."""
+
+    classes: tuple[int, ...] = (0, 1)
+
+
+@dataclass(frozen=True)
+class ContinuousTargetValues:
+    """Pydantic annotation for a continuous observed target."""
+
+    annotation: Any = Annotated[float, Field(allow_inf_nan=False)]
+
+
+@dataclass(frozen=True)
 class UseCase:
-    """Data and adapter contract for one classification use case."""
+    """Data and adapter contract for one classification or regression use case."""
 
     name: str
-    description: str | None = None
+    description: str | None
+    task: Literal["classification", "regression"]
     target_column: str = "target"
-    time_column: str | None = None
     feature_schema: type[BaseModel] = BaseModel
     feature_builder_factory: Callable[[], BaseEstimator] = IdentityFeatureBuilder
-    split_strategy: Literal["temporal", "stratified_random"] = "temporal"
-    index_column: str | None = None
-    metadata_fields: Mapping[str, Any] = field(default_factory=dict)
-    target_classes: tuple[int, ...] = (0, 1)
     categorical_columns: tuple[str, ...] = ()
+    split_strategy: Literal[
+        "temporal", "stratified_random", "random", "group_random"
+    ] = "temporal"
+    time_column: str | None = None
+    index_column: str | None = None
+    group_column: str | None = None
+    metadata_fields: Mapping[str, Any] = field(default_factory=dict)
+    target_values: ClassTargetValues | ContinuousTargetValues = field(
+        default_factory=ClassTargetValues
+    )
 
     def __post_init__(self) -> None:
         if not self.name:
             raise ValueError("Use-case name must not be empty.")
         if not self.target_column:
             raise ValueError("Use-case target column must not be empty.")
-        if self.split_strategy not in {"temporal", "stratified_random"}:
+        if self.task not in {"classification", "regression"}:
+            raise ValueError("Use-case task must be classification or regression.")
+        if self.split_strategy not in {
+            "temporal",
+            "stratified_random",
+            "random",
+            "group_random",
+        }:
             raise ValueError(
-                "Use-case split strategy must be temporal or stratified_random."
+                "Use-case split strategy must be temporal, stratified_random, random or group_random."
             )
+        if (
+            self.task == "regression" and self.split_strategy == "stratified_random"
+        ) or (self.task == "classification" and self.split_strategy == "random"):
+            raise ValueError("Random split strategy must match the use-case task.")
         if self.time_column is not None and (
             not isinstance(self.time_column, str) or not self.time_column
         ):
             raise ValueError("Use-case time column must be nonempty text or None.")
         if self.split_strategy == "temporal" and self.time_column is None:
             raise ValueError("Temporal use cases require a nonempty time column.")
+        if self.split_strategy == "group_random":
+            if not self.group_column or self.group_column not in self.metadata_fields:
+                raise ValueError(
+                    "Group splits require a group column declared as metadata."
+                )
+        elif self.group_column is not None:
+            raise ValueError("A group column is only supported for group splits.")
         if self.target_column == self.event_time_column:
             raise ValueError("Use-case target and time columns must be distinct.")
         if not self.feature_columns:
             raise ValueError("Use-case feature schema must not be empty.")
-        if (
-            len(self.target_classes) < 2
-            or any(type(value) is not int for value in self.target_classes)
-            or any(value < 0 for value in self.target_classes)
-            or len(set(self.target_classes)) != len(self.target_classes)
-            or (len(self.target_classes) == 2 and self.target_classes != (0, 1))
-        ):
-            raise ValueError(
-                "Target classes must be distinct nonnegative integers; binary classes must be (0, 1)."
-            )
+        if self.task == "classification":
+            if not isinstance(self.target_values, ClassTargetValues):
+                raise ValueError("Classification requires class target values.")
+            classes = self.target_values.classes
+            if (
+                not isinstance(classes, tuple)
+                or len(classes) < 2
+                or any(type(value) is not int or value < 0 for value in classes)
+                or len(set(classes)) != len(classes)
+                or (len(classes) == 2 and classes != (0, 1))
+            ):
+                raise ValueError(
+                    "Target classes must be distinct nonnegative integers; binary classes must be (0, 1)."
+                )
+        elif self.task == "regression":
+            if not isinstance(self.target_values, ContinuousTargetValues):
+                raise ValueError("Regression requires continuous target values.")
+            adapter = TypeAdapter(self.target_values.annotation)
+            if adapter.json_schema().get("type") != "number":
+                raise ValueError("Regression target annotation must describe a number.")
+            for value in (float("nan"), float("inf"), float("-inf")):
+                try:
+                    adapter.validate_python(value)
+                except ValidationError:
+                    continue
+                raise ValueError(
+                    "Regression target annotation must reject nonfinite values."
+                )
         if not set(self.categorical_columns).issubset(self.feature_columns):
             raise ValueError("Categorical columns must be use-case features.")
         if {self.target_column, self.event_time_column}.intersection(
@@ -91,9 +147,22 @@ class UseCase:
         return tuple(self.feature_schema.model_fields)
 
     @property
-    def class_selection_strategy(self) -> Literal["max_f1", "argmax"]:
+    def class_labels(self) -> tuple[int, ...]:
+        """Return ordered class labels for a classification use case."""
+        if not isinstance(self.target_values, ClassTargetValues):
+            raise TypeError("Regression use cases do not have class labels.")
+        return self.target_values.classes
+
+    @property
+    def class_selection_strategy(self) -> Literal["max_f1", "argmax"] | None:
         """Return the class selection strategy implied by the target classes."""
-        return "max_f1" if len(self.target_classes) == 2 else "argmax"
+        strategy = None
+        if self.task == "classification":
+            if len(self.class_labels) == 2:
+                strategy = "max_f1"
+            else:
+                strategy = "argmax"
+        return strategy
 
     @property
     def event_time_column(self) -> str:
@@ -150,9 +219,9 @@ class UseCase:
         """Create a schema for the metadata columns present in a DataFrame."""
         metadata_types = {
             self.target_column: (
-                Annotated[int, Field(ge=0, le=1)]
-                if self.target_classes == (0, 1)
-                else Literal.__getitem__(self.target_classes)
+                self.target_values.annotation
+                if isinstance(self.target_values, ContinuousTargetValues)
+                else Literal.__getitem__(self.target_values.classes)
             ),
             self.event_time_column: datetime,
             **self.metadata_fields,

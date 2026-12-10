@@ -10,7 +10,7 @@ from sklearn.calibration import CalibratedClassifierCV
 from sklearn.linear_model import LogisticRegression
 
 from mlkit.evaluation import FeatureImportance
-from mlkit.models import IdentityFeatureBuilder, build_classifier_pipeline
+from mlkit.models import IdentityFeatureBuilder, build_model_pipeline
 from mlkit.training import build_selected_pipeline, select_influential_features
 from mlkit.training.features import aggregate_fold_importances
 
@@ -30,13 +30,14 @@ def test_select_features_exclusive_threshold_and_refit() -> None:
     assert selection.dropped == ("z",)
     X = pd.DataFrame({"x": np.arange(20), "z": np.arange(20) % 2})
     y = np.array([0] * 10 + [1] * 10)
-    original = build_classifier_pipeline(
-        LogisticRegression(), IdentityFeatureBuilder()
+    original = build_model_pipeline(
+        model=LogisticRegression(),
+        feature_builder=IdentityFeatureBuilder(),
     ).fit(X, y)
     selected = build_selected_pipeline(original, selection).fit(X, y)
     assert list(selected.named_steps["preprocessor"].get_feature_names_out()) == ["x"]
     assert selected.predict(X).shape == (20,)
-    assert original.named_steps["classifier"].n_features_in_ == 2
+    assert original.named_steps["model"].n_features_in_ == 2
 
 
 @pytest.mark.unit
@@ -47,8 +48,11 @@ def test_selection_rejects_empty_duplicate_and_missing_features() -> None:
         select_influential_features(importance(["x", "x"], [1, 1]))
     selection = select_influential_features(importance(["missing"], [1]))
     model = build_selected_pipeline(
-        build_classifier_pipeline(LogisticRegression(), IdentityFeatureBuilder()),
-        selection,
+        pipeline=build_model_pipeline(
+            model=LogisticRegression(),
+            feature_builder=IdentityFeatureBuilder(),
+        ),
+        selection=selection,
     )
     with pytest.raises(ValueError, match="missing after fit"):
         model.fit(pd.DataFrame({"x": [0, 1]}), [0, 1])
@@ -74,8 +78,11 @@ def test_selected_pipeline_works_in_calibration_and_survives_serialization(
     y = np.array([0, 1] * 30)
     selection = select_influential_features(importance(["x", "z"], [0, 1]))
     base = build_selected_pipeline(
-        build_classifier_pipeline(LogisticRegression(), IdentityFeatureBuilder()),
-        selection,
+        pipeline=build_model_pipeline(
+            model=LogisticRegression(),
+            feature_builder=IdentityFeatureBuilder(),
+        ),
+        selection=selection,
     )
     model = CalibratedClassifierCV(estimator=base, cv=3).fit(X, y)
     path = tmp_path / "model.joblib"

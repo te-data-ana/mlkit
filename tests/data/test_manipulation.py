@@ -129,6 +129,8 @@ def test_preprocess_raw_data_uses_selected_use_case_time_column(
 
     use_case = UseCase(
         name="alternate",
+        description="Alternate use case",
+        task="classification",
         target_column="label",
         time_column="event_date",
         feature_schema=InputFeatures,

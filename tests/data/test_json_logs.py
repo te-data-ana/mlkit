@@ -13,7 +13,7 @@ def test_read_jsonl_log_flattens_features(tmp_path: Path) -> None:
     records = [
         {
             "request_id": "123",
-            "predicted_class": 0,
+            "predicted_value": 0,
             "features": {
                 "age": 42,
                 "gender": "Female",
@@ -21,7 +21,7 @@ def test_read_jsonl_log_flattens_features(tmp_path: Path) -> None:
         },
         {
             "request_id": "456",
-            "predicted_class": 1,
+            "predicted_value": 1,
             "features": {
                 "age": 52,
                 "gender": "Male",
@@ -37,7 +37,7 @@ def test_read_jsonl_log_flattens_features(tmp_path: Path) -> None:
     assert "features" not in result.columns
     assert result.loc[0, "age"] == 42
     assert result.loc[0, "gender"] == "Female"
-    assert result.loc[0, "predicted_class"] == 0
+    assert result.loc[0, "predicted_value"] == 0
 
 
 @pytest.mark.unit

@@ -1,13 +1,9 @@
-"""Calibration fitting and temporal or stratified fold construction."""
+"""Temporal, stratified, and random cross-validation fold construction."""
 
 import numpy as np
 import pandas as pd
-from joblib import parallel_backend
-from sklearn.base import BaseEstimator
-from sklearn.calibration import CalibratedClassifierCV
-from sklearn.model_selection import StratifiedKFold, TimeSeriesSplit
+from sklearn.model_selection import KFold, StratifiedKFold, TimeSeriesSplit
 
-from mlkit.training.features import select_feature_columns
 from mlkit.use_cases import UseCase
 
 
@@ -65,9 +61,10 @@ def make_temporal_cv_splits(
         val_unique = unique_timestamps[val_times]
         train_indices = np.flatnonzero(np.isin(timestamp_array, train_unique))
         val_indices = np.flatnonzero(np.isin(timestamp_array, val_unique))
-        if set(labels[train_indices]) != set(target_classes) or set(
-            labels[val_indices]
-        ) != set(target_classes):
+        if target_classes and (
+            set(labels[train_indices]) != set(target_classes)
+            or set(labels[val_indices]) != set(target_classes)
+        ):
             raise ValueError("Every temporal CV fold must contain all target classes.")
         splits.append((train_indices, val_indices))
     return splits
@@ -120,10 +117,10 @@ def make_cv_splits(
     """Create cross-validation folds using the use-case split strategy.
 
     Args:
-        use_case: Contract defining the target, strategy, and optional time column.
+        use_case: Contract defining the target, strategy, time and group columns.
         df: Training records.
         n_splits: Number of folds.
-        random_state: Seed used for stratified random folds.
+        random_state: Seed used for random folds.
 
     Returns:
         Positional train and validation indices for each fold.
@@ -139,7 +136,9 @@ def make_cv_splits(
             target_column=use_case.target_column,
             time_column=use_case.time_column,
             n_splits=n_splits,
-            target_classes=use_case.target_classes,
+            target_classes=(
+                use_case.class_labels if use_case.task == "classification" else ()
+            ),
         )
     if use_case.split_strategy == "stratified_random":
         return make_stratified_random_cv_splits(
@@ -147,76 +146,33 @@ def make_cv_splits(
             target_column=use_case.target_column,
             n_splits=n_splits,
             random_state=random_state,
-            target_classes=use_case.target_classes,
+            target_classes=use_case.class_labels,
         )
-    raise ValueError(f"Unknown cross-validation strategy: {use_case.split_strategy}")
-
-
-def fit_estimator_with_calibration(
-    estimator: BaseEstimator,
-    train_df: pd.DataFrame,
-    *,
-    use_case: UseCase,
-    method: str = "none",
-    n_splits: int = 4,
-    n_jobs: int = 1,
-    random_state: int = 42,
-) -> BaseEstimator:
-    """Fit an estimator, optionally calibrating with the selected fold strategy.
-
-    Args:
-        estimator: Unfitted scikit-learn estimator or pipeline.
-        train_df: Training data with target and, for temporal CV, timestamps.
-        use_case: Contract defining targets, features, and split strategy.
-        method: ``none``, ``sigmoid``, or ``isotonic``.
-        n_splits: Number of calibration folds.
-        n_jobs: Total job budget for calibration folds.
-        random_state: Seed used by stratified random folds.
-
-    Returns:
-        A fitted estimator, wrapped in ``CalibratedClassifierCV`` when enabled.
-
-    Raises:
-        ValueError: If required model features are missing, the method is
-            unsupported, or calibration folds are invalid.
-    """
-    if use_case.target_column not in train_df.columns:
-        raise ValueError(
-            f"Training target column '{use_case.target_column}' is missing."
-        )
-
-    X_train = select_feature_columns(
-        df=train_df,
-        feature_columns=use_case.feature_columns,
-        data_name="Training",
-    )
-    y_train = train_df[use_case.target_column]
-
-    if method == "none":
-        if not hasattr(estimator, "predict_proba"):
-            raise ValueError(
-                f"Classifier '{estimator.__class__.__name__}' does not expose "
-                "predict_proba; set calibration_method to 'sigmoid' or "
-                "'isotonic'."
+    if use_case.split_strategy == "random":
+        if use_case.target_column not in df or df[use_case.target_column].isna().any():
+            raise ValueError("Random CV requires a non-missing target.")
+        splitter = KFold(n_splits=n_splits, shuffle=True, random_state=random_state)
+        return list(splitter.split(df))
+    if use_case.split_strategy == "group_random":
+        group_column = use_case.group_column
+        if (
+            group_column is None
+            or group_column not in df
+            or df[group_column].isna().any()
+            or use_case.target_column not in df
+            or df[use_case.target_column].isna().any()
+        ):
+            raise ValueError("Group CV requires non-missing groups and targets.")
+        groups = np.array(sorted(df[group_column].unique()))
+        if n_splits < 2 or len(groups) < n_splits:
+            raise ValueError("Group CV requires at least one group per fold.")
+        splitter = KFold(n_splits=n_splits, shuffle=True, random_state=random_state)
+        values = df[group_column].to_numpy()
+        return [
+            (
+                np.flatnonzero(np.isin(values, groups[train])),
+                np.flatnonzero(np.isin(values, groups[validation])),
             )
-        return estimator.fit(X_train, y_train)
-    if method not in {"sigmoid", "isotonic"}:
-        raise ValueError(
-            "Calibration method must be one of 'none', 'sigmoid', or 'isotonic'."
-        )
-
-    splits = make_cv_splits(
-        use_case,
-        df=train_df,
-        n_splits=n_splits,
-        random_state=random_state,
-    )
-    calibrated = CalibratedClassifierCV(
-        estimator=estimator,
-        method=method,
-        cv=splits,
-        ensemble=True,
-        n_jobs=n_jobs,
-    )
-    with parallel_backend("loky", inner_max_num_threads=1):
-        return calibrated.fit(X_train, y_train)
+            for train, validation in splitter.split(groups)
+        ]
+    raise ValueError(f"Unknown cross-validation strategy: {use_case.split_strategy}")

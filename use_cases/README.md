@@ -7,13 +7,29 @@ The `mlkit-use-cases` workspace package contains domain-specific schemas and
 feature builders. The reusable `mlkit` package owns the
 [`UseCase` contract](../src/mlkit/use_cases/base.py) and
 [entry-point registry](../src/mlkit/use_cases/registry.py). The workspace
-registers six use cases in [pyproject.toml](pyproject.toml); external packages
+registers bundled use cases in [pyproject.toml](pyproject.toml); external packages
 can expose the same `mlkit.use_cases` entry-point group.
 
-Every use case has a `name` and `description` and declares its `feature_schema`,
-`target_column`, optional `time_column` and `index_column`, `metadata_fields`,
-`target_classes`, `split_strategy`, `categorical_columns` and a feature builder.
-Temporal use cases require a time column; for others, events use `timestamp`.
+Every use case has a `name` and `description` and declares the type of `task`
+("classification" or "regression"). Further, it defines
+* `target_column`,
+* `feature_schema` and a feature builder,
+* `categorical_columns`,
+* `split_strategy`,
+* optional `time_column`, `index_column`, `group_column` and `metadata_fields`.
+
+Temporal use cases require a `time_column`; for others, events use `timestamp`.
+
+Group-random use cases declare a group column as metadata; splitting and
+cross-validation keep its values disjoint without using it as a feature.
+
+`target_values` is a `ClassTargetValues` ordered class set for classification
+(default `(0, 1)`) or a `ContinuousTargetValues` Pydantic annotation for
+regression. Regression annotations must accept numerical values and reject
+nonfinite values. Observed targets obey these constraints; finite model
+predictions are not constrained to the observed target domain by the contract.
+An explicitly configured target transformation can constrain predictions,
+as in the [wine quality case](../pipeline/winequal/README.md).
 
 Feature schemas validate `DataFrames` at workflow boundaries and API requests.
 Additional target, time and metadata columns are validated when present; unknown
@@ -22,15 +38,16 @@ Additional target, time and metadata columns are validated when present; unknown
 Binary contracts use classes `(0, 1)` and validation-based threshold
 selection; multiclass contracts use the largest class probability. Shared
 training, batch prediction, API, and monitoring workflows consume the
-contract. See the [case guides](../pipeline/README.md#use-cases) for datasets
-and examples.
+contract. Regression predictions are continuous values without probabilities,
+classification thresholds or probability calibration. See the
+[case guides](../pipeline/README.md#use-cases) for datasets and examples.
 
 ## Add a use case
 
 1. Define a `Pydantic` feature schema and, if needed, a `scikit-learn`-compatible
    feature builder/transformer. Use `IdentityFeatureBuilder` when no
    domain-specific feature engineering is required.
-2. Construct a `UseCase` with the correct target classes, metadata, split
+2. Construct a `UseCase` with the correct task and target values, metadata, split
    strategy, and time semantics. Add validation and feature tests.
 3. Expose the instance as an entry point in the `mlkit.use_cases` group.
    `get_use_case()` discovers installed entry points; `register_use_case()`

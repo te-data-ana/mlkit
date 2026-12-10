@@ -8,44 +8,44 @@ stages:
     deps:
     - path: data/diabetes/manifests/diabetes-lr-oos-42.json
       hash: md5
-      md5: 14d0935f49e928faf443e0566d417989
-      size: 3724
+      md5: 690cd8dd85703d33b74d46f65101cb6e
+      size: 510
     - path: data/diabetes/splits/oos-42_monitoring.parquet
       hash: md5
       md5: 16e9bfe76d7c924a952cbe953eea0a60
       size: 323821
     - path: pyproject.toml
       hash: md5
-      md5: 6755256d0ba3058386e9f491c091876e
-      size: 2374
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
     - path: src/mlkit
       hash: md5
-      md5: c90a819cfa32f67d38562b00ae9cf953.dir
-      size: 342407
-      nfiles: 52
+      md5: ca13c56a82d3288b5ade3e403e5b5134.dir
+      size: 397957
+      nfiles: 59
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 2ce48609708cdc27b91c2ce755abfde3
-      size: 726
+      md5: 43992712fed8680f564c4b54e525921c
+      size: 776
     - path: use_cases/src/use_cases/diabetes
       hash: md5
-      md5: 02889942e1bd76508f1762de48957716.dir
-      size: 2605
+      md5: 028c36db30b94c318a98527013aace61.dir
+      size: 2632
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      md5: 6ac0e17e554a876c9f3842b22ac78092
       size: 407152
     params:
       pipeline/diabetes/params.yaml:
-        model.classifier: lr
+        model.model_alias: lr
         split.name: oos-42
         use_case: diabetes
     outs:
     - path: data/diabetes/batch_predictions
       hash: md5
-      md5: 53a2f62ef8d07b3d57dcc8826bd9768a.dir
-      size: 413992
+      md5: dba84ce40f6289d748f6a345f115eb5f.dir
+      size: 413764
       nfiles: 1
   monitor:
     cmd: DATA_DIR=$PWD/data/diabetes uv run mlkit monitor --use_case diabetes
@@ -57,43 +57,43 @@ stages:
     deps:
     - path: data/diabetes/batch_predictions/diabetes_lr_oos-42
       hash: md5
-      md5: bb6c8ba90839f8475fe123b4a26a9111.dir
-      size: 413992
+      md5: ae4ef805a0d9dbad1f70c984eb4efe40.dir
+      size: 413764
       nfiles: 1
     - path: data/diabetes/manifests/diabetes-lr-oos-42.json
       hash: md5
-      md5: 14d0935f49e928faf443e0566d417989
-      size: 3724
+      md5: 690cd8dd85703d33b74d46f65101cb6e
+      size: 510
     - path: data/diabetes/predictions/diabetes_lr_oos-42
       hash: md5
-      md5: 38ef68826b27fb6bc8f45117adaa24e7.dir
-      size: 414186
+      md5: 0bd81dadfc365a6ba71fc6897a965d56.dir
+      size: 413604
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: 6755256d0ba3058386e9f491c091876e
-      size: 2374
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
     - path: src/mlkit
       hash: md5
-      md5: c90a819cfa32f67d38562b00ae9cf953.dir
-      size: 342407
-      nfiles: 52
+      md5: ca13c56a82d3288b5ade3e403e5b5134.dir
+      size: 397957
+      nfiles: 59
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 2ce48609708cdc27b91c2ce755abfde3
-      size: 726
+      md5: 43992712fed8680f564c4b54e525921c
+      size: 776
     - path: use_cases/src/use_cases/diabetes
       hash: md5
-      md5: 02889942e1bd76508f1762de48957716.dir
-      size: 2605
+      md5: 028c36db30b94c318a98527013aace61.dir
+      size: 2632
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 83ec43bb18259a1b5a0c10f545eeb380
+      md5: 6ac0e17e554a876c9f3842b22ac78092
       size: 407152
     params:
       pipeline/diabetes/params.yaml:
-        model.classifier: lr
+        model.model_alias: lr
         monitoring:
           sample_date: '2024-02-01'
           reference_dataset: predictions
@@ -106,6 +106,6 @@ stages:
     outs:
     - path: data/diabetes/monitoring/diabetes_lr_oos-42
       hash: md5
-      md5: cc412c6a76da43f697eca89a4a0b8863.dir
+      md5: bc0beccdc08cea97ab9de86a811d63b6.dir
       size: 1205
       nfiles: 1

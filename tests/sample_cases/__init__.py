@@ -23,6 +23,13 @@ class SampleFeatures(BaseModel):
     contract_length: Literal["Monthly", "Quarterly", "Annual"]
 
 
+class RegressionFeatures(BaseModel):
+    """Features for the synthetic regression contract."""
+
+    amount: float
+    cycle: float
+
+
 class SampleFeatureBuilder(BaseEstimator, TransformerMixin):
     """Add a deterministic feature to exercise custom feature builders."""
 

@@ -7,10 +7,8 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.svm import SVC, LinearSVC
 
 from mlkit.models.features import IdentityFeatureBuilder
-from mlkit.training.calibration import (
-    fit_estimator_with_calibration,
-    make_temporal_cv_splits,
-)
+from mlkit.training.cross_validation import make_temporal_cv_splits
+from mlkit.training.model_training import fit_estimator
 from mlkit.use_cases import UseCase
 
 
@@ -20,6 +18,8 @@ class SignalFeatures(BaseModel):
 
 SIGNAL_USE_CASE = UseCase(
     name="signal",
+    description="Signal use case",
+    task="classification",
     target_column="target",
     time_column="reference_date",
     feature_schema=SignalFeatures,
@@ -175,7 +175,7 @@ def test_temporal_cv_rejects_single_class_in_any_fold(labels: list[int]) -> None
     ids=["logistic-regression", "linear-svc", "svc"],
 )
 @pytest.mark.parametrize("method", ["sigmoid", "isotonic"])
-def test_fit_estimator_with_calibration_supports_configured_methods(
+def test_fit_estimator_supports_configured_methods(
     classifier: LogisticRegression | LinearSVC | SVC,
     method: str,
 ) -> None:
@@ -191,7 +191,7 @@ def test_fit_estimator_with_calibration_supports_configured_methods(
 
     features = train_df[["signal"]]
 
-    model = fit_estimator_with_calibration(
+    model = fit_estimator(
         estimator=classifier,
         train_df=train_df,
         use_case=SIGNAL_USE_CASE,
@@ -215,7 +215,7 @@ def test_uncalibrated_svm_is_rejected(classifier: LinearSVC | SVC) -> None:
     )
 
     with pytest.raises(ValueError, match="set calibration_method"):
-        fit_estimator_with_calibration(
+        fit_estimator(
             estimator=classifier,
             train_df=train_df,
             use_case=SIGNAL_USE_CASE,

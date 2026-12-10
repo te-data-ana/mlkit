@@ -18,12 +18,15 @@ logger = logging.getLogger(__name__)
 Scalar = str | int | float | bool
 
 
-def fetch_uci_snapshot(dataset_id: int, snapshot_dir: Path) -> None:
+def fetch_uci_snapshot(
+    dataset_id: int, snapshot_dir: Path, *, include_other: Sequence[str] = ()
+) -> None:
     """Fetch and persist a UCI dataset's feature, target, ID and metadata tables.
 
     Args:
         dataset_id: UCI repository dataset identifier.
         snapshot_dir: Directory receiving the snapshot files.
+        include_other: Names of UCI Other-role columns to include as features.
 
     Raises:
         ValueError: If the returned data tables are invalid or not aligned.
@@ -52,6 +55,30 @@ def fetch_uci_snapshot(dataset_id: int, snapshot_dir: Path) -> None:
         or not ids.columns.is_unique
     ):
         raise ValueError("UCI identifiers must be a nonempty aligned DataFrame.")
+    if include_other:
+        variables = getattr(dataset, "variables", None)
+        original = getattr(dataset.data, "original", None)
+        if (
+            len(set(include_other)) != len(include_other)
+            or not isinstance(variables, pd.DataFrame)
+            or not {"name", "role"}.issubset(variables.columns)
+            or not isinstance(original, pd.DataFrame)
+            or not original.index.equals(features.index)
+            or not original.columns.is_unique
+        ):
+            raise ValueError("UCI Other columns require unique names and aligned data.")
+        for name in include_other:
+            matches = variables.loc[variables["name"] == name, "role"]
+            if (
+                len(matches) != 1
+                or matches.iloc[0] != "Other"
+                or name not in original.columns
+                or name in features.columns
+                or name in targets.columns
+                or (ids is not None and name in ids.columns)
+            ):
+                raise ValueError(f"Invalid UCI Other column '{name}'.")
+        features = pd.concat([features, original.loc[:, list(include_other)]], axis=1)
     snapshot_dir.mkdir(parents=True, exist_ok=True)
     features.to_parquet(snapshot_dir / "features.parquet", index=False)
     targets.to_parquet(snapshot_dir / "targets.parquet", index=False)
@@ -76,6 +103,9 @@ def prepare_uci_snapshot(
     target_mappings: Mapping[str, Mapping[Scalar, Scalar]] | None = None,
     use_case: UseCase | None = None,
     deduplicate: bool = False,
+    select_target: str | None = None,
+    column_renames: Mapping[str, str] | None = None,
+    date_columns: Mapping[str, str] | None = None,
 ) -> None:
     """Store UCI snapshot data in a combined Parquet file,
     optionally mapping targets and validating it.
@@ -84,8 +114,11 @@ def prepare_uci_snapshot(
         snapshot_dir: Directory containing feature, target and optional ID tables.
         output_path: Destination Parquet file.
         target_mappings: Explicit value mappings keyed by normalized target name.
-        use_case: Optional single-target classification contract for validation.
+        use_case: Optional single-target use-case contract for validation.
         deduplicate: Remove exact duplicate source rows after validation.
+        select_target: Explicit normalized target to select from a multi-target table.
+        column_renames: Explicit renames of normalized input columns.
+        date_columns: Normalized column names and explicit datetime formats.
 
     Raises:
         ValueError: If the snapshot, mappings, or use-case targets are invalid.
@@ -114,6 +147,37 @@ def prepare_uci_snapshot(
         if deduplicate
         else None
     )
+    renames = column_renames or {}
+    if any(
+        old not in column_names or not isinstance(new, str) or not new
+        for old, new in renames.items()
+    ):
+        raise ValueError(
+            "UCI column renames require existing names and nonempty destinations."
+        )
+    renamed_names = [renames.get(name, name) for name in column_names]
+    if len(set(renamed_names)) != len(renamed_names):
+        raise ValueError("UCI column renames must not produce duplicate names.")
+    for table in tables:
+        table.rename(columns=renames, inplace=True)
+    if select_target is not None:
+        if select_target not in targets.columns:
+            raise ValueError(f"Unknown UCI target column '{select_target}'.")
+        if use_case is not None and select_target != use_case.target_column:
+            raise ValueError("Selected UCI target must match the use-case target.")
+        targets = targets.loc[:, [select_target]].copy()
+        tables = [features, *([ids] if ids is not None else []), targets]
+    for column, date_format in (date_columns or {}).items():
+        matches = [
+            table
+            for table in (features, ids, targets)
+            if table is not None and column in table
+        ]
+        if len(matches) != 1 or not date_format:
+            raise ValueError(f"Invalid UCI date column or format for '{column}'.")
+        matches[0][column] = pd.to_datetime(
+            matches[0][column], format=date_format, errors="raise"
+        )
     if use_case is not None and list(targets.columns) != [use_case.target_column]:
         raise ValueError(
             f"Use case '{use_case.name}' requires one target column named "
@@ -131,11 +195,11 @@ def prepare_uci_snapshot(
             raise ValueError(f"Target '{column}' contains missing or unmapped values.")
         targets[column] = values.map(mapping)
 
-    if use_case is not None:
+    if use_case is not None and use_case.task == "classification":
         target = targets[use_case.target_column]
-        if target.isna().any() or not target.isin(use_case.target_classes).all():
+        if target.isna().any() or not target.isin(use_case.class_labels).all():
             raise ValueError(
-                f"Use-case target labels must be among {use_case.target_classes}."
+                f"Use-case target labels must be among {use_case.class_labels}."
             )
     frame = pd.concat([table.reset_index(drop=True) for table in tables], axis=1)
     if use_case is not None:

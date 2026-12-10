@@ -4,43 +4,49 @@ from typing import Any
 
 from sklearn.base import BaseEstimator
 
-from mlkit.models import MODEL_CATALOG
+from mlkit.models.catalog import MODEL_CATALOG
 
 logger = logging.getLogger(__name__)
 
 
 def create_model(
+    task: str,
     model_alias: str,
+    *,
     model_params: Mapping[str, Any] | None,
     n_jobs: int | None = None,
     random_state: int | None = None,
 ) -> tuple[BaseEstimator, dict[str, Any]]:
-    """Create a catalogued classifier with merged default/model parameters.
+    """Create a catalogued estimator with merged default/model parameters.
 
     Args:
-        model_alias: Key identifying the classifier in ``MODEL_CATALOG``.
+        model_alias: Key identifying the model family in ``MODEL_CATALOG``.
         model_params: Parameter overrides applied on top of catalog defaults.
-        n_jobs: Optional job-count override for classifiers that support it.
-        random_state: Optional seed for classifiers that support it.
+        n_jobs: Optional job-count override for estimators that support it.
+        random_state: Optional seed for estimators that support it.
+        task: Classification or regression.
 
     Returns:
-        Tuple containing the configured classifier and its effective model
+        Tuple containing the configured estimator and its effective model
         configuration dictionary.
 
     Raises:
-        ValueError: If ``model_alias`` is not present in ``MODEL_CATALOG``.
+        ValueError: If the task or model alias is unknown or incompatible.
     """
 
     try:
+        if task not in {"classification", "regression"}:
+            raise ValueError(f"Unknown model task '{task}'.")
         if model_alias not in MODEL_CATALOG:
             raise ValueError(
-                f"Unknown classifier '{model_alias}'. "
+                f"Unknown model alias '{model_alias}'. "
                 f"Must be one of {list(MODEL_CATALOG.keys())}."
             )
-
-        catalog_entry = MODEL_CATALOG[model_alias]
+        if task not in MODEL_CATALOG[model_alias]:
+            raise ValueError(f"Model '{model_alias}' does not support task '{task}'.")
+        catalog_entry = MODEL_CATALOG[model_alias][task]
         merged_params = catalog_entry["default_params"] | (model_params or {})
-        model = catalog_entry["clf"](**merged_params)
+        model = catalog_entry["estimator"](**merged_params)
         if random_state is not None and "random_state" in model.get_params(deep=False):
             model.set_params(random_state=random_state)
             merged_params["random_state"] = random_state
@@ -52,7 +58,7 @@ def create_model(
             model_alias,
             merged_params,
         )
-        model_name = catalog_entry["clf"].__name__
+        model_name = catalog_entry["estimator"].__name__
 
         model_config = {
             "model_alias": model_alias,

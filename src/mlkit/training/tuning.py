@@ -1,4 +1,4 @@
-"""Optuna search for classifier hyperparameters using configured CV."""
+"""Optuna search for model hyperparameters using configured CV."""
 
 import logging
 from dataclasses import dataclass
@@ -8,13 +8,18 @@ import numpy as np
 import optuna
 import pandas as pd
 from numpy.typing import ArrayLike
-from sklearn.metrics import average_precision_score, roc_auc_score
+from sklearn.metrics import average_precision_score, mean_absolute_error, roc_auc_score
+from sklearn.pipeline import Pipeline
 from threadpoolctl import threadpool_limits
 
 from mlkit.config.schemas import TrainingConfig
 from mlkit.evaluation import validate_and_align_probabilities
-from mlkit.models import MODEL_CATALOG, build_classifier_pipeline, create_model
-from mlkit.training.calibration import make_cv_splits
+from mlkit.models import (
+    MODEL_CATALOG,
+    build_model_pipeline,
+    create_model,
+)
+from mlkit.training.cross_validation import make_cv_splits
 from mlkit.training.features import select_feature_columns
 from mlkit.use_cases import UseCase
 
@@ -96,7 +101,7 @@ def optimize_hyperparameters(
     train_df: pd.DataFrame,
     n_jobs: int = 1,
 ) -> TuningResult:
-    """Optimize the configured classifier on the selected CV folds.
+    """Optimize the configured model on the selected CV folds.
 
     Args:
         use_case: Use-case contract for the training data.
@@ -107,7 +112,7 @@ def optimize_hyperparameters(
         Optimized catalog-defined parameters and study metadata.
 
     Raises:
-        ValueError: If tuning settings, classifier search space, timestamps,
+        ValueError: If tuning settings, model search space, timestamps,
             labels, required model features, or folds are invalid.
     """
     if type(n_jobs) is not int or n_jobs == 0 or n_jobs < -1:
@@ -115,20 +120,37 @@ def optimize_hyperparameters(
     tuning = config.tuning
     if tuning.n_trials < 1:
         raise ValueError("Tuning n_trials must be at least 1.")
-    if tuning.metric not in {"roc_auc", "pr_auc"}:
+    task_metric_options = {
+        ("classification", "roc_auc"): {
+            "direction": "maximize",
+            "metric": roc_auc_score,
+        },
+        ("classification", "pr_auc"): {
+            "direction": "maximize",
+            "metric": average_precision_score,
+        },
+        ("regression", "mae"): {
+            "direction": "minimize",
+            "metric": mean_absolute_error,
+        },
+    }
+    direction_metric_option = task_metric_options.get((use_case.task, tuning.metric))
+    if direction_metric_option is None:
+        valid_metrics = {
+            metric for task, metric in task_metric_options if task == use_case.task
+        }
         raise ValueError(
             f"Unsupported tuning metric '{tuning.metric}'. "
-            "Choose 'roc_auc' or 'pr_auc'."
+            f"Choose from {sorted(valid_metrics)}."
         )
-    if config.model.classifier not in MODEL_CATALOG:
-        raise ValueError(f"Unknown classifier '{config.model.classifier}'.")
-
-    search_space = MODEL_CATALOG[config.model.classifier].get("search_space", {})
+    direction = direction_metric_option.get("direction")
+    metric = direction_metric_option.get("metric")
+    alias = config.model.model_alias
+    if alias not in MODEL_CATALOG or use_case.task not in MODEL_CATALOG[alias]:
+        raise ValueError(f"Model '{alias}' does not support task '{use_case.task}'.")
+    search_space = MODEL_CATALOG[alias][use_case.task].get("search_space", {})
     if not search_space:
-        raise ValueError(
-            f"Classifier '{config.model.classifier}' does not define an Optuna "
-            "search space."
-        )
+        raise ValueError(f"Model '{alias}' does not define an Optuna search space.")
 
     target_column = use_case.target_column
     time_column = use_case.time_column
@@ -143,23 +165,78 @@ def optimize_hyperparameters(
         n_splits=tuning.n_splits,
         random_state=config.training_seed,
     )
-    metric = roc_auc_score if tuning.metric == "roc_auc" else average_precision_score
+
+    def score_regression(
+        pipeline: Pipeline, features: pd.DataFrame, targets: pd.Series
+    ) -> float:
+        return float(metric(targets, pipeline.predict(features)))
+
+    def score_classification(
+        pipeline: Pipeline, features: pd.DataFrame, targets: pd.Series
+    ) -> float:
+        if hasattr(pipeline, "predict_proba"):
+            probabilities = pipeline.predict_proba(features)
+            ranking_scores = (
+                validate_and_align_probabilities(
+                    probabilities=probabilities,
+                    model_classes=pipeline.classes_,
+                    target_classes=use_case.class_labels,
+                )
+                if len(use_case.class_labels) > 2
+                else probabilities[:, 1]
+            )
+        elif hasattr(pipeline, "decision_function"):
+            ranking_scores = pipeline.decision_function(features)
+            if len(use_case.class_labels) > 2:
+                if (
+                    getattr(
+                        pipeline.named_steps["model"], "decision_function_shape", None
+                    )
+                    == "ovo"
+                ):
+                    raise ValueError(
+                        "Multiclass tuning requires one-vs-rest decision scores, not one-vs-one scores."
+                    )
+                ranking_scores = _align_decision_scores(
+                    scores=ranking_scores,
+                    model_classes=pipeline.classes_,
+                    target_classes=use_case.class_labels,
+                )
+        else:
+            raise ValueError(
+                f"Classifier '{config.model.model_alias}' supports neither "
+                "predict_proba nor decision_function for ranking metrics."
+            )
+        if len(use_case.class_labels) > 2:
+            indicator = np.column_stack(
+                [targets.to_numpy() == value for value in use_case.class_labels]
+            )
+            return float(metric(indicator, ranking_scores, average="macro"))
+        return float(metric(targets, ranking_scores))
+
+    scoring_options = {
+        "classification": score_classification,
+        "regression": score_regression,
+    }
+    score_fold = scoring_options[use_case.task]
 
     def objective(trial: optuna.Trial) -> float:
         trial_params = _suggest_parameters(trial, search_space)
         fold_scores: list[float] = []
         for train_indices, validation_indices in folds:
-            classifier, _ = create_model(
-                model_alias=config.model.classifier,
-                model_params=config.model.classifier_params | trial_params,
+            model, _ = create_model(
+                task=use_case.task,
+                model_alias=config.model.model_alias,
+                model_params=config.model.model_params | trial_params,
                 n_jobs=1,
-                random_state=config.classifier_seed,
+                random_state=config.model_seed,
             )
-            pipeline = build_classifier_pipeline(
-                classifier=classifier,
+            pipeline = build_model_pipeline(
+                model=model,
                 feature_builder=use_case.build_feature_builder(),
                 num_impute_strategy=config.preprocessing.numeric_impute_strategy,
                 cat_impute_strategy=config.preprocessing.categorical_impute_strategy,
+                target_transform=config.target_transform,
             )
             fold_train_features = train_features.iloc[train_indices]
             fold_validation_features = train_features.iloc[validation_indices]
@@ -169,68 +246,25 @@ def optimize_hyperparameters(
                 X=fold_train_features,
                 y=fold_train_targets,
             )
-            if hasattr(pipeline, "predict_proba"):
-                probabilities = pipeline.predict_proba(fold_validation_features)
-                ranking_scores = (
-                    validate_and_align_probabilities(
-                        probabilities=probabilities,
-                        model_classes=pipeline.classes_,
-                        target_classes=use_case.target_classes,
-                    )
-                    if len(use_case.target_classes) > 2
-                    else probabilities[:, 1]
+            fold_scores.append(
+                score_fold(
+                    pipeline=pipeline,
+                    features=fold_validation_features,
+                    targets=fold_validation_targets,
                 )
-            elif hasattr(pipeline, "decision_function"):
-                ranking_scores = pipeline.decision_function(fold_validation_features)
-                if len(use_case.target_classes) > 2:
-                    if (
-                        getattr(
-                            pipeline.named_steps["classifier"],
-                            "decision_function_shape",
-                            None,
-                        )
-                        == "ovo"
-                    ):
-                        raise ValueError(
-                            "Multiclass tuning requires one-vs-rest decision scores, not one-vs-one scores."
-                        )
-                    ranking_scores = _align_decision_scores(
-                        scores=ranking_scores,
-                        model_classes=pipeline.classes_,
-                        target_classes=use_case.target_classes,
-                    )
-            else:
-                raise ValueError(
-                    f"Classifier '{config.model.classifier}' supports neither "
-                    "predict_proba nor decision_function for ranking metrics."
-                )
-            if len(use_case.target_classes) > 2:
-                targets = np.column_stack(
-                    [
-                        fold_validation_targets.to_numpy() == value
-                        for value in use_case.target_classes
-                    ]
-                )
-                fold_scores.append(
-                    float(metric(targets, ranking_scores, average="macro"))
-                )
-            else:
-                fold_scores.append(
-                    float(metric(fold_validation_targets, ranking_scores))
-                )
+            )
         return float(np.mean(fold_scores))
 
     logger.info(
-        "Starting Optuna study for classifier '%s': %d trials, %d %s "
-        "folds, metric '%s'.",
-        config.model.classifier,
+        "Starting Optuna study for model '%s': %d trials, %d %s folds, metric '%s'.",
+        config.model.model_alias,
         tuning.n_trials,
         tuning.n_splits,
         use_case.split_strategy,
         tuning.metric,
     )
     study = optuna.create_study(
-        direction="maximize",
+        direction=direction,
         sampler=optuna.samplers.TPESampler(seed=config.training_seed),
     )
     with threadpool_limits(limits=1):

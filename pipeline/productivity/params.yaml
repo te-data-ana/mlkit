@@ -1,0 +1,68 @@
+use_case: productivity
+dataset_id: 597
+random_state: 42
+
+seeds:
+  preparation: inherit
+  split: inherit
+  training: inherit
+  model: inherit
+  monitoring: inherit
+
+split:
+  name: temporal-70-10-10-10
+  validation_fraction: 0.1
+  test_fraction: 0.1
+  monitoring_fraction: 0.1
+
+model:
+  model_alias: rf
+  model_params:
+    n_estimators: 100
+
+target_transform:
+  name: log1p
+
+preprocessing:
+  numeric_impute_strategy: median
+  categorical_impute_strategy: most_frequent
+
+training:
+  n_jobs: 8
+
+tuning:
+  enabled: true
+  n_trials: 32
+  n_splits: 4
+  metric: mae
+
+feature_selection:
+  enabled: false
+  threshold: 0.0
+  n_repeats: 5
+
+shap:
+  max_background: 25
+  max_samples: 25
+  max_display: 8
+
+calibration:
+  method: none
+  n_splits: 3
+  n_bins: 10
+
+registration:
+  enabled: true
+
+promotion:
+  enabled: false
+  min_delta: 0.2
+  metric_weights:
+    mae: 1.0
+
+monitoring:
+  reference_dataset: predictions
+  analysis_dataset: api_predictions
+  error_dataset: api_errors
+  source_reference: batch
+  source_analysis: api

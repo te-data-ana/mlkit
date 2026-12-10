@@ -172,10 +172,10 @@ class _SelectedPreprocessor(TransformerMixin, BaseEstimator):
 def build_selected_pipeline(
     pipeline: Pipeline, selection: FeatureSelection
 ) -> Pipeline:
-    """Clone a pipeline with transformed feature selection before its classifier.
+    """Clone a pipeline with transformed feature selection before its model.
 
     Args:
-        pipeline: Fitted or unfitted MLkit classifier pipeline.
+        pipeline: Fitted or unfitted MLkit model pipeline.
         selection: Selected transformed names from held-out importance.
 
     Returns:
@@ -187,9 +187,9 @@ def build_selected_pipeline(
     if not isinstance(pipeline, Pipeline) or list(pipeline.named_steps) != [
         "features",
         "preprocessor",
-        "classifier",
+        "model",
     ]:
-        raise ValueError("Expected a features/preprocessor/classifier pipeline.")
+        raise ValueError("Expected a features/preprocessor/model pipeline.")
     if not selection.selected or len(set(selection.selected)) != len(
         selection.selected
     ):

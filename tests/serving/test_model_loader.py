@@ -222,8 +222,25 @@ def test_load_model_rejects_mismatched_manifest_strategy(
     )
     registry_factory = Mock()
     monkeypatch.setattr(model_loader, "ModelRegistry", registry_factory)
-    with pytest.raises(ValueError, match="class selection strategy"):
+    with pytest.raises(ValueError, match="prediction contract"):
         model_loader.load_model(use_case=binary_use_case, manifest=manifest)
+    registry_factory.assert_not_called()
+
+
+@pytest.mark.unit
+def test_load_model_rejects_changed_target_contract(
+    binary_use_case: UseCase,
+    monkeypatch: pytest.MonkeyPatch,
+    training_manifest_factory: Callable[..., TrainingManifest],
+) -> None:
+    manifest = training_manifest_factory()
+    registry_factory = Mock()
+    monkeypatch.setattr(model_loader, "ModelRegistry", registry_factory)
+    with pytest.raises(ValueError, match="prediction contract"):
+        model_loader.load_model(
+            use_case=replace(binary_use_case, target_column="changed"),
+            manifest=manifest,
+        )
     registry_factory.assert_not_called()
 
 
@@ -245,7 +262,12 @@ def test_load_model_loads_logged_mlflow_model_using_manifest(
 
     with model_loader.mlflow.start_run(experiment_id=experiment_id) as run:
         model_loader.mlflow.set_tag("use_case_name", "binary_uc")
-        model_loader.mlflow.set_tag("target_classes", "0,1")
+        model_loader.mlflow.set_tag("num_classes", "2")
+        model_loader.mlflow.set_tag("task", "classification")
+        model_loader.mlflow.set_tag("target_column", binary_use_case.target_column)
+        model_loader.mlflow.set_tag(
+            "target_values", '{"classes":[0,1],"kind":"classes"}'
+        )
         model_loader.mlflow.log_params(
             {"class_selection_strategy": "max_f1", "class_threshold": 0.5}
         )

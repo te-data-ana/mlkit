@@ -85,7 +85,7 @@ def test_ingest_jsonl_log_writes_nonempty_records(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    df = pd.DataFrame({"reference_date": ["2026-01-01"], "predicted_class": [1]})
+    df = pd.DataFrame({"reference_date": ["2026-01-01"], "predicted_value": [1]})
     observed: dict[str, object] = {}
 
     def fake_read_jsonl_log(path: Path) -> pd.DataFrame:

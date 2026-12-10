@@ -23,7 +23,7 @@ def mock_training_result() -> TrainingResult:
     return TrainingResult(
         trained_pipeline=Pipeline(steps=[("features", IdentityFeatureBuilder())]),
         metrics={},
-        classifier_config={},
+        model_config={},
         feature_names_in=["a", "b"],
         feature_names_out=["a", "b", "c"],
         threshold=0.4,

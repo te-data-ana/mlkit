@@ -31,10 +31,10 @@ def test_multiclass_prediction_uses_model_class_order(
         )
     )
     single = predictor.predict(sample_input)
-    assert single.predicted_class == 2
+    assert single.predicted_value == 2
     assert single.predicted_probabilities == {"0": 0.1, "1": 0.3, "2": 0.6}
     batch = predictor.predict_batch(pd.DataFrame([sample_input.model_dump()]))
-    assert batch["predicted_class"].tolist() == [2]
+    assert batch["predicted_value"].tolist() == [2]
     assert batch["predicted_probability_0"].tolist() == [0.1]
 
 
@@ -47,7 +47,7 @@ def test_predict_returns_probability_class_and_metadata(
     result = Predictor(loaded_model).predict(sample_input)
 
     assert isinstance(result, PredictionResult)
-    assert result.predicted_class == 1
+    assert result.predicted_value == 1
     assert result.predicted_probabilities == pytest.approx({"0": 0.2, "1": 0.8})
     assert result.metadata == loaded_model.metadata
     assert result.metadata.model_name == "churn-risk"
@@ -75,7 +75,7 @@ def test_predict_classifies_depending_on_threshold(
 
     result = Predictor(loaded_model).predict(sample_input)
 
-    assert result.predicted_class == expected_class
+    assert result.predicted_value == expected_class
 
 
 @pytest.mark.unit
@@ -94,10 +94,10 @@ def test_binary_predictions_align_classes_and_preserve_threshold(
     single = predictor.predict(sample_input)
     batch = predictor.predict_batch(pd.DataFrame([sample_input.model_dump()]))
     assert single.predicted_probabilities == {"0": 0.4, "1": 0.6}
-    assert single.predicted_class == 0
+    assert single.predicted_value == 0
     assert batch["predicted_probability_0"].tolist() == [0.4]
     assert batch["predicted_probability_1"].tolist() == [0.6]
-    assert batch["predicted_class"].tolist() == [0]
+    assert batch["predicted_value"].tolist() == [0]
 
 
 @pytest.mark.unit
@@ -134,7 +134,7 @@ def test_predict_batch_returns_predictions_and_preserves_index(
     assert list(result.index) == [101, 205]
     assert list(result["predicted_probability_0"]) == [0.8, 0.3]
     assert list(result["predicted_probability_1"]) == [0.2, 0.7]
-    assert list(result["predicted_class"]) == [0, 1]
+    assert list(result["predicted_value"]) == [0, 1]
     assert list(result["threshold"]) == [0.5, 0.5]
     assert list(result["model_version"]) == [5, 5]
     assert loaded_model.use_case.event_time_column not in result

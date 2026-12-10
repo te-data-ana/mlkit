@@ -25,13 +25,23 @@ uv run --extra datasets mlkit fetch-and-prepare-uci \
   --map-target label 0 1 --map-target label 1 0
 ```
 
-The command saves *feature* and *target* snapshots, *metadata* and *variable details*,
-and *identifiers* when available. It normalizes column names to `snake_case`;
-without a use case it retains all columns, including multiple or non-binary
-targets. With a use case, it validates and filters for that contract.
+The command saves *feature* and *target* snapshots, *metadata*, *variable details*,
+and *identifiers* when available. To include a source column whose UCI role is
+`Other` as a feature, pass `--include-other COLUMN` (repeat for multiple columns).
+Requested names must match UCI metadata and the original table.
+
+Column names are automatically normalized to `snake_case`, without a use case all
+columns are retained, including multiple or non-binary targets. With a use case,
+`fetch-and-prepare-uci` validates and filters for that contract.
+
 `--map-target` takes a normalized target name and JSON scalar source and
 result values; repeat it for each mapping. Quote JSON strings in the shell,
 for example `--map-target species '"setosa"' 0`.
+
+For multi-target data, `--select-target` explicitly selects one normalized
+target without changing the raw snapshot. `--rename-column SOURCE DESTINATION`
+renames normalized columns, and `--date-column COLUMN FORMAT` parses dates
+with an explicit format; both options can be repeated.
 
 `--deduplicate` removes duplicate source identifier, feature and target rows
 from the prepared output, not the snapshot. Comparison ignores the DataFrame
@@ -75,9 +85,14 @@ uv run mlkit create-split \
   --split_name temporal-70-10-10-10
 ```
 
-Stratified random use cases instead use `--input_parquet` relative to
-`DATA_DIR`, with an optional `--random_state`. Fractions refer to the full
-input, `fit` receives the remainder, `monitoring` may be zero:
+Annother option is to use `--input_parquet` relative to `DATA_DIR` instead.
+For (stratified) random use cases fractions refer to the full input, `fit`
+receives the remainder, `monitoring` may be zero. Setting `--random_state`
+is optional.
+
+For group-random use cases the fractions apply to unique groups, not rows.
+Groups are disjoint between cohorts and actual row fractions are recorded in
+the metadata. Group identifiers are metadata and are not model features.
 
 ```bash
 DATA_DIR=$PWD/data/<use_case> \

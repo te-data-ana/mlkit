@@ -5,7 +5,7 @@ seeds:
   preparation: inherit
   split: inherit
   training: inherit
-  classifier: inherit
+  model: inherit
   monitoring: inherit
 
 split:
@@ -17,8 +17,8 @@ split:
   monitoring_fraction: 0.1
 
 model:
-  classifier: lr
-  classifier_params:
+  model_alias: lr
+  model_params:
     max_iter: 200
 
 preprocessing:

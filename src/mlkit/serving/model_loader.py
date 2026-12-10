@@ -5,6 +5,7 @@ from sklearn.base import BaseEstimator
 
 from mlkit.config import ServingSettings
 from mlkit.tracking import LoggedModelReference, ModelRegistry, TrainingManifest
+from mlkit.tracking.manifest import ManifestTraining
 from mlkit.use_cases import UseCase
 
 
@@ -64,18 +65,11 @@ def load_model(
             f"Training manifest selects use case '{manifest.model.use_case}', but "
             f"'{use_case.name}' was supplied."
         )
-    if (
-        manifest is not None
-        and manifest.training.target_classes != use_case.target_classes
-    ):
-        raise ValueError("Training manifest target classes do not match the use case.")
-    if (
-        manifest is not None
-        and manifest.training.class_selection_strategy
-        != use_case.class_selection_strategy
+    if manifest is not None and manifest.training != ManifestTraining.from_use_case(
+        use_case=use_case, threshold=manifest.training.threshold
     ):
         raise ValueError(
-            "Training manifest class selection strategy does not match the use case."
+            "Training manifest prediction contract does not match the use case."
         )
 
     settings = settings or ServingSettings()

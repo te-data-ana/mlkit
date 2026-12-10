@@ -1,0 +1,217 @@
+schema: '2.0'
+stages:
+  fetch_and_prepare_uci:
+    cmd: uv run --extra datasets mlkit fetch-and-prepare-uci --dataset-id 275
+      --snapshot-dir data/bikerent/raw/uci --output-path
+      data/bikerent/prepared.parquet --use_case bikerent
+    deps:
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: 6330a98be7318b10e4ce49c8735fcc25.dir
+      size: 409909
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 4d217553d0fb32481bea70823dc3644d
+      size: 826
+    - path: use_cases/src/use_cases/bikerent
+      hash: md5
+      md5: 2c4b0355e4e19c63687a8437dfcdbcb8.dir
+      size: 2395
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/bikerent/params.yaml:
+        dataset_id: 275
+        use_case: bikerent
+    outs:
+    - path: data/bikerent/prepared.parquet
+      hash: md5
+      md5: a6cfcaa332f5a9a9dbdd29d49a1d9b6c
+      size: 99905
+    - path: data/bikerent/raw/uci
+      hash: md5
+      md5: 1d1ef7c4dca58a1b6b7960f2e30c3d34.dir
+      size: 210324
+      nfiles: 5
+  create_split:
+    cmd: DATA_DIR=$PWD/data/bikerent uv run mlkit create-split --use_case
+      bikerent --dataset_name prepared.parquet --split_name temporal-50-10-20-20
+      --random_state 42 --split_random_state inherit --validation_fraction 0.1
+      --test_fraction 0.2 --monitoring_fraction 0.2
+    deps:
+    - path: data/bikerent/prepared.parquet
+      hash: md5
+      md5: a6cfcaa332f5a9a9dbdd29d49a1d9b6c
+      size: 99905
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: 6330a98be7318b10e4ce49c8735fcc25.dir
+      size: 409909
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 4d217553d0fb32481bea70823dc3644d
+      size: 826
+    - path: use_cases/src/use_cases/bikerent
+      hash: md5
+      md5: 2c4b0355e4e19c63687a8437dfcdbcb8.dir
+      size: 2395
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/bikerent/params.yaml:
+        random_state: 42
+        seeds.split: inherit
+        split:
+          name: temporal-50-10-20-20
+          validation_fraction: 0.1
+          test_fraction: 0.2
+          monitoring_fraction: 0.2
+        use_case: bikerent
+    outs:
+    - path: data/bikerent/splits
+      hash: md5
+      md5: 143d9ea4f85dcb549bb4ecd5775013c3.dir
+      size: 134485
+      nfiles: 5
+  train_model:
+    cmd: DATA_DIR=$PWD/data/bikerent uv run mlkit train --config
+      pipeline/bikerent/params.yaml
+    deps:
+    - path: data/bikerent/splits
+      hash: md5
+      md5: 143d9ea4f85dcb549bb4ecd5775013c3.dir
+      size: 134485
+      nfiles: 5
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: 6330a98be7318b10e4ce49c8735fcc25.dir
+      size: 409909
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 4d217553d0fb32481bea70823dc3644d
+      size: 826
+    - path: use_cases/src/use_cases/bikerent
+      hash: md5
+      md5: 2c4b0355e4e19c63687a8437dfcdbcb8.dir
+      size: 2395
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/bikerent/params.yaml:
+        calibration:
+          method: none
+          n_splits: 3
+          n_bins: 10
+        feature_selection:
+          enabled: true
+          threshold: 0.0
+          n_repeats: 5
+        model:
+          model_alias: rf
+          model_params:
+            n_estimators: 200
+        preprocessing:
+          numeric_impute_strategy: median
+          categorical_impute_strategy: most_frequent
+        promotion:
+          enabled: false
+          min_delta: 0.2
+          metric_weights:
+            mae: 1.0
+        random_state: 42
+        registration:
+          enabled: true
+        seeds.model: inherit
+        seeds.training: inherit
+        shap:
+          max_background: 25
+          max_samples: 25
+          max_display: 8
+        split.name: temporal-50-10-20-20
+        target_transform:
+          name: log1p
+        training:
+          n_jobs: 8
+        tuning:
+          enabled: true
+          n_trials: 32
+          n_splits: 4
+          metric: mae
+        use_case: bikerent
+    outs:
+    - path: data/bikerent/manifests
+      hash: md5
+      md5: 90bd96439eb730a344957aad534fa9df.dir
+      size: 1816
+      nfiles: 4
+  batch_predict:
+    cmd: DATA_DIR=$PWD/data/bikerent uv run mlkit batch-predict --use_case
+      bikerent --input_dataset splits/temporal-50-10-20-20_test.parquet
+      --output_dataset predictions/bikerent_rf_temporal-50-10-20-20
+      --model_manifest manifests/bikerent-rf-temporal-50-10-20-20.json
+    deps:
+    - path: data/bikerent/manifests/bikerent-rf-temporal-50-10-20-20.json
+      hash: md5
+      md5: 2605bed6cda57f53c10d47b8e9f50973
+      size: 454
+    - path: data/bikerent/splits/temporal-50-10-20-20_test.parquet
+      hash: md5
+      md5: 0325ef531974487922e205c2db951231
+      size: 29205
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: 6330a98be7318b10e4ce49c8735fcc25.dir
+      size: 409909
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 4d217553d0fb32481bea70823dc3644d
+      size: 826
+    - path: use_cases/src/use_cases/bikerent
+      hash: md5
+      md5: 2c4b0355e4e19c63687a8437dfcdbcb8.dir
+      size: 2395
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/bikerent/params.yaml:
+        model.model_alias: rf
+        split.name: temporal-50-10-20-20
+        use_case: bikerent
+    outs:
+    - path: data/bikerent/predictions
+      hash: md5
+      md5: 398af61d9b3b72339bd968989b6b641e.dir
+      size: 416515
+      nfiles: 21

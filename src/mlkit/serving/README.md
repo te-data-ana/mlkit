@@ -29,12 +29,17 @@ replaced. For undated use cases, the default output is an unpartitioned dataset
 directory. `--add_prediction_timestamp` can add a single UTC prediction
 time when no event time exists.
 
-**Results** include
+Apart from
 * input features,
+* model version,
+* and `predicted_value`,
+
+**classification results** include
 * class probabilities,
-* predicted class,
-* binary threshold when applicable
-* and model version.
+* binary threshold for binary classification,
+
+**regression results** do not include probabilities or a threshold. Predictions
+must be finite but are not constrained to the observed target domain.
 
 A manifest cannot be combined with `--model_name` or `--model_version`.
 Run `uv run mlkit batch-predict --help` for input and model options.
@@ -81,7 +86,8 @@ curl -X POST http://127.0.0.1:8000/predict \
 ```
 
 `POST /predict` accepts the selected use case feature schema and returns a
-`predicted_probabilities` mapping for every class and the selected class.
+`predicted_value` for both tasks. Classification additionally returns a
+`predicted_probabilities` mapping for every class; regression omits it.
 Binary decisions use the trained threshold; multiclass decisions use the
 highest probability. An optional `timestamp` query parameter overrides
 inference time. Events use the use case's time column, or `timestamp` if it

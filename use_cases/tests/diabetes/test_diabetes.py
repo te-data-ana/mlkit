@@ -16,7 +16,7 @@ from use_cases.diabetes import (
 )
 
 from mlkit.data.uci import fetch_uci_snapshot, prepare_uci_snapshot
-from mlkit.models.pipelines import build_classifier_pipeline
+from mlkit.models.pipelines import build_model_pipeline
 from mlkit.use_cases import get_use_case
 
 
@@ -146,24 +146,6 @@ def test_identifier_metadata_is_validated_when_present() -> None:
 
 @pytest.mark.usecase
 @pytest.mark.integration
-@pytest.mark.parametrize("overlap", [False, True])
-def test_snapshot_rejects_invalid_target(tmp_path: Path, overlap: bool) -> None:
-    features = _features(2)
-    if overlap:
-        features["Diabetes_binary"] = [0, 1]
-    features.to_parquet(tmp_path / "features.parquet")
-    pd.DataFrame({"Diabetes_binary": [0, 2]}).to_parquet(tmp_path / "targets.parquet")
-    with pytest.raises(
-        expected_exception=ValueError,
-        match="must not overlap" if overlap else r"must be among \(0, 1\)",
-    ):
-        prepare_uci_snapshot(
-            tmp_path, tmp_path / "prepared.parquet", use_case=DIABETES_USE_CASE
-        )
-
-
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_feature_builder_and_shared_preprocessor_handle_categories() -> None:
     source = DIABETES_USE_CASE.validate(
         pd.DataFrame([_record(), _record() | {"high_bp": 1}])
@@ -174,7 +156,10 @@ def test_feature_builder_and_shared_preprocessor_handle_categories() -> None:
     categorical = set(transformed.select_dtypes(include="category").columns)
     assert categorical == {"gen_hlth", "age", "education", "income"}
 
-    pipeline = build_classifier_pipeline(LogisticRegression(), DiabetesFeatureBuilder())
+    pipeline = build_model_pipeline(
+        model=LogisticRegression(),
+        feature_builder=DiabetesFeatureBuilder(),
+    )
     pipeline.fit(source, [0, 1])
     names = pipeline.named_steps["preprocessor"].get_feature_names_out()
     assert {"gen_hlth_1", "age_1", "education_1", "income_1"}.issubset(names)

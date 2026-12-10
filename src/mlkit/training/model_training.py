@@ -3,8 +3,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
 import pandas as pd
-from joblib import effective_n_jobs
+from joblib import effective_n_jobs, parallel_backend
 from matplotlib.figure import Figure
 from sklearn.base import BaseEstimator
 from sklearn.calibration import CalibratedClassifierCV
@@ -14,7 +15,6 @@ from mlkit.config.schemas import TrainingConfig
 from mlkit.evaluation import (
     Timer,
     evaluate_model,
-    evaluate_multiclass_model,
     permutation_feature_importance,
     reliability_diagram,
     select_f1_threshold,
@@ -23,10 +23,10 @@ from mlkit.evaluation import (
 from mlkit.evaluation.feature_importance import FeatureImportance
 from mlkit.models import (
     MODEL_CATALOG,
-    build_classifier_pipeline,
+    build_model_pipeline,
     create_model,
 )
-from mlkit.training.calibration import fit_estimator_with_calibration
+from mlkit.training.cross_validation import make_cv_splits
 from mlkit.training.features import (
     FeatureSelection,
     aggregate_fold_importances,
@@ -37,18 +37,79 @@ from mlkit.training.features import (
 from mlkit.use_cases import UseCase
 
 
+def fit_estimator(
+    estimator: BaseEstimator,
+    train_df: pd.DataFrame,
+    *,
+    use_case: UseCase,
+    method: str = "none",
+    n_splits: int = 4,
+    n_jobs: int = 1,
+    random_state: int = 42,
+) -> BaseEstimator:
+    """Fit a model and optionally calibrate classification probabilities.
+
+    Args:
+        estimator: Unfitted estimator or pipeline.
+        train_df: Training DataFrame, including target, features and potentially
+            any other columns used for CV.
+        use_case: Task, target, feature and cross-validation contract.
+        method: Calibration method. One of ``none``, ``sigmoid`` or ``isotonic``.
+        n_splits: Number of calibration folds.
+        n_jobs: Job budget for calibration.
+        random_state: Seed for random CV folds.
+
+    Returns:
+        The fitted estimator, calibrated if method is not 'none'.
+
+    Raises:
+        ValueError: If the target, features, calibration method or folds are invalid.
+    """
+    if use_case.target_column not in train_df.columns:
+        raise ValueError(
+            f"Training target column '{use_case.target_column}' is missing."
+        )
+    X_train = select_feature_columns(
+        df=train_df, feature_columns=use_case.feature_columns, data_name="Training"
+    )
+    y_train = train_df[use_case.target_column]
+    if use_case.task == "regression":
+        if method != "none":
+            raise ValueError("Probability calibration is not supported for regression.")
+        return estimator.fit(X_train, y_train)
+    if method == "none":
+        if not hasattr(estimator, "predict_proba"):
+            raise ValueError(
+                f"Classifier '{estimator.__class__.__name__}' does not expose "
+                "predict_proba; set calibration_method to 'sigmoid' or 'isotonic'."
+            )
+        return estimator.fit(X_train, y_train)
+    if method not in {"sigmoid", "isotonic"}:
+        raise ValueError(
+            "Calibration method must be one of 'none', 'sigmoid', or 'isotonic'."
+        )
+    splits = make_cv_splits(
+        use_case=use_case, df=train_df, n_splits=n_splits, random_state=random_state
+    )
+    calibrated = CalibratedClassifierCV(
+        estimator=estimator, method=method, cv=splits, ensemble=True, n_jobs=n_jobs
+    )
+    with parallel_backend("loky", inner_max_num_threads=1):
+        return calibrated.fit(X_train, y_train)
+
+
 @dataclass
 class TrainingResult:
     """Fitted estimator and reproducible evaluation outputs from training."""
 
     trained_pipeline: BaseEstimator
     metrics: dict[str, float]
-    classifier_config: dict[str, Any]
+    model_config: dict[str, Any]
     feature_names_in: list[str]
     feature_names_out: list[str]
     threshold: float | None
     threshold_data: str
-    calibration_figure: Figure
+    calibration_figure: Figure | None
     feature_selection: FeatureSelection | None = None
     fold_importances: list[FeatureImportance] | None = None
     excluded_features: tuple[str, ...] = ()
@@ -64,7 +125,7 @@ def train_model(
     calibration_method: str = "none",
     n_jobs: int = 1,
 ) -> TrainingResult:
-    """Fit and evaluate a configured classifier pipeline.
+    """Fit and evaluate a configured model pipeline.
 
     Args:
         use_case: Explicit data contract to be used for model training.
@@ -79,12 +140,13 @@ def train_model(
         n_jobs: Total CPU job budget for tuning, fitting, or calibration folds.
     Returns:
         TrainingResult containing the fitted pipeline, evaluation metrics,
-        effective classifier configuration, feature names, and threshold
-        selection details.
+        effective model configuration and feature names. Depending on use case
+        and task, threshold selection details, calibration figure, feature
+        importances and excluded features can also be included.
 
     Raises:
         ValueError: If required model features are missing or the
-            classifier/labels are invalid.
+            model or targets are invalid.
     """
     if not isinstance(calibration_method, str) or calibration_method not in {
         "none",
@@ -97,7 +159,9 @@ def train_model(
     if type(n_jobs) is not int or n_jobs == 0 or n_jobs < -1:
         raise ValueError("n_jobs must be a positive integer or -1.")
     if model_params_override is not None and "random_state" in model_params_override:
-        raise ValueError("Use the classifier seed override instead of random_state.")
+        raise ValueError("Use the model seed override instead of random_state.")
+    if use_case.task == "regression" and calibration_method != "none":
+        raise ValueError("Probability calibration is not supported for regression.")
     logger = logging.getLogger(__name__)
     target_column = use_case.target_column
 
@@ -120,7 +184,9 @@ def train_model(
             data_name="Test",
         )
         y_test = test_df[target_column]
-        if set(y_train) != set(use_case.target_classes):
+        if use_case.task == "classification" and set(y_train) != set(
+            use_case.class_labels
+        ):
             raise ValueError("Training data must contain all target classes.")
         logger.info(
             "Prepared training data: %d rows and %d features; test "
@@ -132,25 +198,25 @@ def train_model(
             target_column,
         )
 
-        classifier, classifier_config = create_model(
-            model_alias=config.model.classifier,
-            model_params=(
-                config.model.classifier_params | (model_params_override or {})
-            ),
+        model, model_config = create_model(
+            task=use_case.task,
+            model_alias=config.model.model_alias,
+            model_params=(config.model.model_params | (model_params_override or {})),
             n_jobs=(n_jobs if calibration_method == "none" else 1),
-            random_state=config.classifier_seed,
+            random_state=config.model_seed,
         )
         logger.info(
-            "Using classifier '%s' with params %s.",
-            config.model.classifier,
-            classifier_config,
+            "Using model '%s' with params %s.",
+            config.model.model_alias,
+            model_config,
         )
 
-        model_pipeline = build_classifier_pipeline(
-            classifier=classifier,
+        model_pipeline = build_model_pipeline(
+            model=model,
             feature_builder=use_case.build_feature_builder(),
             num_impute_strategy=config.preprocessing.numeric_impute_strategy,
             cat_impute_strategy=config.preprocessing.categorical_impute_strategy,
+            target_transform=config.target_transform,
         )
         feature_selection = None
         fold_importances = None
@@ -158,18 +224,23 @@ def train_model(
         thread_limit = (
             1
             if calibration_method != "none"
-            or MODEL_CATALOG[config.model.classifier].get("supports_n_jobs", False)
+            or MODEL_CATALOG[config.model.model_alias][use_case.task].get(
+                "supports_n_jobs", False
+            )
             else effective_n_jobs(n_jobs)
         )
         if config.feature_selection.enabled:
-            if X_validation.empty or set(y_validation) != set(use_case.target_classes):
+            if X_validation.empty or (
+                use_case.task == "classification"
+                and set(y_validation) != set(use_case.class_labels)
+            ):
                 raise ValueError(
                     "Feature selection requires a nonempty validation cohort "
                     "containing every target class."
                 )
             logger.info("Fitting preliminary model for validation feature selection.")
             with threadpool_limits(limits=thread_limit):
-                preliminary = fit_estimator_with_calibration(
+                preliminary = fit_estimator(
                     estimator=model_pipeline,
                     train_df=fit_df,
                     use_case=use_case,
@@ -205,13 +276,13 @@ def train_model(
                 len(excluded_features),
             )
         logger.info(
-            "Starting model fit for classifier '%s' with calibration method '%s'.",
-            config.model.classifier,
+            "Starting fit for model '%s' with calibration method '%s'.",
+            config.model.model_alias,
             calibration_method,
         )
 
         with threadpool_limits(limits=thread_limit), Timer() as fit_timer:
-            trained_model = fit_estimator_with_calibration(
+            trained_model = fit_estimator(
                 estimator=model_pipeline,
                 train_df=fit_df,
                 use_case=use_case,
@@ -223,7 +294,7 @@ def train_model(
         logger.info("Model pipeline fit completed in %.3f seconds.", fit_timer.duration)
 
         multiclass = use_case.class_selection_strategy == "argmax"
-        if multiclass:
+        if multiclass or use_case.task == "regression":
             threshold = None
             threshold_data = "N/A"
         else:
@@ -255,55 +326,54 @@ def train_model(
         )
 
         with Timer() as pred_timer:
-            probabilities = trained_model.predict_proba(X_test)
-            y_proba = (
-                validate_and_align_probabilities(
-                    probabilities=probabilities,
-                    model_classes=trained_model.classes_,
-                    target_classes=use_case.target_classes,
+            if use_case.task == "regression":
+                predictions = np.asarray(trained_model.predict(X_test), dtype=float)
+            else:
+                probabilities = trained_model.predict_proba(X_test)
+                predictions = (
+                    validate_and_align_probabilities(
+                        probabilities=probabilities,
+                        model_classes=trained_model.classes_,
+                        target_classes=use_case.class_labels,
+                    )
+                    if multiclass
+                    else probabilities[:, 1]
                 )
-                if multiclass
-                else probabilities[:, 1]
-            )
         logger.info(
             "Prediction on test set completed in %.3f seconds.", pred_timer.duration
         )
 
         logger.info("Evaluating model on test data.")
-        if multiclass:
-            metrics = evaluate_multiclass_model(
-                y_true=y_test,
-                y_prob=y_proba,
-                classes=use_case.target_classes,
-                calibration_bins=config.calibration.n_bins,
-                fit_time_sec=fit_timer.duration,
-                pred_time_sec=pred_timer.duration,
-            )
-        else:
-            assert threshold is not None
-            metrics = evaluate_model(
-                y_true=y_test,
-                y_prob=y_proba,
-                threshold=threshold,
-                calibration_bins=config.calibration.n_bins,
-                fit_time_sec=fit_timer.duration,
-                pred_time_sec=pred_timer.duration,
-            )
+        metrics = evaluate_model(
+            y_true=y_test,
+            predictions=predictions,
+            task=use_case.task,
+            classes=use_case.class_labels if multiclass else None,
+            threshold=threshold,
+            calibration_bins=config.calibration.n_bins,
+            fit_time_sec=fit_timer.duration,
+            pred_time_sec=pred_timer.duration,
+        )
         logger.info("Evaluation metrics: %s", vars(metrics))
-        calibration_figure = reliability_diagram(
-            y_test,
-            y_proba,
-            n_bins=config.calibration.n_bins,
-            classes=use_case.target_classes if multiclass else None,
+        calibration_figure = (
+            reliability_diagram(
+                y_test,
+                predictions,
+                n_bins=config.calibration.n_bins,
+                classes=use_case.class_labels if multiclass else None,
+            )
+            if use_case.task == "classification"
+            else None
         )
-        logger.info(
-            "Prepared calibration reliability diagram with %d bins.",
-            config.calibration.n_bins,
-        )
+        if calibration_figure is not None:
+            logger.info(
+                "Prepared calibration reliability diagram with %d bins.",
+                config.calibration.n_bins,
+            )
         return TrainingResult(
             trained_pipeline=trained_model,
             metrics=vars(metrics),
-            classifier_config=classifier_config,
+            model_config=model_config,
             feature_names_in=list(X_train.columns),
             feature_names_out=feature_names_out,
             threshold=threshold,
@@ -315,8 +385,8 @@ def train_model(
         )
     except Exception:
         logger.exception(
-            "Training failed for target column '%s' and classifier '%s'.",
+            "Training failed for target column '%s' and model '%s'.",
             target_column,
-            config.model.classifier,
+            config.model.model_alias,
         )
         raise

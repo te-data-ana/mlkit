@@ -1,0 +1,202 @@
+schema: '2.0'
+stages:
+  serve_samples:
+    cmd: DATA_DIR=$PWD/data/winequal LOGGING_DIR=$PWD/data/winequal/api_logs
+      LOG_FEATURES=True uv run python -m mlkit.serving.serve_samples --use_case
+      winequal --input_parquet splits/random-42_monitoring.parquet
+      --model_manifest manifests/winequal-rf-random-42.json --sample_size 400
+      --random_state 42 --monitoring_random_state inherit --drop_columns quality
+    deps:
+    - path: data/winequal/manifests/winequal-rf-random-42.json
+      hash: md5
+      md5: a2379ce71c43bbe969ddf6c493ec55f5
+      size: 506
+    - path: data/winequal/splits/random-42_monitoring.parquet
+      hash: md5
+      md5: 59cd8330aacab2e47b971d41da79b895
+      size: 20753
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: cd373b4a834383f9206bc61d70d9ca1f.dir
+      size: 412374
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 2cd949de097485a2b17db4af75312275
+      size: 876
+    - path: use_cases/src/use_cases/winequal
+      hash: md5
+      md5: 564f1bc72b160d0bc1ad25c2d7fbd094.dir
+      size: 2849
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/winequal/params.yaml:
+        model.model_alias: rf
+        random_state: 42
+        seeds.monitoring: inherit
+        split.name: random-42
+        use_case: winequal
+    outs:
+    - path: data/winequal/api_logs
+      hash: md5
+      md5: 840a21b2e5fa6655e00cbc2a758d482e.dir
+      size: 391680
+      nfiles: 1
+  ingest_error_logs:
+    cmd: DATA_DIR=$PWD/data/winequal LOGGING_DIR=$PWD/data/winequal/api_logs uv
+      run mlkit ingest-error-logs --use_case winequal --dataset_name api_errors
+    deps:
+    - path: data/winequal/api_logs
+      hash: md5
+      md5: 840a21b2e5fa6655e00cbc2a758d482e.dir
+      size: 391680
+      nfiles: 1
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit/data
+      hash: md5
+      md5: d930a3876d4cd2e774948dd304351459.dir
+      size: 53410
+      nfiles: 10
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 2cd949de097485a2b17db4af75312275
+      size: 876
+    - path: use_cases/src/use_cases/winequal
+      hash: md5
+      md5: 564f1bc72b160d0bc1ad25c2d7fbd094.dir
+      size: 2849
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/winequal/params.yaml:
+        monitoring.error_dataset: api_errors
+        use_case: winequal
+    outs:
+    - path: data/winequal/api_errors
+      hash: md5
+      md5: d751713988987e9331980363e24189ce.dir
+      size: 0
+      nfiles: 0
+  ingest_prediction_logs:
+    cmd: DATA_DIR=$PWD/data/winequal LOGGING_DIR=$PWD/data/winequal/api_logs uv
+      run mlkit ingest-prediction-logs --use_case winequal --dataset_name
+      api_predictions
+    deps:
+    - path: data/winequal/api_logs
+      hash: md5
+      md5: 840a21b2e5fa6655e00cbc2a758d482e.dir
+      size: 391680
+      nfiles: 1
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit/data
+      hash: md5
+      md5: d930a3876d4cd2e774948dd304351459.dir
+      size: 53410
+      nfiles: 10
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 2cd949de097485a2b17db4af75312275
+      size: 876
+    - path: use_cases/src/use_cases/winequal
+      hash: md5
+      md5: 564f1bc72b160d0bc1ad25c2d7fbd094.dir
+      size: 2849
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/winequal/params.yaml:
+        monitoring.analysis_dataset: api_predictions
+        use_case: winequal
+    outs:
+    - path: data/winequal/api_predictions
+      hash: md5
+      md5: e58003470b0f0ca1697ebe6b1c6a29f6.dir
+      size: 61846
+      nfiles: 1
+  monitor:
+    cmd: DATA_DIR=$PWD/data/winequal uv run mlkit monitor --use_case winequal
+      --reference_dataset predictions/winequal_rf_random-42 --analysis_dataset
+      api_predictions --error_dataset api_errors --source_reference batch
+      --source_analysis api --model_manifest
+      manifests/winequal-rf-random-42.json --output_dir
+      data/winequal/monitoring/winequal_rf_random-42 --mlflow_experiment_name
+      winequal-monitoring --run_name winequal_rf_random-42
+    deps:
+    - path: data/winequal/api_errors
+      hash: md5
+      md5: d751713988987e9331980363e24189ce.dir
+      size: 0
+      nfiles: 0
+    - path: data/winequal/api_predictions
+      hash: md5
+      md5: e58003470b0f0ca1697ebe6b1c6a29f6.dir
+      size: 61846
+      nfiles: 1
+    - path: data/winequal/manifests/winequal-rf-random-42.json
+      hash: md5
+      md5: a2379ce71c43bbe969ddf6c493ec55f5
+      size: 506
+    - path: data/winequal/predictions/winequal_rf_random-42
+      hash: md5
+      md5: 18aa245dcf3ca18369e8d87f74157b45.dir
+      size: 22243
+      nfiles: 1
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: cd373b4a834383f9206bc61d70d9ca1f.dir
+      size: 412374
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 2cd949de097485a2b17db4af75312275
+      size: 876
+    - path: use_cases/src/use_cases/winequal
+      hash: md5
+      md5: 564f1bc72b160d0bc1ad25c2d7fbd094.dir
+      size: 2849
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/winequal/params.yaml:
+        model.model_alias: rf
+        monitoring:
+          reference_dataset: predictions
+          analysis_dataset: api_predictions
+          error_dataset: api_errors
+          source_reference: batch
+          source_analysis: api
+        split.name: random-42
+        use_case: winequal
+    outs:
+    - path: data/winequal/monitoring/winequal_rf_random-42
+      hash: md5
+      md5: 3f1f1e86d8442874136a1b90621691a0.dir
+      size: 920
+      nfiles: 1

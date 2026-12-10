@@ -15,7 +15,7 @@ from sklearn.neighbors import KNeighborsClassifier
 from sklearn.svm import SVC
 from sklearn.tree import DecisionTreeClassifier
 
-from mlkit.models import IdentityFeatureBuilder, build_classifier_pipeline
+from mlkit.models import IdentityFeatureBuilder, build_model_pipeline
 from mlkit.models.pipelines import _requires_scaling
 
 
@@ -73,11 +73,11 @@ def test_classifier_pipeline_predicts_after_fitting(
 ) -> None:
     X, y = sample_training_data
     classifier = LogisticRegression()
-    pipeline = build_classifier_pipeline(
-        classifier=classifier,
+    pipeline = build_model_pipeline(
+        model=classifier,
         feature_builder=IdentityFeatureBuilder(),
     )
-    assert pipeline.named_steps["classifier"] is classifier
+    assert pipeline.named_steps["model"] is classifier
 
     # Verify the pipeline rejects prediction before it has been fitted.
     with pytest.raises(NotFittedError):
@@ -93,13 +93,13 @@ def test_classifier_pipeline_predicts_after_fitting(
 
 @pytest.mark.unit
 def test_classifier_pipeline_contains_expected_steps() -> None:
-    pipeline = build_classifier_pipeline(
-        classifier=LogisticRegression(),
+    pipeline = build_model_pipeline(
+        model=LogisticRegression(),
         feature_builder=IdentityFeatureBuilder(),
     )
 
     assert set(pipeline.named_steps) == {
         "features",
         "preprocessor",
-        "classifier",
+        "model",
     }

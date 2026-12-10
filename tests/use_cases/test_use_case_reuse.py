@@ -1,4 +1,5 @@
 import json
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,12 +11,16 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel, create_model
 
 from mlkit import batch_predict
+from mlkit.config import RuntimeSettings
+from mlkit.config.schemas import TrainingConfig
+from mlkit.data.splitting import create_data_splits
 from mlkit.models import IdentityFeatureBuilder
 from mlkit.monitoring import core
 from mlkit.serving import api
 from mlkit.serving.model_loader import LoadedModel, ModelMetadata
+from mlkit.serving.predictor import Predictor
 from mlkit.training import train_model
-from mlkit.use_cases import UseCase
+from mlkit.use_cases import ClassTargetValues, ContinuousTargetValues, UseCase
 from mlkit.use_cases.registry import get_use_case
 
 
@@ -26,6 +31,8 @@ class AlternateInput(BaseModel):
 
 ALTERNATE_USE_CASE = UseCase(
     name="alternate",
+    description="Alternate use case",
+    task="classification",
     target_column="label",
     time_column="event_date",
     feature_schema=AlternateInput,
@@ -59,7 +66,7 @@ def test_synthetic_registry_discovers_use_cases(
 def test_class_selection_strategy_follows_target_classes(
     classes: tuple[int, ...], strategy: str
 ) -> None:
-    use_case = replace(ALTERNATE_USE_CASE, target_classes=classes)
+    use_case = replace(ALTERNATE_USE_CASE, target_values=ClassTargetValues(classes))
     assert use_case.class_selection_strategy == strategy
 
 
@@ -68,7 +75,15 @@ def test_use_case_rejects_negative_multiclass_label(
     multiclass_use_case: UseCase,
 ) -> None:
     with pytest.raises(ValueError, match="nonnegative integers"):
-        replace(multiclass_use_case, target_classes=(-1, 0, 1))
+        replace(multiclass_use_case, target_values=ClassTargetValues((-1, 0, 1)))
+
+
+@pytest.mark.unit
+def test_target_values_must_match_task() -> None:
+    with pytest.raises(ValueError, match="Classification requires class"):
+        replace(ALTERNATE_USE_CASE, target_values=ContinuousTargetValues())
+    with pytest.raises(ValueError, match="Regression requires continuous"):
+        replace(ALTERNATE_USE_CASE, task="regression")
 
 
 @pytest.mark.unit
@@ -98,12 +113,90 @@ def _alternate_df(rows: int = 12) -> pd.DataFrame:
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(("classes", "calibration"), [(3, "sigmoid"), (12, "none")])
+@pytest.mark.filterwarnings(
+    "ignore:'future.no_silent_downcasting' is deprecated",
+    "ignore:The resulting number of chunks is too low.",
+)
+def test_synthetic_multiclass_training_api_and_monitoring(
+    classes: int,
+    calibration: str,
+    multiclass_use_case_factory: Callable[[int], UseCase],
+    multiclass_data_factory: Callable[..., pd.DataFrame],
+    config_factory: Callable[..., TrainingConfig],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    use_case = multiclass_use_case_factory(classes)
+    frame = multiclass_data_factory(classes * 60, classes)
+    create_data_splits(
+        use_case, frame, split_name="s", settings=RuntimeSettings(data_dir=tmp_path)
+    )
+    fit, validation, test, monitoring = [
+        pd.read_parquet(tmp_path / f"splits/s_{part}.parquet")
+        for part in ("fit", "validation", "test", "monitoring")
+    ]
+    for part in (fit, validation, test, monitoring):
+        assert set(part["label"]) == set(range(classes))
+    result = train_model(
+        use_case=use_case,
+        config=config_factory(model_alias="dt"),
+        fit_df=fit,
+        validation_df=validation,
+        test_df=test,
+        calibration_method=calibration,
+    )
+    assert result.threshold is None
+    assert np.isfinite(result.metrics["roc_auc"])
+    loaded = LoadedModel(
+        result.trained_pipeline, ModelMetadata("synthetic", None, 1, None), use_case
+    )
+    reference = Predictor(loaded).predict_batch(test)
+    assert all(f"predicted_probability_{c}" in reference for c in range(classes))
+    assert "predicted_probability" not in reference and "threshold" not in reference
+
+    settings = SimpleNamespace(
+        model_manifest=None,
+        model_version=None,
+        model_name="synthetic",
+        prediction_log_path=tmp_path / "predictions.jsonl",
+        error_log_path=tmp_path / "errors.jsonl",
+        log_features=True,
+        request_id_header="X-Request-ID",
+    )
+    monkeypatch.setattr(api, "ServingSettings", lambda: settings)
+    monkeypatch.setattr(api, "load_model", lambda **_: loaded)
+    with TestClient(api.create_app(use_case)) as client:
+        for record in monitoring.drop(columns="label").to_dict("records"):
+            response = client.post(
+                "/predict", json=record, params={"timestamp": "2026-11-01T00:00:00"}
+            )
+            assert response.status_code == 200
+            assert set(response.json()["predicted_probabilities"]) == {
+                str(c) for c in range(classes)
+            }
+            assert "predicted_probability" not in response.json()
+    events = core._event_log_to_df(settings.prediction_log_path, "prediction", use_case)
+    event = json.loads(settings.prediction_log_path.read_text().splitlines()[0])
+    assert set(event["predicted_probabilities"]) == {str(c) for c in range(classes)}
+    report = core.build_monitoring_report(
+        reference, events, use_case=use_case, drift=True
+    ).summary
+    assert not report.empty
+    assert f"predicted_class_{classes - 1}_rate" in report
+    baseline = report.loc[report["period"] == "reference"]
+    assert len(baseline) == 6
+    assert baseline["cbpe_precision"].notna().all()
+    assert baseline["univariate_drift_alert_count"].notna().all()
+
+
+@pytest.mark.integration
 def test_alternate_use_case_runs_training_batch_api_and_monitoring(
     config_factory,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    config = config_factory(classifier="dt")
+    config = config_factory(model_alias="dt")
     df = _alternate_df()
     result = train_model(
         use_case=ALTERNATE_USE_CASE,
@@ -152,7 +245,7 @@ def test_alternate_use_case_runs_training_batch_api_and_monitoring(
         invalid = client.post("/predict", json={"amount": "invalid"})
 
     assert valid.status_code == 200
-    assert valid.json()["predicted_class"] in {0, 1}
+    assert valid.json()["predicted_value"] in {0, 1}
     assert valid.json()["event_date"] == "2026-01-11T00:00:00"
     assert "reference_date" not in valid.json()
     openapi = client.get("/openapi.json").json()
@@ -167,14 +260,14 @@ def test_alternate_use_case_runs_training_batch_api_and_monitoring(
     reference = _alternate_df(4).assign(
         predicted_probability_0=[0.9, 0.1, 0.8, 0.2],
         predicted_probability_1=[0.1, 0.9, 0.2, 0.8],
-        predicted_class=[0, 1, 0, 1],
+        predicted_value=[0, 1, 0, 1],
         model_version=1,
     )
     analysis = _alternate_df(4).assign(
         event_date=pd.date_range("2026-02-01", periods=4),
         predicted_probability_0=[0.9, 0.1, 0.8, 0.2],
         predicted_probability_1=[0.1, 0.9, 0.2, 0.8],
-        predicted_class=[0, 1, 0, 1],
+        predicted_value=[0, 1, 0, 1],
         model_version=1,
     )
     prepared = core._prepare_validated_df(
@@ -209,6 +302,8 @@ def test_use_case_rejects_target_and_time_as_features(
     ):
         UseCase(
             name="invalid",
+            description="Invalid use case",
+            task="classification",
             target_column="label",
             time_column="event_date",
             feature_schema=create_model("InvalidInput", **{feature_column: (int, ...)}),

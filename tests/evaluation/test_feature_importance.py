@@ -11,7 +11,7 @@ from sklearn.tree import DecisionTreeClassifier
 
 from mlkit.evaluation import permutation_feature_importance, shap_beeswarm
 from mlkit.evaluation.feature_importance import _folds, _transformed
-from mlkit.models import IdentityFeatureBuilder, build_classifier_pipeline
+from mlkit.models import IdentityFeatureBuilder, build_model_pipeline
 from tests.sample_cases import SampleFeatureBuilder
 
 
@@ -39,9 +39,10 @@ def test_permutation_importance_is_reproducible(
     classifier: LogisticRegression | DecisionTreeClassifier,
 ) -> None:
     X, y = data
-    model = build_classifier_pipeline(classifier, IdentityFeatureBuilder()).fit(
-        X.iloc[:80], y[:80]
-    )
+    model = build_model_pipeline(
+        model=classifier,
+        feature_builder=IdentityFeatureBuilder(),
+    ).fit(X.iloc[:80], y[:80])
     first = permutation_feature_importance(model, X.iloc[80:], y[80:], random_state=8)
     second = permutation_feature_importance(
         model, X.iloc[80:], y[80:], random_state=8, n_jobs=2
@@ -63,7 +64,10 @@ def test_calibrated_fold_adapters_preserve_predictions_with_different_categories
         (a, np.flatnonzero(X["category"] == "a")),
         (b, np.flatnonzero(X["category"] == "b")),
     ]
-    base = build_classifier_pipeline(LogisticRegression(), IdentityFeatureBuilder())
+    base = build_model_pipeline(
+        model=LogisticRegression(),
+        feature_builder=IdentityFeatureBuilder(),
+    )
     model = CalibratedClassifierCV(estimator=base, cv=cv, ensemble=True).fit(X, y)
     feature_names = []
     for _, pipeline, fold in _folds(model):
@@ -87,7 +91,10 @@ def test_calibrated_binary_shap_for_classifier_without_predict_proba(
     data: tuple[pd.DataFrame, np.ndarray],
 ) -> None:
     X, y = data
-    base = build_classifier_pipeline(LinearSVC(), IdentityFeatureBuilder())
+    base = build_model_pipeline(
+        model=LinearSVC(),
+        feature_builder=IdentityFeatureBuilder(),
+    )
     model = CalibratedClassifierCV(estimator=base, cv=2).fit(X, y)
     plots = shap_beeswarm(model, X.iloc[:5], X.iloc[5:8], max_background=3)
     assert [item.fold for item in plots] == [0, 1]
@@ -103,7 +110,10 @@ def test_multiclass_calibration_and_engineered_features(
     X, _ = data
     X = X.rename(columns={"signal": "tenure"})
     y = np.digitize(X["tenure"], [-0.5, 0.5])
-    base = build_classifier_pipeline(LogisticRegression(), SampleFeatureBuilder())
+    base = build_model_pipeline(
+        model=LogisticRegression(),
+        feature_builder=SampleFeatureBuilder(),
+    )
     model = CalibratedClassifierCV(estimator=base, cv=2).fit(X, y)
     results = permutation_feature_importance(model, X, y, n_repeats=2)
     assert all(
@@ -116,8 +126,9 @@ def test_multiclass_calibration_and_engineered_features(
 def test_multiclass_shap_and_importance(data: tuple[pd.DataFrame, np.ndarray]) -> None:
     X, _ = data
     y = np.digitize(X["signal"], [-0.5, 0.5])
-    model = build_classifier_pipeline(
-        LogisticRegression(), IdentityFeatureBuilder()
+    model = build_model_pipeline(
+        model=LogisticRegression(),
+        feature_builder=IdentityFeatureBuilder(),
     ).fit(X.iloc[:90], y[:90])
     importance = permutation_feature_importance(model, X.iloc[90:], y[90:], n_repeats=2)
     assert importance[0].scorer == "roc_auc_ovr"
@@ -139,8 +150,9 @@ def test_multiclass_shap_and_importance(data: tuple[pd.DataFrame, np.ndarray]) -
 @pytest.mark.integration
 def test_importance_rejects_bad_inputs(data: tuple[pd.DataFrame, np.ndarray]) -> None:
     X, y = data
-    model = build_classifier_pipeline(
-        DecisionTreeClassifier(random_state=0), IdentityFeatureBuilder()
+    model = build_model_pipeline(
+        model=DecisionTreeClassifier(random_state=0),
+        feature_builder=IdentityFeatureBuilder(),
     ).fit(X, y)
     with pytest.raises(ValueError, match="n_repeats"):
         permutation_feature_importance(model, X, y, n_repeats=0)

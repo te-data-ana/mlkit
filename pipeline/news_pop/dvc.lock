@@ -1,0 +1,218 @@
+schema: '2.0'
+stages:
+  fetch_and_prepare_uci:
+    cmd: uv run --extra datasets mlkit fetch-and-prepare-uci --dataset-id 332
+      --snapshot-dir data/news_pop/raw/uci --output-path
+      data/news_pop/prepared.parquet --use_case news_pop --include-other "
+      timedelta"
+    deps:
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: 705a231896dae4a64bb74f28e7d77152.dir
+      size: 419038
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 4d92b51d0a9634074a466d006b7af1d1
+      size: 1044
+    - path: use_cases/src/use_cases/news_pop
+      hash: md5
+      md5: 2e50e8792936beae93b2fee223b17000.dir
+      size: 3200
+      nfiles: 2
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/news_pop/params.yaml:
+        dataset_id: 332
+        use_case: news_pop
+    outs:
+    - path: data/news_pop/prepared.parquet
+      hash: md5
+      md5: 1a06a26bc703f15fbd9b0480832782db
+      size: 6680358
+    - path: data/news_pop/raw/uci
+      hash: md5
+      md5: 0b65b357cb99a82a641c1d1040c1ebbc.dir
+      size: 7641327
+      nfiles: 5
+  create_split:
+    cmd: DATA_DIR=$PWD/data/news_pop uv run mlkit create-split --use_case
+      news_pop --input_parquet prepared.parquet --split_name random-42
+      --random_state 42 --split_random_state inherit --validation_fraction 0.1
+      --test_fraction 0.1 --monitoring_fraction 0.1
+    deps:
+    - path: data/news_pop/prepared.parquet
+      hash: md5
+      md5: 1a06a26bc703f15fbd9b0480832782db
+      size: 6680358
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: 705a231896dae4a64bb74f28e7d77152.dir
+      size: 419038
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 4d92b51d0a9634074a466d006b7af1d1
+      size: 1044
+    - path: use_cases/src/use_cases/news_pop
+      hash: md5
+      md5: 2e50e8792936beae93b2fee223b17000.dir
+      size: 3200
+      nfiles: 2
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/news_pop/params.yaml:
+        random_state: 42
+        seeds.split: inherit
+        split:
+          name: random-42
+          validation_fraction: 0.1
+          test_fraction: 0.1
+          monitoring_fraction: 0.1
+        use_case: news_pop
+    outs:
+    - path: data/news_pop/splits
+      hash: md5
+      md5: e86f65bc4b22b2ded751a730e431e745.dir
+      size: 7311775
+      nfiles: 5
+  train_model:
+    cmd: DATA_DIR=$PWD/data/news_pop uv run mlkit train --config
+      pipeline/news_pop/params.yaml
+    deps:
+    - path: data/news_pop/splits
+      hash: md5
+      md5: e86f65bc4b22b2ded751a730e431e745.dir
+      size: 7311775
+      nfiles: 5
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: 705a231896dae4a64bb74f28e7d77152.dir
+      size: 419038
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 4d92b51d0a9634074a466d006b7af1d1
+      size: 1044
+    - path: use_cases/src/use_cases/news_pop
+      hash: md5
+      md5: 2e50e8792936beae93b2fee223b17000.dir
+      size: 3200
+      nfiles: 2
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/news_pop/params.yaml:
+        calibration:
+          method: none
+          n_splits: 3
+          n_bins: 10
+        feature_selection:
+          enabled: false
+          threshold: 0.0
+          n_repeats: 5
+        model:
+          model_alias: rf
+          model_params:
+            n_estimators: 100
+        preprocessing:
+          numeric_impute_strategy: median
+          categorical_impute_strategy: most_frequent
+        promotion:
+          enabled: false
+          min_delta: 0.2
+          metric_weights:
+            mae: 1.0
+        random_state: 42
+        registration:
+          enabled: true
+        seeds.model: inherit
+        seeds.training: inherit
+        shap:
+          max_background: 25
+          max_samples: 25
+          max_display: 8
+        split.name: random-42
+        target_transform:
+          name: log1p
+        training:
+          n_jobs: 8
+        tuning:
+          enabled: true
+          n_trials: 32
+          n_splits: 4
+          metric: mae
+        use_case: news_pop
+    outs:
+    - path: data/news_pop/manifests
+      hash: md5
+      md5: e1af646a993dcb4463964edb9d6760c7.dir
+      size: 482
+      nfiles: 1
+  batch_predict:
+    cmd: DATA_DIR=$PWD/data/news_pop uv run mlkit batch-predict --use_case
+      news_pop --input_dataset splits/random-42_test.parquet --output_dataset
+      predictions/news_pop_rf_random-42 --model_manifest
+      manifests/news_pop-rf-random-42.json
+    deps:
+    - path: data/news_pop/manifests/news_pop-rf-random-42.json
+      hash: md5
+      md5: 2ad36f8bd4310eea04a3af4feea04b65
+      size: 482
+    - path: data/news_pop/splits/random-42_test.parquet
+      hash: md5
+      md5: e5829d34bf9e61e69e590db4aae3e549
+      size: 809151
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: 705a231896dae4a64bb74f28e7d77152.dir
+      size: 419038
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 4d92b51d0a9634074a466d006b7af1d1
+      size: 1044
+    - path: use_cases/src/use_cases/news_pop
+      hash: md5
+      md5: 2e50e8792936beae93b2fee223b17000.dir
+      size: 3200
+      nfiles: 2
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/news_pop/params.yaml:
+        model.model_alias: rf
+        split.name: random-42
+        use_case: news_pop
+    outs:
+    - path: data/news_pop/predictions
+      hash: md5
+      md5: ee550134713e1965214cfd5729d31a11.dir
+      size: 848058
+      nfiles: 1
