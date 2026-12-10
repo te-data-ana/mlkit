@@ -25,10 +25,15 @@ uv run --extra datasets mlkit fetch-and-prepare-uci \
   --map-target label 0 1 --map-target label 1 0
 ```
 
-The command saves *feature* and *target* snapshots, *metadata* and *variable details*,
-and *identifiers* when available. It normalizes column names to `snake_case`;
-without a use case it retains all columns, including multiple or non-binary
-targets. With a use case, it validates and filters for that contract.
+The command saves *feature* and *target* snapshots, *metadata*, *variable details*,
+and *identifiers* when available. To include a source column whose UCI role is
+`Other` as a feature, pass `--include-other COLUMN` (repeat for multiple columns).
+Requested names must match UCI metadata and the original table.
+
+Column names are automatically normalized to `snake_case`, without a use case all
+columns are retained, including multiple or non-binary targets. With a use case,
+`fetch-and-prepare-uci` validates and filters for that contract.
+
 `--map-target` takes a normalized target name and JSON scalar source and
 result values; repeat it for each mapping. Quote JSON strings in the shell,
 for example `--map-target species '"setosa"' 0`.

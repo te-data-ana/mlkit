@@ -1,0 +1,220 @@
+schema: '2.0'
+stages:
+  fetch_and_prepare_uci:
+    cmd: uv run --extra datasets mlkit fetch-and-prepare-uci --dataset-id 186
+      --snapshot-dir data/winequal/raw/uci --output-path
+      data/winequal/prepared.parquet --use_case winequal --include-other color
+      --deduplicate
+    deps:
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: cd373b4a834383f9206bc61d70d9ca1f.dir
+      size: 412374
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 2cd949de097485a2b17db4af75312275
+      size: 876
+    - path: use_cases/src/use_cases/winequal
+      hash: md5
+      md5: 564f1bc72b160d0bc1ad25c2d7fbd094.dir
+      size: 2849
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/winequal/params.yaml:
+        dataset_id: 186
+        use_case: winequal
+    outs:
+    - path: data/winequal/prepared.parquet
+      hash: md5
+      md5: a1adf7e3da3e674b8dbc56bf5bf95482
+      size: 83479
+    - path: data/winequal/raw/uci
+      hash: md5
+      md5: 2e5ebd4b176d335a1da17187f8ae2a05.dir
+      size: 102844
+      nfiles: 4
+  create_split:
+    cmd: DATA_DIR=$PWD/data/winequal uv run mlkit create-split --use_case
+      winequal --input_parquet prepared.parquet --split_name random-42
+      --random_state 42 --split_random_state inherit --validation_fraction 0.1
+      --test_fraction 0.1 --monitoring_fraction 0.1
+    deps:
+    - path: data/winequal/prepared.parquet
+      hash: md5
+      md5: a1adf7e3da3e674b8dbc56bf5bf95482
+      size: 83479
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: cd373b4a834383f9206bc61d70d9ca1f.dir
+      size: 412374
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 2cd949de097485a2b17db4af75312275
+      size: 876
+    - path: use_cases/src/use_cases/winequal
+      hash: md5
+      md5: 564f1bc72b160d0bc1ad25c2d7fbd094.dir
+      size: 2849
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/winequal/params.yaml:
+        random_state: 42
+        seeds.split: inherit
+        split:
+          name: random-42
+          validation_fraction: 0.1
+          test_fraction: 0.1
+          monitoring_fraction: 0.1
+        use_case: winequal
+    outs:
+    - path: data/winequal/splits
+      hash: md5
+      md5: b9977a48692baaf244b9804f0f7136da.dir
+      size: 127252
+      nfiles: 5
+  train_model:
+    cmd: DATA_DIR=$PWD/data/winequal uv run mlkit train --config
+      pipeline/winequal/params.yaml
+    deps:
+    - path: data/winequal/splits
+      hash: md5
+      md5: b9977a48692baaf244b9804f0f7136da.dir
+      size: 127252
+      nfiles: 5
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: cd373b4a834383f9206bc61d70d9ca1f.dir
+      size: 412374
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 2cd949de097485a2b17db4af75312275
+      size: 876
+    - path: use_cases/src/use_cases/winequal
+      hash: md5
+      md5: 564f1bc72b160d0bc1ad25c2d7fbd094.dir
+      size: 2849
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/winequal/params.yaml:
+        calibration:
+          method: none
+          n_splits: 3
+          n_bins: 10
+        feature_selection:
+          enabled: true
+          threshold: 0.0
+          n_repeats: 5
+        model:
+          model_alias: rf
+          model_params:
+            n_estimators: 100
+        preprocessing:
+          numeric_impute_strategy: median
+          categorical_impute_strategy: most_frequent
+        promotion:
+          enabled: false
+          min_delta: 0.2
+          metric_weights:
+            mae: 1.0
+        random_state: 42
+        registration:
+          enabled: true
+        seeds.model: inherit
+        seeds.training: inherit
+        shap:
+          max_background: 25
+          max_samples: 25
+          max_display: 8
+        split.name: random-42
+        target_transform:
+          name: custom
+          forward: use_cases.winequal.target_transform:forward
+          inverse: use_cases.winequal.target_transform:inverse
+        training:
+          n_jobs: 8
+        tuning:
+          enabled: true
+          n_trials: 32
+          n_splits: 4
+          metric: mae
+        use_case: winequal
+    outs:
+    - path: data/winequal/manifests
+      hash: md5
+      md5: 8fb559a4c431e624d160e0f5f2c01188.dir
+      size: 1518
+      nfiles: 3
+  batch_predict:
+    cmd: DATA_DIR=$PWD/data/winequal uv run mlkit batch-predict --use_case
+      winequal --input_dataset splits/random-42_test.parquet --output_dataset
+      predictions/winequal_rf_random-42 --model_manifest
+      manifests/winequal-rf-random-42.json
+    deps:
+    - path: data/winequal/manifests/winequal-rf-random-42.json
+      hash: md5
+      md5: a2379ce71c43bbe969ddf6c493ec55f5
+      size: 506
+    - path: data/winequal/splits/random-42_test.parquet
+      hash: md5
+      md5: f99fe44ef64c0e0016f095604b018ce8
+      size: 20845
+    - path: pyproject.toml
+      hash: md5
+      md5: d4375a0d29033409b2e2789f3af4eb2b
+      size: 2497
+    - path: src/mlkit
+      hash: md5
+      md5: cd373b4a834383f9206bc61d70d9ca1f.dir
+      size: 412374
+      nfiles: 61
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 2cd949de097485a2b17db4af75312275
+      size: 876
+    - path: use_cases/src/use_cases/winequal
+      hash: md5
+      md5: 564f1bc72b160d0bc1ad25c2d7fbd094.dir
+      size: 2849
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 6ac0e17e554a876c9f3842b22ac78092
+      size: 407152
+    params:
+      pipeline/winequal/params.yaml:
+        model.model_alias: rf
+        split.name: random-42
+        use_case: winequal
+    outs:
+    - path: data/winequal/predictions
+      hash: md5
+      md5: a449c4cb0926a29c65c145b815d029a0.dir
+      size: 66737
+      nfiles: 3

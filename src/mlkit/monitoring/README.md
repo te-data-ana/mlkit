@@ -55,6 +55,10 @@ Feature columns are needed for drift and estimated performance. API error
 inputs are optional.
 Reports default to `DATA_DIR/monitoring`; `--output_dir` overrides it.
 
+For regression direct-loss estimation, monitoring temporarily disables pandas'
+process-wide automatic string inference to support NannyML's categorical
+preprocessing. Avoid concurrent work that depends on that pandas option.
+
 Inputs with event times are grouped by calendar month. Undated reference data
 is divided into six reproducibly shuffled chunks per model version; undated
 analysis forms one chunk. Partially missing timestamps are rejected. Each

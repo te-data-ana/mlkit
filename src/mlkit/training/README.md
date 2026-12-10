@@ -92,6 +92,8 @@ floating-point rounding can produce an endpoint.
 For `custom`, specify `forward` and `inverse` as `module:function` import
 paths. Both functions must accept and return a finite, two-dimensional
 single-column array of the same shape. They should be numerical inverses.
+An intentionally quantizing inverse is possible when all observed target
+values round-trip; it changes predictions and metrics, not just display.
 For example:
 
 ```yaml

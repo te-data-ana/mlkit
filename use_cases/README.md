@@ -18,12 +18,14 @@ Every use case has a `name` and `description` and declares the type of `task`
 * `split_strategy`,
 * optional `time_column`, `index_column` and `metadata_fields`.
 
-**Temporal** use cases require a `time_column`; for others, events use `timestamp`.
+Temporal use cases require a `time_column`; for others, events use `timestamp`.
 `target_values` is a `ClassTargetValues` ordered class set for classification
 (default `(0, 1)`) or a `ContinuousTargetValues` Pydantic annotation for
 regression. Regression annotations must accept numerical values and reject
 nonfinite values. Observed targets obey these constraints; finite model
-predictions are not clipped or constrained to the observed target domain.
+predictions are not constrained to the observed target domain by the contract.
+An explicitly configured target transformation can constrain predictions,
+as in the [wine quality case](../pipeline/winequal/README.md).
 
 Feature schemas validate `DataFrames` at workflow boundaries and API requests.
 Additional target, time and metadata columns are validated when present; unknown

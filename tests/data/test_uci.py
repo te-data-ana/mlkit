@@ -107,6 +107,74 @@ def test_uci_snapshot_replaces_stale_ids(
     assert not (tmp_path / "ids.parquet").exists()
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("columns", "role", "misaligned"),
+    [
+        (["color", "color"], "Other", False),
+        (["color"], "Feature", False),
+        (["missing"], "Other", False),
+        (["color"], "Other", True),
+    ],
+)
+def test_uci_snapshot_rejects_invalid_other_columns(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    columns: list[str],
+    role: str,
+    misaligned: bool,
+) -> None:
+    dataset = SimpleNamespace(
+        data=SimpleNamespace(
+            features=pd.DataFrame({"x": [1]}),
+            targets=pd.DataFrame({"y": [2]}),
+            ids=None,
+            original=pd.DataFrame({"color": ["red"]}, index=[1 if misaligned else 0]),
+        ),
+        variables=pd.DataFrame({"name": ["color"], "role": [role]}),
+        metadata={},
+    )
+    monkeypatch.setitem(
+        sys.modules, "ucimlrepo", SimpleNamespace(fetch_ucirepo=lambda **_: dataset)
+    )
+    with pytest.raises(ValueError, match="Other"):
+        fetch_uci_snapshot(186, tmp_path, include_other=columns)
+    assert not (tmp_path / "features.parquet").exists()
+
+
+@pytest.mark.unit
+def test_uci_cli_includes_other_column(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    dataset = SimpleNamespace(
+        data=SimpleNamespace(
+            features=pd.DataFrame({"x": [1]}),
+            targets=pd.DataFrame({"y": [2]}),
+            ids=None,
+            original=pd.DataFrame({"x": [1], "y": [2], "color": ["red"]}),
+        ),
+        variables=pd.DataFrame({"name": ["color"], "role": ["Other"]}),
+        metadata={},
+    )
+    monkeypatch.setitem(
+        sys.modules, "ucimlrepo", SimpleNamespace(fetch_ucirepo=lambda **_: dataset)
+    )
+    mlkit.main(
+        [
+            "fetch-and-prepare-uci",
+            "--dataset-id",
+            "186",
+            "--snapshot-dir",
+            str(tmp_path / "snapshot"),
+            "--output-path",
+            str(tmp_path / "prepared.parquet"),
+            "--include-other",
+            "color",
+        ]
+    )
+    assert pd.read_parquet(tmp_path / "prepared.parquet")["color"].tolist() == ["red"]
+
+
 def _write_snapshot(
     directory: Path, features: pd.DataFrame, targets: pd.DataFrame
 ) -> None:

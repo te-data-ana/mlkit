@@ -602,17 +602,19 @@ def _calculate_version_drift(
     alerts = []
 
     if use_case.task == "regression" and use_case.target_column in reference.columns:
-        dle = (
-            nml.DLE(
-                feature_column_names=list(use_case.feature_columns),
-                y_pred=PRED_VALUE_COLUMN,
-                y_true=use_case.target_column,
-                metrics=["mae", "rmse"],
-                chunker=chunker,
+        # NannyML reshapes categorical values after assigning imputed strings.
+        with pd.option_context("future.infer_string", False):
+            dle = (
+                nml.DLE(
+                    feature_column_names=list(use_case.feature_columns),
+                    y_pred=PRED_VALUE_COLUMN,
+                    y_true=use_case.target_column,
+                    metrics=["mae", "rmse"],
+                    chunker=chunker,
+                )
+                .fit(reference)
+                .estimate(analysis)
             )
-            .fit(reference)
-            .estimate(analysis)
-        )
         alerts.append(
             _nml_summary(result=dle, model_version=model_version, calculator_name="dle")
         )

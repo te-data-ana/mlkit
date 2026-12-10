@@ -34,6 +34,7 @@ pipeline command when needed.
 | [Mushroom](mushroom/README.md) | Binary edibility label | UCI 848, stratified random | [`mushroom/`](mushroom/) | [`params.yaml`](mushroom/params.yaml) | [`dvc.yaml`](mushroom/dvc.yaml) | [`monitoring/dvc.yaml`](mushroom/monitoring/dvc.yaml) |
 | [Phishing](phishing/README.md) | Binary URL classification | UCI 967, stratified random | [`phishing/`](phishing/) | [`params.yaml`](phishing/params.yaml) | [`dvc.yaml`](phishing/dvc.yaml) | [`monitoring/dvc.yaml`](phishing/monitoring/dvc.yaml) |
 | [Students](students/README.md) | Three-class academic outcome | UCI 697, stratified random | [`students/`](students/) | [`params.yaml`](students/params.yaml) | [`dvc.yaml`](students/dvc.yaml) | [`monitoring/dvc.yaml`](students/monitoring/dvc.yaml) |
+| [Wine quality](winequal/README.md) | Regression quality score | UCI 186, random | [`winequal/`](winequal/) | [`params.yaml`](winequal/params.yaml) | [`dvc.yaml`](winequal/dvc.yaml) | [`monitoring/dvc.yaml`](winequal/monitoring/dvc.yaml) |
 
 ## Configuration and experiments
 

@@ -18,12 +18,15 @@ logger = logging.getLogger(__name__)
 Scalar = str | int | float | bool
 
 
-def fetch_uci_snapshot(dataset_id: int, snapshot_dir: Path) -> None:
+def fetch_uci_snapshot(
+    dataset_id: int, snapshot_dir: Path, *, include_other: Sequence[str] = ()
+) -> None:
     """Fetch and persist a UCI dataset's feature, target, ID and metadata tables.
 
     Args:
         dataset_id: UCI repository dataset identifier.
         snapshot_dir: Directory receiving the snapshot files.
+        include_other: Names of UCI Other-role columns to include as features.
 
     Raises:
         ValueError: If the returned data tables are invalid or not aligned.
@@ -52,6 +55,30 @@ def fetch_uci_snapshot(dataset_id: int, snapshot_dir: Path) -> None:
         or not ids.columns.is_unique
     ):
         raise ValueError("UCI identifiers must be a nonempty aligned DataFrame.")
+    if include_other:
+        variables = getattr(dataset, "variables", None)
+        original = getattr(dataset.data, "original", None)
+        if (
+            len(set(include_other)) != len(include_other)
+            or not isinstance(variables, pd.DataFrame)
+            or not {"name", "role"}.issubset(variables.columns)
+            or not isinstance(original, pd.DataFrame)
+            or not original.index.equals(features.index)
+            or not original.columns.is_unique
+        ):
+            raise ValueError("UCI Other columns require unique names and aligned data.")
+        for name in include_other:
+            matches = variables.loc[variables["name"] == name, "role"]
+            if (
+                len(matches) != 1
+                or matches.iloc[0] != "Other"
+                or name not in original.columns
+                or name in features.columns
+                or name in targets.columns
+                or (ids is not None and name in ids.columns)
+            ):
+                raise ValueError(f"Invalid UCI Other column '{name}'.")
+        features = pd.concat([features, original.loc[:, list(include_other)]], axis=1)
     snapshot_dir.mkdir(parents=True, exist_ok=True)
     features.to_parquet(snapshot_dir / "features.parquet", index=False)
     targets.to_parquet(snapshot_dir / "targets.parquet", index=False)

@@ -116,6 +116,13 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="Remove exact duplicate source rows after validation and target mapping.",
     )
     uci_parser.add_argument(
+        "--include-other",
+        action="append",
+        default=[],
+        metavar="COLUMN",
+        help="Include a named UCI Other-role column as a feature; repeat as needed.",
+    )
+    uci_parser.add_argument(
         "--map-target",
         nargs=3,
         action="append",
@@ -576,7 +583,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         except ValueError as exc:
             uci_parser.error(str(exc))
         use_case = get_use_case(args.use_case) if args.use_case else None
-        fetch_uci_snapshot(args.dataset_id, args.snapshot_dir)
+        if args.include_other:
+            fetch_uci_snapshot(
+                args.dataset_id, args.snapshot_dir, include_other=args.include_other
+            )
+        else:
+            fetch_uci_snapshot(args.dataset_id, args.snapshot_dir)
         prepare_uci_snapshot(
             args.snapshot_dir,
             args.output_path,
