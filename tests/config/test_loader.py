@@ -35,6 +35,22 @@ def test_load_target_transform_config(sample_config_yaml: Path) -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("settings", "enabled", "rounds"),
+    [({}, True, 50), ({"enabled": False, "stopping_rounds": 7}, False, 7)],
+)
+def test_load_early_stopping_config(
+    sample_config_yaml: Path, settings: dict, enabled: bool, rounds: int
+) -> None:
+    raw = yaml.safe_load(sample_config_yaml.read_text())
+    raw["model"]["early_stopping"] = settings
+    sample_config_yaml.write_text(yaml.safe_dump(raw))
+    config, _ = load_config(sample_config_yaml)
+    assert config.model.early_stopping.enabled is enabled
+    assert config.model.early_stopping.stopping_rounds == rounds
+
+
+@pytest.mark.unit
 def test_promotion_config_rejects_negative_min_delta() -> None:
     with pytest.raises(ValueError, match="min_delta"):
         PromotionConfig(min_delta=-0.1)
@@ -61,6 +77,24 @@ def test_training_rejects_model_seed_in_model_params(
         ("shap", {"max_samples": 0}, "positive"),
         ("calibration", {"method": "temperature"}, "calibration.method"),
         ("training", {"n_jobs": 0}, "n_jobs"),
+        (
+            "model",
+            {
+                "model_alias": "lgbm",
+                "model_params": {},
+                "early_stopping": {"enabled": "yes"},
+            },
+            "boolean",
+        ),
+        (
+            "model",
+            {
+                "model_alias": "lgbm",
+                "model_params": {},
+                "early_stopping": {"stopping_rounds": 0},
+            },
+            "positive integer",
+        ),
         (
             "model",
             {"model_alias": "missing", "model_params": {}},

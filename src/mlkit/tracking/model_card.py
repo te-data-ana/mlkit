@@ -152,6 +152,31 @@ class ModelCardBuilder:
                 ]
             )
 
+        early_stopping_section = ""
+        if context.result.early_stopping is not None:
+            facts = context.result.early_stopping
+            rows = [f"| Enabled | {facts['enabled']} |"]
+            if facts["enabled"]:
+                fits = facts["fits"]
+                rows.extend(
+                    [
+                        f"| Patience | {fits[0]['stopping_rounds']} |",
+                        f"| Estimator Cap | {fits[0]['n_estimators_cap']} |",
+                        f"| Stopping Metric | {fits[0]['stopping_metric']} |",
+                        f"| Selected Iterations | {', '.join(str(fit['best_iteration']) for fit in fits)} |",
+                        f"| Fitted Iterations | {', '.join(str(fit['refit_iterations']) for fit in fits)} |",
+                    ]
+                )
+            early_stopping_section = "\n".join(
+                [
+                    "## LightGBM Early Stopping",
+                    "",
+                    "| Property | Value |",
+                    "|----------|-------|",
+                    *rows,
+                ]
+            )
+
         calibration_section = ""
         if not regression:
             calibration_section = dedent(
@@ -246,6 +271,8 @@ Trained on {context.use_case.name} data.
 {split_rows}
 
 {target_transform_section}
+
+{early_stopping_section}
 
 ## Model Features
 

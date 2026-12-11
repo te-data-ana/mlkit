@@ -60,6 +60,42 @@ selection. The `test` cohort evaluates the combined procedure; repeatedly
 making decisions on the same test cohort can lead to overfitting. The
 `monitoring` cohort is separate.
 
+### LightGBM early stopping
+
+LightGBM uses an inner stopping split by default in both tuning and training.
+It stops after 50 rounds without improvement in its native task loss, then
+refits on the entire training partition using the selected number of trees.
+The configured `n_estimators` is an upper limit, not the selected count.
+The extra fit can increase runtime. Tuning still scores its outer fold using
+the configured `roc_auc`, `pr_auc`, or `mae`, which can differ from the
+stopping loss.
+
+```yaml
+model:
+  model_alias: lgbm
+  model_params:
+    n_estimators: 2000
+  early_stopping:
+    enabled: true
+    stopping_rounds: 50
+```
+
+Set `enabled: false` to use the configured number of trees without an inner
+stopping split. The holdout is approximately 20% of each training partition;
+group and timestamp boundaries can change its exact size. Temporal stopping
+uses the latest timestamps. Each calibration fold uses its own inner split;
+outer tuning folds, calibration holdouts, `validation`, and `test` are never
+used for early stopping. Feature selection continues to use `validation`.
+Insufficient rows, groups, timestamps, or class representation cause an error
+instead of silently disabling early stopping.
+
+For transformed regression targets, stopping loss is measured on the
+transformed scale; evaluation metrics remain on the original scale. LightGBM
+`dart` and conflicting native stopping, metric, or iteration-count aliases
+are rejected when this feature is enabled. Selected and actually fitted tree
+counts, the configured cap, loss, and patience are recorded with the training
+results. The final fit can produce fewer trees if no further splits are possible.
+
 ## Regression target transformations
 
 `target_transform.name` is `none` by default; `log`, `log1p`, `logit`, and

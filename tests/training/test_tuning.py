@@ -26,6 +26,22 @@ from mlkit.use_cases import UseCase
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("task", ["classification", "regression"])
+def test_lightgbm_search_space_produces_fittable_parameters(task: str) -> None:
+    study = optuna.create_study(sampler=optuna.samplers.RandomSampler(seed=7))
+    trial = study.ask()
+    params = _suggest_parameters(trial, MODEL_CATALOG["lgbm"][task]["search_space"])
+    model, _ = create_model(
+        task=task, model_alias="lgbm", model_params=params, n_jobs=1, random_state=7
+    )
+    X = np.arange(240, dtype=float).reshape(80, 3)
+    y = np.arange(80) % 2 if task == "classification" else np.arange(80, dtype=float)
+
+    model.fit(X, y)
+    assert np.isfinite(model.predict(X)).all()
+
+
+@pytest.mark.integration
 def test_optimize_regression_mae(
     regression_use_case: UseCase,
     regression_data_factory: Callable[[int], pd.DataFrame],

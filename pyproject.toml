@@ -1,6 +1,6 @@
 [project]
 name = "mlkit"
-version = "0.5.0"
+version = "0.6.0"
 description = "Personal ML engineering and MLOps toolkit for building reusable machine learning solutions and continuously evolving production-grade practices."
 readme = "README.md"
 license = "MIT"
@@ -11,6 +11,7 @@ dependencies = [
     # Temporary pin required because uv resolves kaleido 0.2.1.post1,
     # which currently lacks a compatible wheel for Linux x86_64.
     "kaleido==0.2.1",
+    "lightgbm>=4.5.0",
     "matplotlib>=3.10",
     "mlflow>=3.17.2",
     "nannyml>=0.13.1",
@@ -19,7 +20,8 @@ dependencies = [
     "pandas>=3.0.5,<3.1",
     "pydantic>=2.0",
     "pydantic-settings>=2.15.0",
-    "scikit-learn>=1.9.0",
+    # LightGBM <4.6 (required by NannyML) uses an API removed in 1.8.
+    "scikit-learn>=1.7,<1.8",
     "shap>=0.54.1",
     # MLflow 3.18 uses SQLAlchemy's noload strategy, deprecated in 2.1.
     "sqlalchemy>=2.0,<2.1",

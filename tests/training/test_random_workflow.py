@@ -12,11 +12,61 @@ from mlkit.config.schemas import TrainingConfig, TrainingSeedOverrides, TuningCo
 from mlkit.training import model_training, tuning
 from mlkit.training.cross_validation import (
     make_cv_splits,
+    make_early_stopping_split,
     make_stratified_random_cv_splits,
 )
 from mlkit.training.model_training import train_model
 from mlkit.training.tuning import optimize_hyperparameters
 from mlkit.use_cases import UseCase
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("strategy", ["stratified_random", "temporal", "group_random"])
+def test_early_stopping_split_preserves_boundaries(strategy: str) -> None:
+    labels = np.tile([0, 1], 40)
+    metadata = pd.DataFrame(
+        {
+            "time": pd.date_range("2020-01-01", periods=40).repeat(2),
+            "group": np.repeat(np.arange(40), 2),
+        },
+        index=[1] * 80,
+    )
+    kwargs = {
+        "strategy": strategy,
+        "task": "classification",
+        "target_classes": (0, 1),
+        "time_column": "time",
+        "group_column": "group",
+        "random_state": 3,
+    }
+    train, stop = make_early_stopping_split(y=labels, metadata=metadata, **kwargs)
+    again = make_early_stopping_split(y=labels, metadata=metadata, **kwargs)
+    np.testing.assert_array_equal(train, again[0])
+    np.testing.assert_array_equal(stop, again[1])
+    assert len(stop) == 16
+    assert set(train).isdisjoint(stop)
+    assert set(labels[train]) == set(labels[stop]) == {0, 1}
+    if strategy == "temporal":
+        assert metadata.iloc[train]["time"].max() < metadata.iloc[stop]["time"].min()
+    if strategy == "group_random":
+        assert set(metadata.iloc[train]["group"]).isdisjoint(
+            metadata.iloc[stop]["group"]
+        )
+
+
+@pytest.mark.unit
+def test_early_stopping_split_rejects_missing_classes() -> None:
+    with pytest.raises(ValueError, match="disable model.early_stopping"):
+        make_early_stopping_split(
+            y=np.array([0, 0, 1]),
+            metadata=pd.DataFrame(index=range(3)),
+            strategy="stratified_random",
+            task="classification",
+            target_classes=(0, 1),
+            time_column=None,
+            group_column=None,
+            random_state=1,
+        )
 
 
 @pytest.mark.unit
