@@ -158,6 +158,9 @@ def test_logged_target_transform_can_be_reloaded(
 
 
 @pytest.mark.integration
+@pytest.mark.filterwarnings(
+    "ignore:'force_all_finite' was renamed",
+)
 def test_logged_early_stopping_model_can_be_reloaded(
     tmp_path: Path,
     regression_use_case: UseCase,
@@ -222,6 +225,9 @@ def test_logged_early_stopping_model_can_be_reloaded(
 
 
 @pytest.mark.integration
+@pytest.mark.filterwarnings(
+    "ignore:'force_all_finite' was renamed",
+)
 @pytest.mark.parametrize(
     ("enabled", "method"), [(False, "none"), (True, "sigmoid"), (True, "isotonic")]
 )

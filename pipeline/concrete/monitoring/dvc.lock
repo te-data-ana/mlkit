@@ -3,12 +3,13 @@ stages:
   batch_predict:
     cmd: DATA_DIR=$PWD/data/concrete uv run mlkit batch-predict --use_case
       concrete --input_dataset splits/random-42_monitoring.parquet
-      --output_dataset batch_predictions/concrete_rf_random-42 --model_manifest
-      manifests/concrete-rf-random-42.json --add_prediction_timestamp
+      --output_dataset batch_predictions/concrete_lgbm_random-42
+      --model_manifest manifests/concrete-lgbm-random-42.json
+      --add_prediction_timestamp
     deps:
-    - path: data/concrete/manifests/concrete-rf-random-42.json
+    - path: data/concrete/manifests/concrete-lgbm-random-42.json
       hash: md5
-      md5: 8ac6ee1db4078ecea9a3a8bda492876c
+      md5: 6516c3c97565310e010d33a8d2e2daf6
       size: 489
     - path: data/concrete/splits/random-42_monitoring.parquet
       hash: md5
@@ -16,17 +17,17 @@ stages:
       size: 9457
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit
       hash: md5
-      md5: 2b810509a9bf99f9df3e3fd734010c77.dir
-      size: 409973
-      nfiles: 61
+      md5: c4121fea8cf03360248d77a9b874755b.dir
+      size: 442047
+      nfiles: 62
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 43992712fed8680f564c4b54e525921c
-      size: 776
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
+      size: 1044
     - path: use_cases/src/use_cases/concrete
       hash: md5
       md5: dcd80c3827301023b47419debca05ebd.dir
@@ -34,55 +35,55 @@ stages:
       nfiles: 2
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/concrete/params.yaml:
-        model.model_alias: rf
+        model.model_alias: lgbm
         split.name: random-42
         use_case: concrete
     outs:
     - path: data/concrete/batch_predictions
       hash: md5
-      md5: 5d9b52303cdad2cc990c20b10ad2cfe5.dir
-      size: 24496
-      nfiles: 2
+      md5: 6fef29e2f485c2e3bb4a42c4492ddc19.dir
+      size: 36744
+      nfiles: 3
   monitor:
     cmd: DATA_DIR=$PWD/data/concrete uv run mlkit monitor --use_case concrete
-      --reference_dataset predictions/concrete_rf_random-42 --analysis_dataset
-      batch_predictions/concrete_rf_random-42 --source_reference batch
+      --reference_dataset predictions/concrete_lgbm_random-42 --analysis_dataset
+      batch_predictions/concrete_lgbm_random-42 --source_reference batch
       --source_analysis batch --model_manifest
-      manifests/concrete-rf-random-42.json --output_dir
-      data/concrete/monitoring/concrete_rf_random-42 --mlflow_experiment_name
-      concrete-monitoring --run_name concrete_rf_random-42
+      manifests/concrete-lgbm-random-42.json --output_dir
+      data/concrete/monitoring/concrete_lgbm_random-42 --mlflow_experiment_name
+      concrete-monitoring --run_name concrete_lgbm_random-42
     deps:
-    - path: data/concrete/batch_predictions/concrete_rf_random-42
+    - path: data/concrete/batch_predictions/concrete_lgbm_random-42
       hash: md5
-      md5: 7b41aaa319ebbf48fb22133fa06cc934.dir
+      md5: 362ef68331c23d75dba73438d350cd25.dir
       size: 12248
       nfiles: 1
-    - path: data/concrete/manifests/concrete-rf-random-42.json
+    - path: data/concrete/manifests/concrete-lgbm-random-42.json
       hash: md5
-      md5: 8ac6ee1db4078ecea9a3a8bda492876c
+      md5: 6516c3c97565310e010d33a8d2e2daf6
       size: 489
-    - path: data/concrete/predictions/concrete_rf_random-42
+    - path: data/concrete/predictions/concrete_lgbm_random-42
       hash: md5
-      md5: 4cfbeed4951d223b759c7e0a3740ae34.dir
+      md5: 59b005c658c69246867cb58f464d4b35.dir
       size: 11519
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit
       hash: md5
-      md5: 2b810509a9bf99f9df3e3fd734010c77.dir
-      size: 409973
-      nfiles: 61
+      md5: c4121fea8cf03360248d77a9b874755b.dir
+      size: 442047
+      nfiles: 62
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 43992712fed8680f564c4b54e525921c
-      size: 776
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
+      size: 1044
     - path: use_cases/src/use_cases/concrete
       hash: md5
       md5: dcd80c3827301023b47419debca05ebd.dir
@@ -90,11 +91,11 @@ stages:
       nfiles: 2
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/concrete/params.yaml:
-        model.model_alias: rf
+        model.model_alias: lgbm
         monitoring:
           reference_dataset: predictions
           analysis_dataset: batch_predictions
@@ -103,8 +104,8 @@ stages:
         split.name: random-42
         use_case: concrete
     outs:
-    - path: data/concrete/monitoring/concrete_rf_random-42
+    - path: data/concrete/monitoring/concrete_lgbm_random-42
       hash: md5
-      md5: 5ada12805e1ef30c171c0829d8952642.dir
+      md5: 0b2a4f4875708a2c95cc3f884402b405.dir
       size: 742
       nfiles: 1

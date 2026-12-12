@@ -15,6 +15,9 @@ from mlkit.use_cases import UseCase
 
 
 @pytest.mark.integration
+@pytest.mark.filterwarnings(
+    "ignore:The resulting number of chunks is too low.",
+)
 def test_regression_monitoring_unlabeled_analysis(
     regression_use_case: UseCase,
     regression_data_factory: Callable[[int], pd.DataFrame],
@@ -38,6 +41,10 @@ def test_regression_monitoring_unlabeled_analysis(
 
 
 @pytest.mark.integration
+@pytest.mark.filterwarnings(
+    "ignore:'future.no_silent_downcasting' is deprecated",
+    "ignore:The resulting number of chunks is too low.",
+)
 def test_regression_monitoring_with_categorical_strings(
     regression_use_case: UseCase,
     regression_data_factory: Callable[[int], pd.DataFrame],

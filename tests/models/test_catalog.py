@@ -53,6 +53,9 @@ def test_catalog_dispatches_shared_aliases_by_task() -> None:
 
 
 @pytest.mark.integration
+@pytest.mark.filterwarnings(
+    "ignore:'force_all_finite' was renamed",
+)
 @pytest.mark.parametrize(
     ("task", "expected_type"),
     [("classification", LGBMClassifier), ("regression", LGBMRegressor)],

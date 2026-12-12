@@ -44,6 +44,9 @@ class RecordingFeatures(TransformerMixin, BaseEstimator):
 
 
 @pytest.mark.integration
+@pytest.mark.filterwarnings(
+    "ignore:'force_all_finite' was renamed",
+)
 @pytest.mark.parametrize("target_transform", ["none", "log1p"])
 def test_regression_early_stopping_refits_and_serializes(
     regression_use_case: UseCase,
@@ -81,6 +84,9 @@ def test_regression_early_stopping_refits_and_serializes(
 
 
 @pytest.mark.integration
+@pytest.mark.filterwarnings(
+    "ignore:'force_all_finite' was renamed",
+)
 @pytest.mark.parametrize("method", ["sigmoid", "isotonic"])
 def test_calibration_splits_stopping_metadata_per_fold(
     binary_use_case: UseCase,
@@ -136,6 +142,9 @@ def test_calibration_splits_stopping_metadata_per_fold(
 
 
 @pytest.mark.integration
+@pytest.mark.filterwarnings(
+    "ignore:'force_all_finite' was renamed",
+)
 @pytest.mark.parametrize("strategy", ["temporal", "group_random"])
 def test_calibration_keeps_inner_stopping_within_temporal_or_group_folds(
     binary_use_case: UseCase,
@@ -199,6 +208,9 @@ def test_calibration_keeps_inner_stopping_within_temporal_or_group_folds(
 
 
 @pytest.mark.integration
+@pytest.mark.filterwarnings(
+    "ignore:'force_all_finite' was renamed",
+)
 def test_parallel_calibration_preserves_fold_iterations(
     binary_use_case: UseCase,
     temporal_sample_training_df: pd.DataFrame,
@@ -232,6 +244,9 @@ def test_parallel_calibration_preserves_fold_iterations(
 
 
 @pytest.mark.unit
+@pytest.mark.filterwarnings(
+    "ignore:'force_all_finite' was renamed",
+)
 @pytest.mark.parametrize(
     "params",
     [{"metric": "auc"}, {"boosting_type": "dart"}, {"early_stopping_round": 3}],
@@ -256,6 +271,9 @@ def test_early_stopping_rejects_conflicting_parameters(
 
 
 @pytest.mark.integration
+@pytest.mark.filterwarnings(
+    "ignore:'force_all_finite' was renamed",
+)
 @pytest.mark.parametrize("enabled", [True, False])
 def test_training_uses_or_disables_early_stopping(
     binary_use_case: UseCase,
@@ -268,13 +286,17 @@ def test_training_uses_or_disables_early_stopping(
     frame = pd.concat([temporal_sample_training_df] * 14, ignore_index=True)
     config = TrainingConfig(
         model=ModelConfig(
-            "lgbm",
-            {"n_estimators": 20, "verbosity": -1},
-            EarlyStoppingConfig(enabled=enabled, stopping_rounds=3),
+            model_alias="lgbm",
+            model_params={"n_estimators": 20, "verbosity": -1},
+            early_stopping=EarlyStoppingConfig(enabled=enabled, stopping_rounds=3),
         )
     )
     result = train_model(
-        case, config, frame.iloc[:100], frame.iloc[100:120], frame.iloc[120:]
+        use_case=case,
+        config=config,
+        fit_df=frame.iloc[:100],
+        validation_df=frame.iloc[100:120],
+        test_df=frame.iloc[120:],
     )
     assert result.model_config["n_estimators"] == 20
     assert result.early_stopping["enabled"] is enabled
@@ -290,6 +312,9 @@ def test_training_uses_or_disables_early_stopping(
 
 
 @pytest.mark.integration
+@pytest.mark.filterwarnings(
+    "ignore:'force_all_finite' was renamed",
+)
 def test_tuning_selects_iterations_inside_each_fold(
     regression_use_case: UseCase,
     regression_data_factory: Callable[[int], pd.DataFrame],
@@ -328,6 +353,9 @@ def test_tuning_selects_iterations_inside_each_fold(
 
 
 @pytest.mark.integration
+@pytest.mark.filterwarnings(
+    "ignore:'force_all_finite' was renamed",
+)
 def test_inner_preprocessing_excludes_stopping_rows(
     regression_use_case: UseCase,
 ) -> None:
@@ -360,6 +388,9 @@ def test_inner_preprocessing_excludes_stopping_rows(
 
 
 @pytest.mark.integration
+@pytest.mark.filterwarnings(
+    "ignore:'force_all_finite' was renamed",
+)
 def test_stopping_uses_inner_fitted_target_transform(
     regression_use_case: UseCase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -402,6 +433,9 @@ def test_stopping_uses_inner_fitted_target_transform(
 
 
 @pytest.mark.integration
+@pytest.mark.filterwarnings(
+    "ignore:'force_all_finite' was renamed",
+)
 def test_multiclass_early_stopping(
     multiclass_use_case: UseCase,
     multiclass_data_factory: Callable[..., pd.DataFrame],
@@ -428,6 +462,9 @@ def test_multiclass_early_stopping(
 
 
 @pytest.mark.integration
+@pytest.mark.filterwarnings(
+    "ignore:'force_all_finite' was renamed",
+)
 def test_inner_selection_zero_fills_categories_missing_from_training(
     regression_use_case: UseCase,
 ) -> None:
@@ -473,6 +510,9 @@ def test_inner_selection_zero_fills_categories_missing_from_training(
 
 
 @pytest.mark.integration
+@pytest.mark.filterwarnings(
+    "ignore:'force_all_finite' was renamed",
+)
 def test_calibrated_feature_selection_retains_fold_pipelines(
     binary_use_case: UseCase,
     temporal_sample_training_df: pd.DataFrame,

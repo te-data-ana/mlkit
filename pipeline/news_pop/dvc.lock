@@ -8,16 +8,16 @@ stages:
     deps:
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit
       hash: md5
-      md5: 705a231896dae4a64bb74f28e7d77152.dir
-      size: 419038
-      nfiles: 61
+      md5: c4121fea8cf03360248d77a9b874755b.dir
+      size: 442047
+      nfiles: 62
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d92b51d0a9634074a466d006b7af1d1
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
       size: 1044
     - path: use_cases/src/use_cases/news_pop
       hash: md5
@@ -26,8 +26,8 @@ stages:
       nfiles: 2
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/news_pop/params.yaml:
         dataset_id: 332
@@ -54,16 +54,16 @@ stages:
       size: 6680358
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit
       hash: md5
-      md5: 705a231896dae4a64bb74f28e7d77152.dir
-      size: 419038
-      nfiles: 61
+      md5: c4121fea8cf03360248d77a9b874755b.dir
+      size: 442047
+      nfiles: 62
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d92b51d0a9634074a466d006b7af1d1
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
       size: 1044
     - path: use_cases/src/use_cases/news_pop
       hash: md5
@@ -72,8 +72,8 @@ stages:
       nfiles: 2
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/news_pop/params.yaml:
         random_state: 42
@@ -101,16 +101,16 @@ stages:
       nfiles: 5
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit
       hash: md5
-      md5: 705a231896dae4a64bb74f28e7d77152.dir
-      size: 419038
-      nfiles: 61
+      md5: c4121fea8cf03360248d77a9b874755b.dir
+      size: 442047
+      nfiles: 62
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d92b51d0a9634074a466d006b7af1d1
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
       size: 1044
     - path: use_cases/src/use_cases/news_pop
       hash: md5
@@ -119,8 +119,8 @@ stages:
       nfiles: 2
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/news_pop/params.yaml:
         calibration:
@@ -132,9 +132,13 @@ stages:
           threshold: 0.0
           n_repeats: 5
         model:
-          model_alias: rf
+          model_alias: lgbm
           model_params:
-            n_estimators: 100
+            n_estimators: 2000
+            verbosity: -1
+          early_stopping:
+            enabled: true
+            stopping_rounds: 50
         preprocessing:
           numeric_impute_strategy: median
           categorical_impute_strategy: most_frequent
@@ -166,18 +170,18 @@ stages:
     outs:
     - path: data/news_pop/manifests
       hash: md5
-      md5: e1af646a993dcb4463964edb9d6760c7.dir
-      size: 482
-      nfiles: 1
+      md5: 840dca7258e510b65cb0ffe8847e6d93.dir
+      size: 964
+      nfiles: 2
   batch_predict:
     cmd: DATA_DIR=$PWD/data/news_pop uv run mlkit batch-predict --use_case
       news_pop --input_dataset splits/random-42_test.parquet --output_dataset
-      predictions/news_pop_rf_random-42 --model_manifest
-      manifests/news_pop-rf-random-42.json
+      predictions/news_pop_lgbm_random-42 --model_manifest
+      manifests/news_pop-lgbm-random-42.json
     deps:
-    - path: data/news_pop/manifests/news_pop-rf-random-42.json
+    - path: data/news_pop/manifests/news_pop-lgbm-random-42.json
       hash: md5
-      md5: 2ad36f8bd4310eea04a3af4feea04b65
+      md5: c777ea2aa504bc99132e4f0d2c23ea73
       size: 482
     - path: data/news_pop/splits/random-42_test.parquet
       hash: md5
@@ -185,16 +189,16 @@ stages:
       size: 809151
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit
       hash: md5
-      md5: 705a231896dae4a64bb74f28e7d77152.dir
-      size: 419038
-      nfiles: 61
+      md5: c4121fea8cf03360248d77a9b874755b.dir
+      size: 442047
+      nfiles: 62
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d92b51d0a9634074a466d006b7af1d1
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
       size: 1044
     - path: use_cases/src/use_cases/news_pop
       hash: md5
@@ -203,16 +207,16 @@ stages:
       nfiles: 2
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/news_pop/params.yaml:
-        model.model_alias: rf
+        model.model_alias: lgbm
         split.name: random-42
         use_case: news_pop
     outs:
     - path: data/news_pop/predictions
       hash: md5
-      md5: ee550134713e1965214cfd5729d31a11.dir
-      size: 848058
-      nfiles: 1
+      md5: c142ec15fe816630419a52050f73d728.dir
+      size: 1696116
+      nfiles: 2

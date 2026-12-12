@@ -78,13 +78,18 @@ semantics, monitoring, outputs and limitations, and the
 
 | Use case | Task | What it illustrates |
 | --- | --- | --- |
+| [Bicycle rental](pipeline/bikerent/README.md) | Regression | Hourly rental count prediction and temporal monitoring |
 | [Customer churn](pipeline/churn/README.md) | Binary classification | Temporal workflow with synthetic reference dates |
 | [Concrete](pipeline/concrete/README.md) | Regression | Concrete strength prediction and regression monitoring |
 | [Diabetes](pipeline/diabetes/README.md) | Binary classification | Health indicators and batch monitoring |
 | [IoT network](pipeline/iot_network/README.md) | 12-class classification | Network traffic classification |
 | [Mushroom](pipeline/mushroom/README.md) | Binary classification | Categorical and nullable features |
+| [News popularity](pipeline/news_pop/README.md) | Regression | Online share-count prediction and batch monitoring |
+| [Parkinson's telemonitoring](pipeline/parkinsons/README.md) | Regression | Subject-group splits for repeated health measurements |
 | [Phishing](pipeline/phishing/README.md) | Binary classification | URL-feature classification |
+| [Garment productivity](pipeline/productivity/README.md) | Regression | Team productivity prediction with temporal monitoring |
 | [Students](pipeline/students/README.md) | 3-class classification | Academic outcome classification |
+| [Wine quality](pipeline/winequal/README.md) | Regression | Physicochemical features and rounded quality scores |
 
 These are demonstrations, not decision systems. The case guides document
 dataset attribution, privacy considerations and specific safety limitations.

@@ -26,6 +26,9 @@ from mlkit.use_cases import UseCase
 
 
 @pytest.mark.integration
+@pytest.mark.filterwarnings(
+    "ignore:'force_all_finite' was renamed",
+)
 @pytest.mark.parametrize("task", ["classification", "regression"])
 def test_lightgbm_search_space_produces_fittable_parameters(task: str) -> None:
     study = optuna.create_study(sampler=optuna.samplers.RandomSampler(seed=7))

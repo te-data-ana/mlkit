@@ -7,17 +7,17 @@ stages:
     deps:
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit
       hash: md5
-      md5: 6330a98be7318b10e4ce49c8735fcc25.dir
-      size: 409909
-      nfiles: 61
+      md5: c4121fea8cf03360248d77a9b874755b.dir
+      size: 442047
+      nfiles: 62
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d217553d0fb32481bea70823dc3644d
-      size: 826
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
+      size: 1044
     - path: use_cases/src/use_cases/bikerent
       hash: md5
       md5: 2c4b0355e4e19c63687a8437dfcdbcb8.dir
@@ -25,8 +25,8 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/bikerent/params.yaml:
         dataset_id: 275
@@ -53,17 +53,17 @@ stages:
       size: 99905
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit
       hash: md5
-      md5: 6330a98be7318b10e4ce49c8735fcc25.dir
-      size: 409909
-      nfiles: 61
+      md5: c4121fea8cf03360248d77a9b874755b.dir
+      size: 442047
+      nfiles: 62
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d217553d0fb32481bea70823dc3644d
-      size: 826
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
+      size: 1044
     - path: use_cases/src/use_cases/bikerent
       hash: md5
       md5: 2c4b0355e4e19c63687a8437dfcdbcb8.dir
@@ -71,8 +71,8 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/bikerent/params.yaml:
         random_state: 42
@@ -100,17 +100,17 @@ stages:
       nfiles: 5
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit
       hash: md5
-      md5: 6330a98be7318b10e4ce49c8735fcc25.dir
-      size: 409909
-      nfiles: 61
+      md5: c4121fea8cf03360248d77a9b874755b.dir
+      size: 442047
+      nfiles: 62
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d217553d0fb32481bea70823dc3644d
-      size: 826
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
+      size: 1044
     - path: use_cases/src/use_cases/bikerent
       hash: md5
       md5: 2c4b0355e4e19c63687a8437dfcdbcb8.dir
@@ -118,8 +118,8 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/bikerent/params.yaml:
         calibration:
@@ -131,9 +131,13 @@ stages:
           threshold: 0.0
           n_repeats: 5
         model:
-          model_alias: rf
+          model_alias: lgbm
           model_params:
-            n_estimators: 200
+            n_estimators: 2000
+            verbosity: -1
+          early_stopping:
+            enabled: true
+            stopping_rounds: 50
         preprocessing:
           numeric_impute_strategy: median
           categorical_impute_strategy: most_frequent
@@ -165,18 +169,18 @@ stages:
     outs:
     - path: data/bikerent/manifests
       hash: md5
-      md5: 90bd96439eb730a344957aad534fa9df.dir
-      size: 1816
-      nfiles: 4
+      md5: 9a89b550aa3bfa50cdad74aabc8a10bc.dir
+      size: 2270
+      nfiles: 5
   batch_predict:
     cmd: DATA_DIR=$PWD/data/bikerent uv run mlkit batch-predict --use_case
       bikerent --input_dataset splits/temporal-50-10-20-20_test.parquet
-      --output_dataset predictions/bikerent_rf_temporal-50-10-20-20
-      --model_manifest manifests/bikerent-rf-temporal-50-10-20-20.json
+      --output_dataset predictions/bikerent_lgbm_temporal-50-10-20-20
+      --model_manifest manifests/bikerent-lgbm-temporal-50-10-20-20.json
     deps:
-    - path: data/bikerent/manifests/bikerent-rf-temporal-50-10-20-20.json
+    - path: data/bikerent/manifests/bikerent-lgbm-temporal-50-10-20-20.json
       hash: md5
-      md5: 2605bed6cda57f53c10d47b8e9f50973
+      md5: f1a49a95f1a0374631a25ea166030819
       size: 454
     - path: data/bikerent/splits/temporal-50-10-20-20_test.parquet
       hash: md5
@@ -184,17 +188,17 @@ stages:
       size: 29205
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit
       hash: md5
-      md5: 6330a98be7318b10e4ce49c8735fcc25.dir
-      size: 409909
-      nfiles: 61
+      md5: c4121fea8cf03360248d77a9b874755b.dir
+      size: 442047
+      nfiles: 62
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d217553d0fb32481bea70823dc3644d
-      size: 826
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
+      size: 1044
     - path: use_cases/src/use_cases/bikerent
       hash: md5
       md5: 2c4b0355e4e19c63687a8437dfcdbcb8.dir
@@ -202,16 +206,16 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/bikerent/params.yaml:
-        model.model_alias: rf
+        model.model_alias: lgbm
         split.name: temporal-50-10-20-20
         use_case: bikerent
     outs:
     - path: data/bikerent/predictions
       hash: md5
-      md5: 398af61d9b3b72339bd968989b6b641e.dir
-      size: 416515
-      nfiles: 21
+      md5: c329933614ee0c698e9995d62a505f2c.dir
+      size: 536370
+      nfiles: 27

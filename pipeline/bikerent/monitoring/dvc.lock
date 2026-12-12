@@ -4,13 +4,13 @@ stages:
     cmd: DATA_DIR=$PWD/data/bikerent LOGGING_DIR=$PWD/data/bikerent/api_logs
       LOG_FEATURES=True uv run python -m mlkit.serving.serve_samples --use_case
       bikerent --input_parquet splits/temporal-50-10-20-20_monitoring.parquet
-      --model_manifest manifests/bikerent-rf-temporal-50-10-20-20.json
+      --model_manifest manifests/bikerent-lgbm-temporal-50-10-20-20.json
       --sample_size 1000 --random_state 42 --monitoring_random_state inherit
       --drop_columns cnt
     deps:
-    - path: data/bikerent/manifests/bikerent-rf-temporal-50-10-20-20.json
+    - path: data/bikerent/manifests/bikerent-lgbm-temporal-50-10-20-20.json
       hash: md5
-      md5: 2605bed6cda57f53c10d47b8e9f50973
+      md5: f1a49a95f1a0374631a25ea166030819
       size: 454
     - path: data/bikerent/splits/temporal-50-10-20-20_monitoring.parquet
       hash: md5
@@ -18,17 +18,17 @@ stages:
       size: 29276
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit
       hash: md5
-      md5: 6330a98be7318b10e4ce49c8735fcc25.dir
-      size: 409909
-      nfiles: 61
+      md5: c4121fea8cf03360248d77a9b874755b.dir
+      size: 442047
+      nfiles: 62
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d217553d0fb32481bea70823dc3644d
-      size: 826
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
+      size: 1044
     - path: use_cases/src/use_cases/bikerent
       hash: md5
       md5: 2c4b0355e4e19c63687a8437dfcdbcb8.dir
@@ -36,11 +36,11 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/bikerent/params.yaml:
-        model.model_alias: rf
+        model.model_alias: lgbm
         random_state: 42
         seeds.monitoring: inherit
         split.name: temporal-50-10-20-20
@@ -48,8 +48,8 @@ stages:
     outs:
     - path: data/bikerent/api_logs
       hash: md5
-      md5: 7d621aad9383fdfdf8c04a953fa05061.dir
-      size: 1191093
+      md5: dbc7979f6dc2bd23b2e6882b75c615d8.dir
+      size: 1587590
       nfiles: 1
   ingest_prediction_logs:
     cmd: DATA_DIR=$PWD/data/bikerent LOGGING_DIR=$PWD/data/bikerent/api_logs uv
@@ -58,22 +58,22 @@ stages:
     deps:
     - path: data/bikerent/api_logs
       hash: md5
-      md5: 7d621aad9383fdfdf8c04a953fa05061.dir
-      size: 1191093
+      md5: dbc7979f6dc2bd23b2e6882b75c615d8.dir
+      size: 1587590
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit/data
       hash: md5
-      md5: d581bed4ea6ecb9031382a6889fefb64.dir
-      size: 51901
+      md5: bd4ff011d5be42c980d5bad970ce783f.dir
+      size: 57315
       nfiles: 10
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d217553d0fb32481bea70823dc3644d
-      size: 826
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
+      size: 1044
     - path: use_cases/src/use_cases/bikerent
       hash: md5
       md5: 2c4b0355e4e19c63687a8437dfcdbcb8.dir
@@ -81,8 +81,8 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/bikerent/params.yaml:
         monitoring.analysis_dataset: api_predictions
@@ -90,8 +90,8 @@ stages:
     outs:
     - path: data/bikerent/api_predictions
       hash: md5
-      md5: 1645771edb8ac055b1253a4326760484.dir
-      size: 228553
+      md5: 75c60af204e6b4e5a591fb1ff5228cbe.dir
+      size: 279617
       nfiles: 5
   ingest_error_logs:
     cmd: DATA_DIR=$PWD/data/bikerent LOGGING_DIR=$PWD/data/bikerent/api_logs uv
@@ -99,22 +99,22 @@ stages:
     deps:
     - path: data/bikerent/api_logs
       hash: md5
-      md5: 7d621aad9383fdfdf8c04a953fa05061.dir
-      size: 1191093
+      md5: dbc7979f6dc2bd23b2e6882b75c615d8.dir
+      size: 1587590
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit/data
       hash: md5
-      md5: d581bed4ea6ecb9031382a6889fefb64.dir
-      size: 51901
+      md5: bd4ff011d5be42c980d5bad970ce783f.dir
+      size: 57315
       nfiles: 10
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d217553d0fb32481bea70823dc3644d
-      size: 826
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
+      size: 1044
     - path: use_cases/src/use_cases/bikerent
       hash: md5
       md5: 2c4b0355e4e19c63687a8437dfcdbcb8.dir
@@ -122,8 +122,8 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/bikerent/params.yaml:
         monitoring.error_dataset: api_errors
@@ -136,13 +136,13 @@ stages:
       nfiles: 0
   monitor:
     cmd: DATA_DIR=$PWD/data/bikerent uv run mlkit monitor --use_case bikerent
-      --reference_dataset predictions//bikerent_rf_temporal-50-10-20-20
+      --reference_dataset predictions//bikerent_lgbm_temporal-50-10-20-20
       --analysis_dataset api_predictions --error_dataset api_errors
       --source_reference batch --source_analysis api --model_manifest
-      manifests/bikerent-rf-temporal-50-10-20-20.json --output_dir
-      data/bikerent/monitoring/bikerent_rf_temporal-50-10-20-20
+      manifests/bikerent-lgbm-temporal-50-10-20-20.json --output_dir
+      data/bikerent/monitoring/bikerent_lgbm_temporal-50-10-20-20
       --mlflow_experiment_name bikerent-monitoring --run_name
-      bikerent_rf_temporal-50-10-20-20
+      bikerent_lgbm_temporal-50-10-20-20
     deps:
     - path: data/bikerent/api_errors
       hash: md5
@@ -151,31 +151,31 @@ stages:
       nfiles: 0
     - path: data/bikerent/api_predictions
       hash: md5
-      md5: 1645771edb8ac055b1253a4326760484.dir
-      size: 228553
+      md5: 75c60af204e6b4e5a591fb1ff5228cbe.dir
+      size: 279617
       nfiles: 5
-    - path: data/bikerent/manifests/bikerent-rf-temporal-50-10-20-20.json
+    - path: data/bikerent/manifests/bikerent-lgbm-temporal-50-10-20-20.json
       hash: md5
-      md5: 2605bed6cda57f53c10d47b8e9f50973
+      md5: f1a49a95f1a0374631a25ea166030819
       size: 454
-    - path: data/bikerent/predictions/bikerent_rf_temporal-50-10-20-20
+    - path: data/bikerent/predictions/bikerent_lgbm_temporal-50-10-20-20
       hash: md5
-      md5: ff3a1d0eb49b210de9959697d9daf8ba.dir
-      size: 119287
+      md5: d64689dab3e4897577cb46bcca89a875.dir
+      size: 119855
       nfiles: 6
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit
       hash: md5
-      md5: 6330a98be7318b10e4ce49c8735fcc25.dir
-      size: 409909
-      nfiles: 61
+      md5: c4121fea8cf03360248d77a9b874755b.dir
+      size: 442047
+      nfiles: 62
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d217553d0fb32481bea70823dc3644d
-      size: 826
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
+      size: 1044
     - path: use_cases/src/use_cases/bikerent
       hash: md5
       md5: 2c4b0355e4e19c63687a8437dfcdbcb8.dir
@@ -183,11 +183,11 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/bikerent/params.yaml:
-        model.model_alias: rf
+        model.model_alias: lgbm
         monitoring:
           reference_dataset: predictions
           analysis_dataset: api_predictions
@@ -197,8 +197,8 @@ stages:
         split.name: temporal-50-10-20-20
         use_case: bikerent
     outs:
-    - path: data/bikerent/monitoring/bikerent_rf_temporal-50-10-20-20
+    - path: data/bikerent/monitoring/bikerent_lgbm_temporal-50-10-20-20
       hash: md5
-      md5: 0d2f872bbd7c90261a1cb344fe7cb07b.dir
-      size: 1478
+      md5: 4a0a21da91c3f7d65b323912ab7ee3e9.dir
+      size: 1455
       nfiles: 1
