@@ -173,6 +173,11 @@ class TrainingTracker:
             }
         )
         mlflow.log_metric(f"tuning_cv_{result.metric}", result.best_score)
+        if result.early_stopping_best_iterations is not None:
+            mlflow.log_param(
+                "tuning_early_stopping_best_iterations",
+                json.dumps(result.early_stopping_best_iterations),
+            )
 
     def log_documentation(
         self,
@@ -222,6 +227,11 @@ class TrainingTracker:
                 "training": {
                     "task": use_case.task,
                     "model": result.model_config,
+                    **(
+                        {"early_stopping": result.early_stopping}
+                        if result.early_stopping is not None
+                        else {}
+                    ),
                     **(
                         {
                             "target_transform": target_transform_facts(
@@ -396,6 +406,8 @@ def log_experiment_result(
     mlflow.log_params(seeds)
     # log model and its hyper-parameters
     mlflow.log_params(result.model_config)
+    if result.early_stopping is not None:
+        mlflow.log_param("lightgbm_early_stopping", json.dumps(result.early_stopping))
     # log use_case tags
     use_case_tags = {
         "use_case_name": use_case.name,
@@ -514,6 +526,17 @@ def log_experiment_result(
         trusted_types.append("mlkit.training.features._SelectedPreprocessor")
     if config.target_transform.name != "none":
         trusted_types.append("mlkit.models.target_transform.TargetTransformer")
+    if config.model.model_alias == "lgbm":
+        trusted_types.extend(
+            [
+                "collections.OrderedDict",
+                "lightgbm.basic.Booster",
+                "lightgbm.sklearn.LGBMClassifier",
+                "lightgbm.sklearn.LGBMRegressor",
+            ]
+        )
+        if config.model.early_stopping.enabled:
+            trusted_types.append("mlkit.training.early_stopping.EarlyStoppingPipeline")
     model_info = mlflow.sklearn.log_model(
         result.trained_pipeline,
         name="model",

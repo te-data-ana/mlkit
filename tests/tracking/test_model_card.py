@@ -27,6 +27,7 @@ def test_model_card_renders_training_facts(binary_use_case, config_factory) -> N
         feature_names_out=["feature_a", "feature_b"],
         threshold=0.42,
         threshold_data="validation split",
+        early_stopping=None,
     )
     context = ModelCardContext(
         use_case=binary_use_case,
@@ -48,6 +49,29 @@ def test_model_card_renders_training_facts(binary_use_case, config_factory) -> N
     assert "| Model Version | Not registered |" in card
     assert "MLflow Run End" not in card
     assert "## Target Transformation" not in card
+    result.early_stopping = {
+        "enabled": True,
+        "fits": [
+            {
+                "stopping_rounds": 50,
+                "n_estimators_cap": 100,
+                "stopping_metric": "binary_logloss",
+                "best_iteration": 12,
+                "refit_iterations": 11,
+            },
+            {
+                "stopping_rounds": 50,
+                "n_estimators_cap": 100,
+                "stopping_metric": "binary_logloss",
+                "best_iteration": 15,
+                "refit_iterations": 15,
+            },
+        ],
+    }
+    stopping_card = ModelCardBuilder().build(config=config_factory(), context=context)
+    assert "| Estimator Cap | 100 |" in stopping_card
+    assert "| Selected Iterations | 12, 15 |" in stopping_card
+    assert "| Fitted Iterations | 11, 15 |" in stopping_card
 
     decision = {
         "candidate_score": 0.9,
@@ -88,6 +112,7 @@ def test_multiclass_card_describes_argmax(multiclass_use_case, config_factory) -
         feature_names_out=["feature"],
         threshold=None,
         threshold_data="N/A",
+        early_stopping=None,
     )
     context = ModelCardContext(
         use_case=multiclass_use_case,
@@ -121,6 +146,7 @@ def test_target_transform_card_escapes_custom_paths(regression_use_case) -> None
         feature_names_out=["feature"],
         threshold=None,
         threshold_data="N/A",
+        early_stopping=None,
     )
     context = ModelCardContext(
         use_case=regression_use_case,

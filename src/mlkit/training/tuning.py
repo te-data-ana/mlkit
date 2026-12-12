@@ -20,6 +20,7 @@ from mlkit.models import (
     create_model,
 )
 from mlkit.training.cross_validation import make_cv_splits
+from mlkit.training.early_stopping import stopping_metadata, with_early_stopping
 from mlkit.training.features import select_feature_columns
 from mlkit.use_cases import UseCase
 
@@ -36,6 +37,7 @@ class TuningResult:
     n_trials: int
     n_splits: int
     time_column: str | None
+    early_stopping_best_iterations: tuple[int, ...] | None = None
 
 
 def _align_decision_scores(
@@ -223,6 +225,7 @@ def optimize_hyperparameters(
     def objective(trial: optuna.Trial) -> float:
         trial_params = _suggest_parameters(trial, search_space)
         fold_scores: list[float] = []
+        best_iterations: list[int] = []
         for train_indices, validation_indices in folds:
             model, _ = create_model(
                 task=use_case.task,
@@ -242,10 +245,24 @@ def optimize_hyperparameters(
             fold_validation_features = train_features.iloc[validation_indices]
             fold_train_targets = train_df.iloc[train_indices][target_column]
             fold_validation_targets = train_df.iloc[validation_indices][target_column]
-            pipeline.fit(
-                X=fold_train_features,
-                y=fold_train_targets,
-            )
+            if alias == "lgbm" and config.model.early_stopping.enabled:
+                pipeline = with_early_stopping(
+                    pipeline=pipeline,
+                    use_case=use_case,
+                    config=config.model.early_stopping,
+                    random_state=config.training_seed,
+                )
+                pipeline.fit(
+                    X=fold_train_features,
+                    y=fold_train_targets,
+                    split_metadata=stopping_metadata(
+                        use_case=use_case,
+                        data=train_df.iloc[train_indices],
+                    ),
+                )
+                best_iterations.append(pipeline.early_stopping_info_["best_iteration"])
+            else:
+                pipeline.fit(X=fold_train_features, y=fold_train_targets)
             fold_scores.append(
                 score_fold(
                     pipeline=pipeline,
@@ -253,6 +270,8 @@ def optimize_hyperparameters(
                     targets=fold_validation_targets,
                 )
             )
+        if best_iterations:
+            trial.set_user_attr("early_stopping_best_iterations", best_iterations)
         return float(np.mean(fold_scores))
 
     logger.info(
@@ -284,4 +303,9 @@ def optimize_hyperparameters(
         n_trials=tuning.n_trials,
         n_splits=tuning.n_splits,
         time_column=time_column,
+        early_stopping_best_iterations=(
+            tuple(study.best_trial.user_attrs["early_stopping_best_iterations"])
+            if "early_stopping_best_iterations" in study.best_trial.user_attrs
+            else None
+        ),
     )

@@ -5,14 +5,14 @@ stages:
       LOGGING_DIR=$PWD/data/productivity/api_logs LOG_FEATURES=True uv run
       python -m mlkit.serving.serve_samples --use_case productivity
       --input_parquet splits/temporal-70-10-10-10_monitoring.parquet
-      --model_manifest manifests/productivity-rf-temporal-70-10-10-10.json
+      --model_manifest manifests/productivity-lgbm-temporal-70-10-10-10.json
       --sample_size 100 --random_state 42 --monitoring_random_state inherit
       --drop_columns actual_productivity
     deps:
     - path:
-        data/productivity/manifests/productivity-rf-temporal-70-10-10-10.json
+        data/productivity/manifests/productivity-lgbm-temporal-70-10-10-10.json
       hash: md5
-      md5: 106aa571b85891d05c8596c444c24a34
+      md5: bcae1a805556a44814916a436cbee08c
       size: 478
     - path: data/productivity/splits/temporal-70-10-10-10_monitoring.parquet
       hash: md5
@@ -20,16 +20,16 @@ stages:
       size: 11367
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit
       hash: md5
-      md5: 8836bcdaae5934b717dfec5bd502e5f8.dir
-      size: 419127
-      nfiles: 61
+      md5: c4121fea8cf03360248d77a9b874755b.dir
+      size: 442047
+      nfiles: 62
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d92b51d0a9634074a466d006b7af1d1
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
       size: 1044
     - path: use_cases/src/use_cases/productivity
       hash: md5
@@ -38,11 +38,11 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/productivity/params.yaml:
-        model.model_alias: rf
+        model.model_alias: lgbm
         random_state: 42
         seeds.monitoring: inherit
         split.name: temporal-70-10-10-10
@@ -50,8 +50,8 @@ stages:
     outs:
     - path: data/productivity/api_logs
       hash: md5
-      md5: 80e812af371c472b69cee4d23854178c.dir
-      size: 47580
+      md5: 52f9610f4caaa47d06582865e28f6208.dir
+      size: 95079
       nfiles: 1
   ingest_prediction_logs:
     cmd: DATA_DIR=$PWD/data/productivity
@@ -61,13 +61,13 @@ stages:
     deps:
     - path: data/productivity/api_logs
       hash: md5
-      md5: 80e812af371c472b69cee4d23854178c.dir
-      size: 47580
+      md5: 52f9610f4caaa47d06582865e28f6208.dir
+      size: 95079
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit/data
       hash: md5
       md5: bd4ff011d5be42c980d5bad970ce783f.dir
@@ -75,7 +75,7 @@ stages:
       nfiles: 10
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d92b51d0a9634074a466d006b7af1d1
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
       size: 1044
     - path: use_cases/src/use_cases/productivity
       hash: md5
@@ -84,8 +84,8 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/productivity/params.yaml:
         monitoring.analysis_dataset: api_predictions
@@ -93,8 +93,8 @@ stages:
     outs:
     - path: data/productivity/api_predictions
       hash: md5
-      md5: c23dc210234d401aea3a35ef0b6c2bc9.dir
-      size: 18968
+      md5: 22412227bcee9a367b3979b4e3720853.dir
+      size: 24504
       nfiles: 1
   ingest_error_logs:
     cmd: DATA_DIR=$PWD/data/productivity
@@ -103,13 +103,13 @@ stages:
     deps:
     - path: data/productivity/api_logs
       hash: md5
-      md5: 80e812af371c472b69cee4d23854178c.dir
-      size: 47580
+      md5: 52f9610f4caaa47d06582865e28f6208.dir
+      size: 95079
       nfiles: 1
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit/data
       hash: md5
       md5: bd4ff011d5be42c980d5bad970ce783f.dir
@@ -117,7 +117,7 @@ stages:
       nfiles: 10
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d92b51d0a9634074a466d006b7af1d1
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
       size: 1044
     - path: use_cases/src/use_cases/productivity
       hash: md5
@@ -126,8 +126,8 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/productivity/params.yaml:
         monitoring.error_dataset: api_errors
@@ -141,13 +141,13 @@ stages:
   monitor:
     cmd: DATA_DIR=$PWD/data/productivity uv run mlkit monitor --use_case
       productivity --reference_dataset
-      predictions/productivity_rf_temporal-70-10-10-10 --analysis_dataset
+      predictions/productivity_lgbm_temporal-70-10-10-10 --analysis_dataset
       api_predictions --error_dataset api_errors --source_reference batch
       --source_analysis api --model_manifest
-      manifests/productivity-rf-temporal-70-10-10-10.json --output_dir
-      data/productivity/monitoring/productivity_rf_temporal-70-10-10-10
+      manifests/productivity-lgbm-temporal-70-10-10-10.json --output_dir
+      data/productivity/monitoring/productivity_lgbm_temporal-70-10-10-10
       --mlflow_experiment_name productivity-monitoring --run_name
-      productivity_rf_temporal-70-10-10-10
+      productivity_lgbm_temporal-70-10-10-10
     deps:
     - path: data/productivity/api_errors
       hash: md5
@@ -156,31 +156,31 @@ stages:
       nfiles: 0
     - path: data/productivity/api_predictions
       hash: md5
-      md5: c23dc210234d401aea3a35ef0b6c2bc9.dir
-      size: 18968
+      md5: 22412227bcee9a367b3979b4e3720853.dir
+      size: 24504
       nfiles: 1
     - path:
-        data/productivity/manifests/productivity-rf-temporal-70-10-10-10.json
+        data/productivity/manifests/productivity-lgbm-temporal-70-10-10-10.json
       hash: md5
-      md5: 106aa571b85891d05c8596c444c24a34
+      md5: bcae1a805556a44814916a436cbee08c
       size: 478
-    - path: data/productivity/predictions/productivity_rf_temporal-70-10-10-10
+    - path: data/productivity/predictions/productivity_lgbm_temporal-70-10-10-10
       hash: md5
-      md5: 57a854211bfe241eb88b823262fef423.dir
+      md5: 242fca1b2383a819fd328484b1715baf.dir
       size: 24366
       nfiles: 2
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit
       hash: md5
-      md5: 8836bcdaae5934b717dfec5bd502e5f8.dir
-      size: 419127
-      nfiles: 61
+      md5: c4121fea8cf03360248d77a9b874755b.dir
+      size: 442047
+      nfiles: 62
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d92b51d0a9634074a466d006b7af1d1
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
       size: 1044
     - path: use_cases/src/use_cases/productivity
       hash: md5
@@ -189,11 +189,11 @@ stages:
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/productivity/params.yaml:
-        model.model_alias: rf
+        model.model_alias: lgbm
         monitoring:
           reference_dataset: predictions
           analysis_dataset: api_predictions
@@ -203,8 +203,8 @@ stages:
         split.name: temporal-70-10-10-10
         use_case: productivity
     outs:
-    - path: data/productivity/monitoring/productivity_rf_temporal-70-10-10-10
+    - path: data/productivity/monitoring/productivity_lgbm_temporal-70-10-10-10
       hash: md5
-      md5: f170e4632209f1bb2031f36d5cf864c8.dir
-      size: 614
+      md5: 9f63eec2ef2f315c5cc5c57e5b6947e0.dir
+      size: 611
       nfiles: 1

@@ -5,6 +5,7 @@ import yaml
 
 from mlkit.config.schemas import (
     CalibrationConfig,
+    EarlyStoppingConfig,
     FeatureSelectionConfig,
     ModelConfig,
     PreprocessingConfig,
@@ -102,7 +103,10 @@ def load_config(
     from mlkit.models.catalog import MODEL_CATALOG
 
     model_section = _section(raw, "model")
-    model = ModelConfig(**model_section)
+    model_values = dict(model_section)
+    early_stopping = _section(model_values, "early_stopping")
+    model_values["early_stopping"] = EarlyStoppingConfig(**early_stopping)
+    model = ModelConfig(**model_values)
     if model.model_alias not in MODEL_CATALOG:
         raise ValueError(f"Unknown model alias '{model.model_alias}'.")
     training = _section(raw, "training")

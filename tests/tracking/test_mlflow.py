@@ -19,6 +19,7 @@ from sklearn.calibration import CalibratedClassifierCV
 
 import mlkit.tracking.mlflow as tracking
 from mlkit.config.schemas import (
+    EarlyStoppingConfig,
     FeatureSelectionConfig,
     ModelConfig,
     ShapConfig,
@@ -154,6 +155,127 @@ def test_logged_target_transform_can_be_reloaded(
     )
     X = rows.iloc[16:].loc[:, list(regression_use_case.feature_columns)]
     np.testing.assert_allclose(reloaded.predict(X), result.trained_pipeline.predict(X))
+
+
+@pytest.mark.integration
+@pytest.mark.filterwarnings(
+    "ignore:'force_all_finite' was renamed",
+)
+def test_logged_early_stopping_model_can_be_reloaded(
+    tmp_path: Path,
+    regression_use_case: UseCase,
+    regression_data_factory: Callable[[int], pd.DataFrame],
+    sample_config_yaml: Path,
+    mlflow_test_setup: dict[str, object],
+) -> None:
+    rows = regression_data_factory(100)
+    config = TrainingConfig(
+        model=ModelConfig(
+            "lgbm",
+            {"n_estimators": 15, "verbosity": -1},
+            EarlyStoppingConfig(stopping_rounds=3),
+        ),
+        target_transform=TargetTransformConfig(name="log1p"),
+    )
+    result = train_model(
+        use_case=regression_use_case,
+        config=config,
+        fit_df=rows.iloc[:70],
+        validation_df=rows.iloc[70:85],
+        test_df=rows.iloc[85:],
+    )
+    experiment_id = tracking.setup_local_experiment(
+        experiment_name="early-stopping",
+        tracking_uri=str(mlflow_test_setup["tracking_uri"]),
+        artifact_dir=tmp_path / "artifacts",
+    )
+    with mlflow.start_run(experiment_id=experiment_id) as run:
+        info = tracking.log_experiment_result(
+            use_case=regression_use_case,
+            result=result,
+            config=config,
+            config_file_path=sample_config_yaml,
+        )
+        tracker = tracking.TrainingTracker(
+            run.info.run_id, "early-test", run.info.start_time
+        )
+        tracker.log_documentation(
+            use_case=regression_use_case,
+            config=config,
+            result=result,
+            split_metadata={"split_strategy": "random"},
+            model_info=info,
+            model_name="early-model",
+            model_version=None,
+            promotion_decision={},
+            manifest_path=None,
+        )
+        restored = mlflow.sklearn.load_model(info.model_uri)
+    client = MlflowClient(tracking_uri=str(mlflow_test_setup["tracking_uri"]))
+    logged = json.loads(
+        client.get_run(run.info.run_id).data.params["lightgbm_early_stopping"]
+    )
+    assert logged == result.early_stopping
+    facts = Path(
+        client.download_artifacts(run.info.run_id, "documentation/training_facts.json")
+    )
+    assert json.loads(facts.read_text())["training"]["early_stopping"] == logged
+    X = rows.iloc[85:].loc[:, list(regression_use_case.feature_columns)]
+    np.testing.assert_allclose(restored.predict(X), result.trained_pipeline.predict(X))
+
+
+@pytest.mark.integration
+@pytest.mark.filterwarnings(
+    "ignore:'force_all_finite' was renamed",
+)
+@pytest.mark.parametrize(
+    ("enabled", "method"), [(False, "none"), (True, "sigmoid"), (True, "isotonic")]
+)
+def test_logged_lightgbm_classifier_can_be_reloaded(
+    tmp_path: Path,
+    binary_use_case: UseCase,
+    temporal_sample_training_df: pd.DataFrame,
+    sample_config_yaml: Path,
+    mlflow_test_setup: dict[str, object],
+    enabled: bool,
+    method: str,
+) -> None:
+    use_case = replace(
+        binary_use_case, split_strategy="stratified_random", time_column=None
+    )
+    rows = pd.concat([temporal_sample_training_df] * 16, ignore_index=True)
+    config = TrainingConfig(
+        model=ModelConfig(
+            "lgbm",
+            {"n_estimators": 10, "verbosity": -1},
+            EarlyStoppingConfig(enabled=enabled, stopping_rounds=3),
+        )
+    )
+    result = train_model(
+        use_case=use_case,
+        config=config,
+        fit_df=rows.iloc[:120],
+        validation_df=rows.iloc[120:140],
+        test_df=rows.iloc[140:],
+        calibration_method=method,
+    )
+    experiment_id = tracking.setup_local_experiment(
+        experiment_name="lightgbm-classifier",
+        tracking_uri=str(mlflow_test_setup["tracking_uri"]),
+        artifact_dir=tmp_path / "artifacts",
+    )
+    with mlflow.start_run(experiment_id=experiment_id):
+        info = tracking.log_experiment_result(
+            use_case=use_case,
+            result=result,
+            config=config,
+            config_file_path=sample_config_yaml,
+        )
+        restored = mlflow.sklearn.load_model(info.model_uri)
+    X = rows.iloc[140:].loc[:, list(use_case.feature_columns)]
+    np.testing.assert_allclose(
+        restored.predict_proba(X), result.trained_pipeline.predict_proba(X)
+    )
 
 
 @pytest.mark.integration
@@ -492,8 +614,10 @@ def test_log_experiment_result_logs_metrics_parameters_model_and_artifacts(
     mock_log_model = MagicMock()
     mock_log_artifact = MagicMock()
     mock_log_figure = MagicMock()
+    mock_log_param = MagicMock()
 
     monkeypatch.setattr(tracking.mlflow, "log_metrics", mock_log_metrics)
+    monkeypatch.setattr(tracking.mlflow, "log_param", mock_log_param)
     monkeypatch.setattr(tracking.mlflow, "log_params", mock_log_params)
     monkeypatch.setattr(tracking.mlflow, "set_tags", mock_set_tags)
     monkeypatch.setattr(tracking.mlflow.sklearn, "log_model", mock_log_model)
@@ -502,6 +626,10 @@ def test_log_experiment_result_logs_metrics_parameters_model_and_artifacts(
     monkeypatch.setattr(tracking.mlflow, "log_figure", mock_log_figure)
 
     mock_training_result.model_config["random_state"] = 42
+    mock_training_result.early_stopping = {
+        "enabled": True,
+        "fits": [{"n_estimators_cap": 100, "best_iteration": 12}],
+    }
     config = config_factory()
     config = replace(
         config,
@@ -518,6 +646,10 @@ def test_log_experiment_result_logs_metrics_parameters_model_and_artifacts(
     )
 
     mock_log_metrics.assert_called_once()
+    mock_log_param.assert_any_call(
+        "lightgbm_early_stopping",
+        json.dumps(mock_training_result.early_stopping),
+    )
     assert mock_log_params.call_count > 5
     logged_parameters = {
         name for call in mock_log_params.call_args_list for name in call.args[0]

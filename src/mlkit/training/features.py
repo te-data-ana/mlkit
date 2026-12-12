@@ -142,10 +142,14 @@ class _SelectedPreprocessor(TransformerMixin, BaseEstimator):
     """
 
     def __init__(
-        self, preprocessor: BaseEstimator, feature_names: tuple[str, ...]
+        self,
+        preprocessor: BaseEstimator,
+        feature_names: tuple[str, ...],
+        allow_missing: bool = False,
     ) -> None:
         self.preprocessor = preprocessor
         self.feature_names = feature_names
+        self.allow_missing = allow_missing
 
     def fit(self, X: pd.DataFrame, y: object = None) -> Self:
         self.preprocessor_ = clone(self.preprocessor).fit(X, y)
@@ -153,16 +157,25 @@ class _SelectedPreprocessor(TransformerMixin, BaseEstimator):
         if len(set(names)) != len(names):
             raise ValueError("Transformed feature names must be unique.")
         missing = [name for name in self.feature_names if name not in names]
-        if missing:
+        if missing and not self.allow_missing:
             raise ValueError(
                 f"Selected transformed features missing after fit: {', '.join(missing)}."
             )
-        self.indices_ = [names.index(name) for name in self.feature_names]
+        self.indices_ = [
+            names.index(name) if name in names else -1 for name in self.feature_names
+        ]
         return self
 
     def transform(self, X: pd.DataFrame) -> np.ndarray:
         check_is_fitted(self, "indices_")
-        return self.preprocessor_.transform(X)[:, self.indices_]
+        transformed = self.preprocessor_.transform(X)
+        if not self.allow_missing:
+            return transformed[:, self.indices_]
+        result = np.zeros((len(X), len(self.indices_)), dtype=transformed.dtype)
+        for output, index in enumerate(self.indices_):
+            if index >= 0:
+                result[:, output] = transformed[:, index]
+        return result
 
     def get_feature_names_out(self, input_features: object = None) -> np.ndarray:
         check_is_fitted(self, "indices_")

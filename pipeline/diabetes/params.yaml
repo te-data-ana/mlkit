@@ -16,9 +16,13 @@ split:
   monitoring_fraction: 0.1
 
 model:
-  model_alias: lr
+  model_alias: lgbm
   model_params:
-    max_iter: 200
+    n_estimators: 2000
+    verbosity: -1
+  early_stopping:
+    enabled: true
+    stopping_rounds: 50
 
 preprocessing:
   numeric_impute_strategy: median

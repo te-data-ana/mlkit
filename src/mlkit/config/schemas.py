@@ -5,10 +5,27 @@ from typing import Any
 from mlkit.config.seeds import resolve_seed, validate_seed
 
 
+@dataclass(frozen=True)
+class EarlyStoppingConfig:
+    """Controls LightGBM's inner-holdout early stopping."""
+
+    enabled: bool = True
+    stopping_rounds: int = 50
+
+    def __post_init__(self) -> None:
+        if type(self.enabled) is not bool:
+            raise TypeError("model.early_stopping.enabled must be a boolean.")
+        if type(self.stopping_rounds) is not int or self.stopping_rounds < 1:
+            raise ValueError(
+                "model.early_stopping.stopping_rounds must be a positive integer."
+            )
+
+
 @dataclass
 class ModelConfig:
     model_alias: str
     model_params: dict[str, Any]
+    early_stopping: EarlyStoppingConfig = field(default_factory=EarlyStoppingConfig)
 
     def __post_init__(self) -> None:
         """Validate model configuration."""
@@ -16,6 +33,8 @@ class ModelConfig:
             raise ValueError("model_alias must be provided as a string.")
         if not isinstance(self.model_params, dict):
             raise TypeError("model_params must be a dictionary.")
+        if not isinstance(self.early_stopping, EarlyStoppingConfig):
+            raise TypeError("model.early_stopping must be an EarlyStoppingConfig.")
 
 
 @dataclass

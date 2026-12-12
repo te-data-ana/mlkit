@@ -9,16 +9,16 @@ stages:
     deps:
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit
       hash: md5
-      md5: 8836bcdaae5934b717dfec5bd502e5f8.dir
-      size: 419127
-      nfiles: 61
+      md5: c4121fea8cf03360248d77a9b874755b.dir
+      size: 442047
+      nfiles: 62
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d92b51d0a9634074a466d006b7af1d1
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
       size: 1044
     - path: use_cases/src/use_cases/parkinsons
       hash: md5
@@ -27,8 +27,8 @@ stages:
       nfiles: 2
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/parkinsons/params.yaml:
         dataset_id: 189
@@ -55,16 +55,16 @@ stages:
       size: 539863
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit
       hash: md5
-      md5: 8836bcdaae5934b717dfec5bd502e5f8.dir
-      size: 419127
-      nfiles: 61
+      md5: c4121fea8cf03360248d77a9b874755b.dir
+      size: 442047
+      nfiles: 62
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d92b51d0a9634074a466d006b7af1d1
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
       size: 1044
     - path: use_cases/src/use_cases/parkinsons
       hash: md5
@@ -73,8 +73,8 @@ stages:
       nfiles: 2
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/parkinsons/params.yaml:
         random_state: 42
@@ -102,16 +102,16 @@ stages:
       nfiles: 5
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit
       hash: md5
-      md5: 8836bcdaae5934b717dfec5bd502e5f8.dir
-      size: 419127
-      nfiles: 61
+      md5: c4121fea8cf03360248d77a9b874755b.dir
+      size: 442047
+      nfiles: 62
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d92b51d0a9634074a466d006b7af1d1
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
       size: 1044
     - path: use_cases/src/use_cases/parkinsons
       hash: md5
@@ -120,8 +120,8 @@ stages:
       nfiles: 2
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/parkinsons/params.yaml:
         calibration:
@@ -133,9 +133,13 @@ stages:
           threshold: 0.0
           n_repeats: 5
         model:
-          model_alias: rf
+          model_alias: lgbm
           model_params:
-            n_estimators: 100
+            n_estimators: 2000
+            verbosity: -1
+          early_stopping:
+            enabled: true
+            stopping_rounds: 50
         preprocessing:
           numeric_impute_strategy: median
           categorical_impute_strategy: most_frequent
@@ -167,18 +171,18 @@ stages:
     outs:
     - path: data/parkinsons/manifests
       hash: md5
-      md5: 9ddd27d934dfe6ab9f19673c91dfab94.dir
-      size: 466
-      nfiles: 1
+      md5: a27e38b163ca117bba12c0e035e4c564.dir
+      size: 932
+      nfiles: 2
   batch_predict:
     cmd: DATA_DIR=$PWD/data/parkinsons uv run mlkit batch-predict --use_case
       parkinsons --input_dataset splits/group-random-42_test.parquet
-      --output_dataset predictions/parkinsons_rf_group-random-42
-      --model_manifest manifests/parkinsons-rf-group-random-42.json
+      --output_dataset predictions/parkinsons_lgbm_group-random-42
+      --model_manifest manifests/parkinsons-lgbm-group-random-42.json
     deps:
-    - path: data/parkinsons/manifests/parkinsons-rf-group-random-42.json
+    - path: data/parkinsons/manifests/parkinsons-lgbm-group-random-42.json
       hash: md5
-      md5: 072c40acec887e106949be5705e0c10d
+      md5: 67a8e9b432e41fa5a9e7ef46f9dd9d4e
       size: 466
     - path: data/parkinsons/splits/group-random-42_test.parquet
       hash: md5
@@ -186,16 +190,16 @@ stages:
       size: 85350
     - path: pyproject.toml
       hash: md5
-      md5: d4375a0d29033409b2e2789f3af4eb2b
-      size: 2497
+      md5: dcd00bbac675702b2891ab7b46f75457
+      size: 2593
     - path: src/mlkit
       hash: md5
-      md5: 8836bcdaae5934b717dfec5bd502e5f8.dir
-      size: 419127
-      nfiles: 61
+      md5: c4121fea8cf03360248d77a9b874755b.dir
+      size: 442047
+      nfiles: 62
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4d92b51d0a9634074a466d006b7af1d1
+      md5: 9e4f2f6a73afd1d426cfc2f628b6411f
       size: 1044
     - path: use_cases/src/use_cases/parkinsons
       hash: md5
@@ -204,16 +208,16 @@ stages:
       nfiles: 2
     - path: uv.lock
       hash: md5
-      md5: 6ac0e17e554a876c9f3842b22ac78092
-      size: 407152
+      md5: 58e7fe2de5b4bd35dd87917031e4b14b
+      size: 406895
     params:
       pipeline/parkinsons/params.yaml:
-        model.model_alias: rf
+        model.model_alias: lgbm
         split.name: group-random-42
         use_case: parkinsons
     outs:
     - path: data/parkinsons/predictions
       hash: md5
-      md5: 63e23f6e000a8d4ebcbc04611231bb21.dir
-      size: 91784
-      nfiles: 1
+      md5: cc015ff59cc37a4db4ddef5827ffcb9d.dir
+      size: 178408
+      nfiles: 2

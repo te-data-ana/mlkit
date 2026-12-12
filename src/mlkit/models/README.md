@@ -32,6 +32,7 @@ An alias unsupported for the selected task is rejected:
 | `et` | Extra Trees | Extra Trees |
 | `rf` | Random forest | Random forest |
 | `hgb` | Histogram gradient boosting | Histogram gradient boosting |
+| `lgbm` | LightGBM classifier | LightGBM regressor |
 
 `lsvm` and `svm` classifiers require sigmoid or isotonic calibration for
 probability predictions. See
@@ -40,6 +41,9 @@ calibration, cross-validation, and resource controls.
 
 Each entry defines task-specific defaults and, where available, an `Optuna`
 search space. Models use the final pipeline step `model`.
+LightGBM early stopping is enabled by default during MLkit training; see
+[training](../training/README.md#lightgbm-early-stopping) for configuration
+and data-splitting behavior.
 
 ## Feature diagnostics
 

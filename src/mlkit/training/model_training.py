@@ -27,6 +27,11 @@ from mlkit.models import (
     create_model,
 )
 from mlkit.training.cross_validation import make_cv_splits
+from mlkit.training.early_stopping import (
+    EarlyStoppingPipeline,
+    stopping_metadata,
+    with_early_stopping,
+)
 from mlkit.training.features import (
     FeatureSelection,
     aggregate_fold_importances,
@@ -73,17 +78,22 @@ def fit_estimator(
         df=train_df, feature_columns=use_case.feature_columns, data_name="Training"
     )
     y_train = train_df[use_case.target_column]
+    fit_params = (
+        {"split_metadata": stopping_metadata(use_case, data=train_df)}
+        if isinstance(estimator, EarlyStoppingPipeline)
+        else {}
+    )
     if use_case.task == "regression":
         if method != "none":
             raise ValueError("Probability calibration is not supported for regression.")
-        return estimator.fit(X_train, y_train)
+        return estimator.fit(X_train, y_train, **fit_params)
     if method == "none":
         if not hasattr(estimator, "predict_proba"):
             raise ValueError(
                 f"Classifier '{estimator.__class__.__name__}' does not expose "
                 "predict_proba; set calibration_method to 'sigmoid' or 'isotonic'."
             )
-        return estimator.fit(X_train, y_train)
+        return estimator.fit(X_train, y_train, **fit_params)
     if method not in {"sigmoid", "isotonic"}:
         raise ValueError(
             "Calibration method must be one of 'none', 'sigmoid', or 'isotonic'."
@@ -95,7 +105,7 @@ def fit_estimator(
         estimator=estimator, method=method, cv=splits, ensemble=True, n_jobs=n_jobs
     )
     with parallel_backend("loky", inner_max_num_threads=1):
-        return calibrated.fit(X_train, y_train)
+        return calibrated.fit(X_train, y_train, **fit_params)
 
 
 @dataclass
@@ -113,6 +123,7 @@ class TrainingResult:
     feature_selection: FeatureSelection | None = None
     fold_importances: list[FeatureImportance] | None = None
     excluded_features: tuple[str, ...] = ()
+    early_stopping: dict[str, Any] | None = None
 
 
 def train_model(
@@ -218,6 +229,13 @@ def train_model(
             cat_impute_strategy=config.preprocessing.categorical_impute_strategy,
             target_transform=config.target_transform,
         )
+        if config.model.model_alias == "lgbm" and config.model.early_stopping.enabled:
+            model_pipeline = with_early_stopping(
+                pipeline=model_pipeline,
+                use_case=use_case,
+                config=config.model.early_stopping,
+                random_state=config.training_seed,
+            )
         feature_selection = None
         fold_importances = None
         excluded_features: tuple[str, ...] = ()
@@ -314,6 +332,18 @@ def train_model(
             if isinstance(trained_model, CalibratedClassifierCV)
             else trained_model
         )
+        stopping_info = None
+        if config.model.model_alias == "lgbm":
+            stopping_info = {"enabled": config.model.early_stopping.enabled}
+            if config.model.early_stopping.enabled:
+                stopping_pipelines = (
+                    [fold.estimator for fold in trained_model.calibrated_classifiers_]
+                    if isinstance(trained_model, CalibratedClassifierCV)
+                    else [trained_model]
+                )
+                stopping_info["fits"] = [
+                    pipeline.early_stopping_info_ for pipeline in stopping_pipelines
+                ]
         feature_names_out = (
             fitted_base_pipeline.named_steps["preprocessor"]
             .get_feature_names_out()
@@ -382,6 +412,7 @@ def train_model(
             feature_selection=feature_selection,
             fold_importances=fold_importances,
             excluded_features=excluded_features,
+            early_stopping=stopping_info,
         )
     except Exception:
         logger.exception(

@@ -1,4 +1,5 @@
 import logging
+import warnings
 from dataclasses import replace
 from pathlib import Path
 from typing import Literal
@@ -83,6 +84,13 @@ def run_training_job(
     # Load and establish all required configurations
     configure_logging()
     logger = logging.getLogger(__name__)
+
+    warnings.filterwarnings(
+        "ignore",
+        message=r"'force_all_finite' was renamed to 'ensure_all_finite'",
+        category=FutureWarning,
+        module=r"sklearn\.utils\.deprecation",
+    )
 
     settings = settings or RuntimeSettings()
     resolved_split_dir = (

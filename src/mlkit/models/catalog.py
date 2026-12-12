@@ -1,5 +1,6 @@
 from typing import Any, NotRequired, TypedDict
 
+from lightgbm import LGBMClassifier, LGBMRegressor
 from sklearn.base import BaseEstimator
 from sklearn.discriminant_analysis import (
     LinearDiscriminantAnalysis,
@@ -338,14 +339,14 @@ MODEL_CATALOG: dict[str, dict[str, ModelCatalogEntry]] = {
             "estimator": HistGradientBoostingClassifier,
             "default_params": {},
             "search_space": {
-                "max_iter": {"type": "int", "low": 50, "high": 500},
+                "max_iter": {"type": "int", "low": 100, "high": 1000},
                 "learning_rate": {
                     "type": "float",
                     "low": 0.01,
                     "high": 0.3,
                     "log": True,
                 },
-                "max_leaf_nodes": {"type": "int", "low": 16, "high": 64},
+                "max_leaf_nodes": {"type": "int", "low": 8, "high": 128},
                 "l2_regularization": {
                     "type": "float",
                     "low": 1e-8,
@@ -358,15 +359,63 @@ MODEL_CATALOG: dict[str, dict[str, ModelCatalogEntry]] = {
             "estimator": HistGradientBoostingRegressor,
             "default_params": {},
             "search_space": {
-                "max_iter": {"type": "int", "low": 50, "high": 500},
+                "max_iter": {"type": "int", "low": 100, "high": 1000},
                 "learning_rate": {
                     "type": "float",
                     "low": 0.01,
                     "high": 0.3,
                     "log": True,
                 },
-                "max_leaf_nodes": {"type": "int", "low": 16, "high": 64},
+                "max_leaf_nodes": {"type": "int", "low": 8, "high": 128},
                 "l2_regularization": {
+                    "type": "float",
+                    "low": 1e-8,
+                    "high": 10.0,
+                    "log": True,
+                },
+            },
+        },
+    },
+    "lgbm": {
+        "classification": {
+            "estimator": LGBMClassifier,
+            "supports_n_jobs": True,
+            "default_params": {"n_estimators": 5000, "subsample_freq": 1},
+            "search_space": {
+                "learning_rate": {
+                    "type": "float",
+                    "low": 0.01,
+                    "high": 0.3,
+                    "log": True,
+                },
+                "num_leaves": {"type": "int", "low": 8, "high": 256, "log": True},
+                "min_child_samples": {"type": "int", "low": 5, "high": 100},
+                "colsample_bytree": {"type": "float", "low": 0.5, "high": 1.0},
+                "subsample": {"type": "float", "low": 0.5, "high": 1.0},
+                "reg_lambda": {
+                    "type": "float",
+                    "low": 1e-8,
+                    "high": 10.0,
+                    "log": True,
+                },
+            },
+        },
+        "regression": {
+            "estimator": LGBMRegressor,
+            "supports_n_jobs": True,
+            "default_params": {"n_estimators": 5000, "subsample_freq": 1},
+            "search_space": {
+                "learning_rate": {
+                    "type": "float",
+                    "low": 0.01,
+                    "high": 0.3,
+                    "log": True,
+                },
+                "num_leaves": {"type": "int", "low": 8, "high": 64, "log": True},
+                "min_child_samples": {"type": "int", "low": 5, "high": 100},
+                "colsample_bytree": {"type": "float", "low": 0.5, "high": 1.0},
+                "subsample": {"type": "float", "low": 0.5, "high": 1.0},
+                "reg_lambda": {
                     "type": "float",
                     "low": 1e-8,
                     "high": 10.0,
