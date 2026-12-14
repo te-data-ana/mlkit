@@ -1,6 +1,6 @@
 # MLkit
 
-MLkit is a reusable toolkit for classification and regression workflows.
+MLkit is a reusable toolkit for classification, regression and forecasting workflows.
 As a portfolio project it demonstrates a practical approach to data science,
 ML engineering and MLOps. It brings use-case-specific data contracts together
 with shared tools for experimentation, model lifecycle management, inference
@@ -89,6 +89,7 @@ semantics, monitoring, outputs and limitations, and the
 | [Phishing](pipeline/phishing/README.md) | Binary classification | URL-feature classification |
 | [Garment productivity](pipeline/productivity/README.md) | Regression | Team productivity prediction with temporal monitoring |
 | [Students](pipeline/students/README.md) | 3-class classification | Academic outcome classification |
+| [Power consumption](pipeline/power_cons/README.md) | Forecasting | Day-ahead forecasts for three power-consumption series |
 | [Wine quality](pipeline/winequal/README.md) | Regression | Physicochemical features and rounded quality scores |
 
 These are demonstrations, not decision systems. The case guides document
@@ -101,6 +102,7 @@ dataset attribution, privacy considerations and specific safety limitations.
 | Acquire, validate and split data | [Data preparation](src/mlkit/data/README.md) |
 | Reproduce and compare experiments | [DVC pipelines](pipeline/README.md) |
 | Build, tune and evaluate models | [Models](src/mlkit/models/README.md), [training](src/mlkit/training/README.md), [evaluation](src/mlkit/evaluation/README.md) |
+| Forecast future series values | [Forecasting guide](docs/forecasting.md) |
 | Track runs and manage models | [MLflow, manifests and registry](src/mlkit/tracking/README.md) |
 | Generate predictions or serve an API | [Batch prediction and serving](src/mlkit/serving/README.md) |
 | Examine model and service behavior | [Monitoring](src/mlkit/monitoring/README.md) |

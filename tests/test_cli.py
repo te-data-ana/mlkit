@@ -71,6 +71,95 @@ def test_package_main_dispatches_train_command(monkeypatch) -> None:
     }
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("command", "module", "function", "arguments", "expected"),
+    [
+        (
+            "forecast-train",
+            "mlkit.train",
+            "train_forecasting_job",
+            [
+                "--config",
+                "config.yaml",
+                "--data",
+                "data.parquet",
+                "--manifest",
+                "manifest.json",
+            ],
+            (Path("config.yaml"), Path("data.parquet"), Path("manifest.json")),
+        ),
+        (
+            "forecast-predict",
+            "mlkit.batch_predict",
+            "predict_forecasting_job",
+            [
+                "--use-case",
+                "sample",
+                "--data",
+                "data.parquet",
+                "--manifest",
+                "manifest.json",
+                "--output",
+                "out.parquet",
+            ],
+            (
+                "sample",
+                Path("data.parquet"),
+                Path("manifest.json"),
+                Path("out.parquet"),
+            ),
+        ),
+    ],
+)
+def test_forecast_cli_dispatch(
+    monkeypatch,
+    command: str,
+    module: str,
+    function: str,
+    arguments: list[str],
+    expected: tuple,
+) -> None:
+    import mlkit
+
+    callback = Mock()
+    monkeypatch.setattr(importlib.import_module(module), function, callback)
+    mlkit.main([command, *arguments])
+    callback.assert_called_once_with(*expected)
+
+
+@pytest.mark.unit
+def test_forecast_prepare_cli_dispatch(monkeypatch, forecast_case) -> None:
+    import mlkit
+    import mlkit.data.uci
+    import mlkit.use_cases
+
+    fetch = Mock()
+    prepare = Mock()
+    monkeypatch.setattr(mlkit.data.uci, "fetch_uci_snapshot", fetch)
+    monkeypatch.setattr(mlkit.data.uci, "prepare_uci_forecasting_snapshot", prepare)
+    monkeypatch.setattr(
+        mlkit.use_cases, "get_forecasting_use_case", lambda name: forecast_case
+    )
+    mlkit.main(
+        [
+            "forecast-prepare",
+            "--use-case",
+            "sample",
+            "--snapshot-dir",
+            "raw",
+            "--output-path",
+            "data.parquet",
+        ]
+    )
+    fetch.assert_called_once_with(dataset_id=849, snapshot_dir=Path("raw"))
+    prepare.assert_called_once_with(
+        snapshot_dir=Path("raw"),
+        output_path=Path("data.parquet"),
+        use_case=forecast_case,
+    )
+
+
 @pytest.mark.smoke
 @pytest.mark.unit
 def test_package_main_prints_help_for_empty_args(capsys) -> None:

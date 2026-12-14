@@ -1,11 +1,15 @@
 import logging
+from pathlib import Path
 
+import mlflow
 import pandas as pd
 
 from mlkit.config import ServingSettings
+from mlkit.config.settings import RuntimeSettings
 from mlkit.data import validate_data
-from mlkit.serving import Predictor, load_model
-from mlkit.tracking import TrainingManifest
+from mlkit.serving import Predictor, load_forecast_model, load_model
+from mlkit.tracking import ForecastingManifest, TrainingManifest
+from mlkit.use_cases import get_forecasting_use_case
 from mlkit.use_cases.base import UseCase
 
 logger = logging.getLogger(__name__)
@@ -71,3 +75,34 @@ def run_batch_prediction(
     except Exception:
         logger.exception("Batch prediction failed.")
         raise
+
+
+def predict_forecasting_job(
+    use_case_name: str, data_path: Path, manifest_path: Path, output_path: Path
+) -> None:
+    """Load an exact forecast and predict from data available at its cutoff.
+
+    Args:
+        use_case_name: Name of the forecasting use case.
+        data_path: Path to input data.
+        manifest_path: Path to forecast manifest.
+        output_path: Path to save predictions.
+
+    Raises:
+        ValueError: If MLflow tracking URI is not configured.
+    """
+    settings = RuntimeSettings()
+    if settings.mlflow_tracking_uri is None:
+        raise ValueError("MLflow tracking URI is not configured.")
+    mlflow.set_tracking_uri(settings.mlflow_tracking_uri)
+
+    use_case = get_forecasting_use_case(name=use_case_name)
+    manifest = ForecastingManifest.read(manifest_path)
+    model = load_forecast_model(use_case=use_case, manifest=manifest)
+    cutoff = pd.Timestamp(manifest.training.cutoff)
+    df = pd.read_parquet(data_path)
+    history_df = df.loc[df[use_case.time_column] <= cutoff]
+
+    prediction = model.predict(history_df)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    prediction.to_parquet(output_path, index=False)

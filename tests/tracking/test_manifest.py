@@ -4,7 +4,15 @@ from pathlib import Path
 
 import pytest
 
-from mlkit.tracking.manifest import TrainingManifest
+from mlkit.tracking.manifest import (
+    ForecastingManifest,
+    LoggedModelReference,
+    ManifestForecast,
+    ManifestModel,
+    ManifestRun,
+    TrainingManifest,
+)
+from mlkit.use_cases import ForecastingUseCase
 
 
 @pytest.mark.unit
@@ -132,3 +140,149 @@ def test_manifest_rejects_missing_task_and_invalid_target_values(
     path.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(ValueError, match="target classes"):
         TrainingManifest.read(path)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("version", [None, 2])
+def test_forecasting_manifest_round_trip(
+    tmp_path: Path, version: int | None, forecast_case: ForecastingUseCase
+) -> None:
+    manifest = ForecastingManifest(
+        run=ManifestRun("run"),
+        model=ManifestModel(
+            use_case="sample",
+            model_name="sample-forecast-model",
+            model_version=version,
+            model_reference=LoggedModelReference("models:/id", "id"),
+        ),
+        training=ManifestForecast.from_use_case(
+            forecast_case, series_ids=("a", "b"), cutoff="2020-01-01T10:00:00"
+        ),
+    )
+    path = tmp_path / "manifest.json"
+    manifest.write(path)
+    assert ForecastingManifest.read(path) == manifest
+    payload = json.loads(path.read_text())
+    assert payload["model"]["version"] == version
+    assert payload["prediction"] == {
+        "task": "forecasting",
+        "series_column": "zone",
+        "time_column": "time",
+        "target_column": "target",
+        "frequency": "10min",
+        "horizon": 6,
+        "lags": [1, 6, 12],
+        "date_features": ["hour"],
+        "series_ids": ["a", "b"],
+        "cutoff": "2020-01-01T10:00:00",
+    }
+    assert json.loads(manifest.serialize()) == manifest.to_dict() == payload
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("values", [None, ()])
+def test_forecasting_snapshot_preserves_optional_sequences(
+    tmp_path: Path, forecast_case: ForecastingUseCase, values: tuple | None
+) -> None:
+    use_case = replace(forecast_case, lags=values, date_features=values)
+    training = ManifestForecast.from_use_case(
+        use_case, series_ids=("a",), cutoff="2020-01-01T00:00:00"
+    )
+    manifest = ForecastingManifest(
+        run=ManifestRun("run"),
+        model=ManifestModel(
+            use_case="sample",
+            model_name="sample-forecast-model",
+            model_version=None,
+            model_reference=LoggedModelReference("models:/id", "id"),
+        ),
+        training=training,
+    )
+    path = tmp_path / "manifest.json"
+    manifest.write(path)
+    assert ForecastingManifest.read(path).training == training
+    assert training.lags == training.date_features == values
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("section", "key", "value"),
+    [
+        ("root", "run_id", ""),
+        ("model", "name", None),
+        ("model", "version", "1"),
+        ("model", "version", 0),
+        ("model", "uri", "models:/other"),
+        ("prediction", "task", "regression"),
+        ("prediction", "series_column", ""),
+        ("prediction", "time_column", "zone"),
+        ("prediction", "frequency", "ME"),
+        ("prediction", "frequency", "-1h"),
+        ("prediction", "horizon", True),
+        ("prediction", "horizon", 0),
+        ("prediction", "lags", [1, 0]),
+        ("prediction", "lags", [True]),
+        ("prediction", "lags", "1"),
+        ("prediction", "date_features", [1]),
+        ("prediction", "date_features", "hour"),
+        ("prediction", "series_ids", []),
+        ("prediction", "series_ids", ["a", "a"]),
+        ("prediction", "cutoff", "NaT"),
+        ("prediction", "cutoff", "2020-01-01T00:00:00+00:00"),
+    ],
+)
+def test_forecasting_manifest_rejects_invalid_data(
+    tmp_path: Path,
+    forecast_case: ForecastingUseCase,
+    section: str,
+    key: str,
+    value: object,
+) -> None:
+    payload = {
+        "run_id": "run",
+        "use_case": "sample",
+        "model": {
+            "name": "sample-forecast-model",
+            "version": None,
+            "uri": "models:/id",
+            "id": "id",
+        },
+        "prediction": ManifestForecast.from_use_case(
+            use_case=forecast_case,
+            series_ids=("a",),
+            cutoff="2020-01-01T00:00:00",
+        ).to_dict(),
+    }
+    target = payload if section == "root" else payload[section]
+    target[key] = value
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises((TypeError, ValueError)):
+        ForecastingManifest.read(path)
+
+
+@pytest.mark.unit
+def test_forecast_manifest_rejects_missing_and_invalid_snapshot_on_write(
+    tmp_path: Path, forecast_case: ForecastingUseCase
+) -> None:
+    training = ManifestForecast.from_use_case(
+        forecast_case, series_ids=("a",), cutoff="2020-01-01T00:00:00"
+    )
+    manifest = ForecastingManifest(
+        run=ManifestRun("run"),
+        model=ManifestModel(
+            use_case="sample",
+            model_name="sample-forecast-model",
+            model_version=None,
+            model_reference=LoggedModelReference("models:/id", "id"),
+        ),
+        training=training,
+    )
+    with pytest.raises(ValueError, match="horizon"):
+        replace(manifest, training=replace(training, horizon=0)).serialize()
+    payload = manifest.to_dict()
+    del payload["prediction"]["lags"]
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="prediction fields"):
+        ForecastingManifest.read(path)

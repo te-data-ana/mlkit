@@ -1,13 +1,19 @@
+import hashlib
+import json
 import logging
 import warnings
 from dataclasses import replace
 from pathlib import Path
 from typing import Literal
 
+import pandas as pd
+import yaml
+
 from mlkit.config import (
     configure_logging,
     load_config,
 )
+from mlkit.config.schemas import ForecastConfig
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data.splitting import load_and_validate_training_splits, load_split_metadata
 from mlkit.tracking import (
@@ -17,12 +23,21 @@ from mlkit.tracking import (
     log_shap_plots,
     training_run,
 )
+from mlkit.tracking.forecasting import log_forecast
+from mlkit.tracking.manifest import (
+    LoggedModelReference,
+    ManifestModel,
+    ManifestRun,
+    ManifestTraining,
+    TrainingManifest,
+)
 from mlkit.training import (
     TrainingResult,
     optimize_hyperparameters,
     train_model,
 )
-from mlkit.use_cases import get_use_case
+from mlkit.training.forecasting import ForecastingTrainingResult, train_forecast
+from mlkit.use_cases import get_forecasting_use_case, get_use_case
 
 
 def run_training_job(
@@ -383,9 +398,26 @@ def run_training_job(
                     model_name=model_name,
                     model_version=registered_model_version,
                     promotion_decision=promotion_decision_dict,
-                    manifest_path=manifest_file if write_manifest else None,
+                    # manifest_path=manifest_file if write_manifest else None,
                 )
-
+                if write_manifest:
+                    manifest = TrainingManifest(
+                        run=ManifestRun(run_id=run_id),
+                        model=ManifestModel(
+                            use_case=use_case.name,
+                            model_name=model_name,
+                            model_version=registered_model_version,
+                            model_reference=LoggedModelReference.from_model_info(
+                                model_info
+                            ),
+                        ),
+                        training=ManifestTraining.from_use_case(
+                            use_case=use_case,
+                            threshold=result.threshold,
+                        ),
+                    )
+                    text = manifest.serialize()
+                    tracker.stage_manifest(text=text, path=manifest_file)
                 if register_model:
                     registry.update_model_description(
                         model_name=model_name,
@@ -419,3 +451,71 @@ def run_training_job(
             config_file,
         )
         raise
+
+
+def train_forecasting_job(
+    config_path: Path, data_path: Path, manifest_path: Path
+) -> ForecastingTrainingResult:
+    """Train and log a forecast using a strict dedicated YAML configuration.
+
+    Args:
+        config_path: Path to YAML config.
+        data_path: Path to input data.
+        manifest_path: Path to manifest file.
+
+    Returns:
+        Fitted forecast and evaluation result.
+
+    Raises:
+        ValueError: If MLflow tracking URI is not configured.
+    """
+    settings = RuntimeSettings()
+    if settings.mlflow_tracking_uri is None:
+        raise ValueError("MLflow tracking URI is not configured.")
+
+    config = ForecastConfig.model_validate(
+        yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    )
+    use_case = get_forecasting_use_case(name=config.use_case)
+    df = pd.read_parquet(data_path)
+    result = train_forecast(
+        use_case=use_case,
+        df=df,
+        model_alias=config.model_alias,
+        model_params=config.model_params,
+        random_state=config.random_state,
+        n_jobs=config.n_jobs,
+    )
+
+    history_df = df.loc[df[use_case.time_column] <= result.cutoff]
+    with data_path.open("rb") as source:
+        digest = hashlib.file_digest(source, "sha256").hexdigest()
+    provenance = {
+        "prepared_sha256": digest,
+        "rows": len(df),
+        "first_timestamp": df[use_case.time_column].min().isoformat(),
+        "last_timestamp": df[use_case.time_column].max().isoformat(),
+        "validation_origins": sorted(
+            pd.Timestamp(value).isoformat()
+            for value in result.predictions.loc[
+                result.predictions["split"] == "validation", "origin"
+            ].unique()
+        ),
+        "test_origin": result.cutoff.isoformat(),
+    }
+    audit_path = data_path.with_suffix(".audit.json")
+    if audit_path.exists():
+        provenance["source_audit"] = json.loads(audit_path.read_text(encoding="utf-8"))
+
+    log_forecast(
+        use_case=use_case,
+        result=result,
+        history_df=history_df,
+        config_path=config_path,
+        tracking_uri=settings.mlflow_tracking_uri,
+        artifact_dir=settings.artifact_dir,
+        manifest_path=manifest_path,
+        register_model=config.register_model,
+        provenance=provenance,
+    )
+    return result

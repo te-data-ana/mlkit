@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["main"]
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 
 
 def _parse_boolean(value: str) -> bool:
@@ -574,6 +574,28 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="Directory for monitoring reports.",
     )
 
+    forecast_prepare = subparsers.add_parser(
+        "forecast-prepare", help="Fetch and prepare forecast data."
+    )
+    forecast_prepare.add_argument("--use-case", type=str)
+    forecast_prepare.add_argument("--snapshot-dir", type=Path, required=True)
+    forecast_prepare.add_argument("--output-path", type=Path, required=True)
+
+    forecast_train = subparsers.add_parser(
+        "forecast-train", help="Train and log a forecasting model."
+    )
+    forecast_train.add_argument("--config", type=Path, required=True)
+    forecast_train.add_argument("--data", type=Path, required=True)
+    forecast_train.add_argument("--manifest", type=Path, required=True)
+
+    forecast_predict = subparsers.add_parser(
+        "forecast-predict", help="Predict using an exact logged forecast model."
+    )
+    forecast_predict.add_argument("--use-case", required=True)
+    forecast_predict.add_argument("--data", type=Path, required=True)
+    forecast_predict.add_argument("--manifest", type=Path, required=True)
+    forecast_predict.add_argument("--output", type=Path, required=True)
+
     args = parser.parse_args(argv)
 
     if args.command is None:
@@ -589,6 +611,32 @@ def main(argv: Sequence[str] | None = None) -> None:
         )
     else:
         settings = RuntimeSettings()
+
+    if args.command == "forecast-prepare":
+        from .data.uci import fetch_uci_snapshot, prepare_uci_forecasting_snapshot
+        from .use_cases import get_forecasting_use_case
+
+        use_case = get_forecasting_use_case(args.use_case) if args.use_case else None
+
+        fetch_uci_snapshot(dataset_id=849, snapshot_dir=args.snapshot_dir)
+        prepare_uci_forecasting_snapshot(
+            snapshot_dir=args.snapshot_dir,
+            output_path=args.output_path,
+            use_case=use_case,
+        )
+        return
+
+    if args.command == "forecast-train":
+        from .train import train_forecasting_job
+
+        train_forecasting_job(args.config, args.data, args.manifest)
+        return
+
+    if args.command == "forecast-predict":
+        from .batch_predict import predict_forecasting_job
+
+        predict_forecasting_job(args.use_case, args.data, args.manifest, args.output)
+        return
 
     if args.command == "fetch-and-prepare-uci":
         from .data.uci import (

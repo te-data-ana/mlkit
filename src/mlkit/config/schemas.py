@@ -2,7 +2,21 @@ from dataclasses import dataclass, field
 from math import isfinite
 from typing import Any
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from mlkit.config.seeds import resolve_seed, validate_seed
+
+
+class ForecastConfig(BaseModel):
+    """Configuration for a forecast training job."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    use_case: str = Field(min_length=1)
+    model_alias: str = Field(min_length=1)
+    model_params: dict[str, Any] = Field(default_factory=dict)
+    random_state: int = 42
+    n_jobs: int = 1
+    register_model: bool = False
 
 
 @dataclass(frozen=True)
@@ -237,9 +251,9 @@ class TrainingConfig:
     model: ModelConfig
     use_case: str = ""
     split_name: str = "default"
+    random_state: int = 42
     n_jobs: int = 1
     register_model: bool = False
-    random_state: int = 26
     seed_overrides: TrainingSeedOverrides = field(default_factory=TrainingSeedOverrides)
     preprocessing: PreprocessingConfig = field(default_factory=PreprocessingConfig)
     target_transform: TargetTransformConfig = field(

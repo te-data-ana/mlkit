@@ -115,7 +115,6 @@ def test_logged_target_transform_can_be_reloaded(
             model_name="transform-model",
             model_version=None,
             promotion_decision={},
-            manifest_path=None,
         )
         reloaded = mlflow.sklearn.load_model(info.model_uri)
     client = MlflowClient(tracking_uri=str(mlflow_test_setup["tracking_uri"]))
@@ -208,7 +207,6 @@ def test_logged_early_stopping_model_can_be_reloaded(
             model_name="early-model",
             model_version=None,
             promotion_decision={},
-            manifest_path=None,
         )
         restored = mlflow.sklearn.load_model(info.model_uri)
     client = MlflowClient(tracking_uri=str(mlflow_test_setup["tracking_uri"]))
@@ -321,8 +319,9 @@ def test_training_run_logs_card_and_publishes_manifest(
             model_name="example",
             model_version=None,
             promotion_decision={},
-            manifest_path=manifest_path if write_manifest else None,
         )
+        if write_manifest:
+            tracker.stage_manifest(text="{}", path=manifest_path)
         assert not manifest_path.exists()
     client = MlflowClient(tracking_uri=tracking_uri)
     assert client.get_run(run_id).info.status == "FINISHED"
@@ -625,7 +624,7 @@ def test_log_experiment_result_logs_metrics_parameters_model_and_artifacts(
     monkeypatch.setattr(tracking.mlflow, "log_dict", MagicMock())
     monkeypatch.setattr(tracking.mlflow, "log_figure", mock_log_figure)
 
-    mock_training_result.model_config["random_state"] = 42
+    mock_training_result.model_config["random_state"] = 26
     mock_training_result.early_stopping = {
         "enabled": True,
         "fits": [{"n_estimators_cap": 100, "best_iteration": 12}],
@@ -659,8 +658,8 @@ def test_log_experiment_result_logs_metrics_parameters_model_and_artifacts(
         for call in mock_log_params.call_args_list
         for name, value in call.args[0].items()
     }
-    assert logged_parameter_values["training_random_state"] == 26
-    assert logged_parameter_values["random_state"] == 42
+    assert logged_parameter_values["training_random_state"] == 42
+    assert logged_parameter_values["random_state"] == 26
     assert logged_parameter_values["imputer_numeric"] == "mean"
     assert logged_parameter_values["calibration_method"] == "sigmoid"
     assert logged_parameter_values["class_selection_strategy"] == "max_f1"

@@ -1,6 +1,6 @@
 [project]
 name = "mlkit-use-cases"
-version = "0.6.0"
+version = "0.7.0"
 description = "Use-case-specific contracts and feature implementations for mlkit."
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -20,6 +20,9 @@ phishing = "use_cases.phishing:PHISHING_USE_CASE"
 productivity = "use_cases.productivity:PRODUCTIVITY_USE_CASE"
 students = "use_cases.students:STUDENTS_USE_CASE"
 winequal = "use_cases.winequal:WINEQUAL_USE_CASE"
+
+[project.entry-points."mlkit.forecasting_use_cases"]
+power_cons = "use_cases.power_cons:POWER_CONS_USE_CASE"
 
 [build-system]
 requires = ["uv_build>=0.12.10,<0.14.0"]

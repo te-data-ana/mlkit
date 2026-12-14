@@ -11,7 +11,7 @@ import pandas as pd
 
 from mlkit.data.deduplication import deduplicate_prepared_data
 from mlkit.data.ingestion import normalize_strings
-from mlkit.use_cases import UseCase
+from mlkit.use_cases import ForecastingUseCase, UseCase
 
 logger = logging.getLogger(__name__)
 
@@ -247,3 +247,81 @@ def parse_target_mappings(
             raise ValueError(f"Duplicate source value for target '{column}'.")
         mapping[source] = result
     return mappings
+
+
+def prepare_uci_forecasting_snapshot(
+    snapshot_dir: Path,
+    output_path: Path,
+    *,
+    use_case: ForecastingUseCase,
+) -> None:
+    """Audit and reshape an aligned UCI snapshot into a long format DataFrame containing
+    (multiple) target series with timestamps, ready for forecasting.
+
+    Args:
+        snapshot_dir: Directory with raw snapshot files.
+        output_path: Path to write the processed data.
+
+    Side effects:
+        Writes processed data and audit file.
+    """
+    features = pd.read_parquet(snapshot_dir / "features.parquet")
+    targets = pd.read_parquet(snapshot_dir / "targets.parquet")
+    if features.empty or len(features) != len(targets):
+        raise ValueError("Features and targets must be nonempty and aligned.")
+    features.columns = normalize_strings(features.columns)
+    targets.columns = normalize_strings(targets.columns)
+    series_column = use_case.series_column
+    time_column = use_case.time_column
+    target_column = use_case.target_column
+    if (
+        not features.columns.is_unique
+        or not targets.columns.is_unique
+        or time_column not in features
+    ):
+        raise ValueError("Snapshot has unexpected feature or target columns.")
+    times = pd.to_datetime(
+        features[time_column], format="%m/%d/%Y %H:%M", errors="raise"
+    )
+    if times.isna().any():
+        raise ValueError("Timestamps contain null values.")
+    grid = pd.date_range(times.min(), times.max(), freq=use_case.frequency)
+    audit = {
+        "source_rows": len(features),
+        "start": times.min().isoformat(),
+        "end": times.max().isoformat(),
+        "duplicate_timestamps": int(times.duplicated().sum()),
+        "missing_timestamps": len(grid.difference(pd.DatetimeIndex(times))),
+        "off_grid_timestamps": len(pd.DatetimeIndex(times).difference(grid)),
+        "out_of_order": int((times.diff().dropna() < pd.Timedelta(0)).sum()),
+    }
+    logger.info("Timestamp audit: %s", audit)
+    if any(
+        audit[key]
+        for key in (
+            "duplicate_timestamps",
+            "missing_timestamps",
+            "off_grid_timestamps",
+            "out_of_order",
+        )
+    ):
+        raise ValueError(f"Timestamps are irregular: {audit}")
+    wide = targets.loc[:, targets.columns].copy()
+    wide.insert(0, time_column, times.reset_index(drop=True))
+    result = wide.melt(
+        id_vars=time_column,
+        var_name=series_column,
+        value_name=target_column,
+    )
+    result[series_column] = result[series_column].map(
+        {
+            name: f"{series_column}_{number}"
+            for number, name in enumerate(targets.columns, 1)
+        }
+    )
+    result = use_case.validate(result)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    result.to_parquet(output_path, index=False)
+    output_path.with_suffix(".audit.json").write_text(
+        json.dumps(audit, indent=2) + "\n", encoding="utf-8"
+    )

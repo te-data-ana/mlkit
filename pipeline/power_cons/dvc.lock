@@ -1,0 +1,120 @@
+schema: '2.0'
+stages:
+  prepare:
+    cmd: uv run --extra datasets mlkit forecast-prepare --use-case power_cons
+      --snapshot-dir data/power_cons/raw/uci --output-path
+      data/power_cons/prepared.parquet
+    deps:
+    - path: pyproject.toml
+      hash: md5
+      md5: e91e61b415b2fcdc2fc84e8abe71651e
+      size: 2623
+    - path: src/mlkit
+      hash: md5
+      md5: d26baf7bab32c94679eb3181f2014208.dir
+      size: 485735
+      nfiles: 65
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 115a56f46628353948ea04ab0a10e53d
+      size: 1154
+    - path: use_cases/src/use_cases/power_cons
+      hash: md5
+      md5: 657207d5e804fe544eea507c55e4fded.dir
+      size: 490
+      nfiles: 1
+    - path: uv.lock
+      hash: md5
+      md5: 254317eab023d6d18ff784d95a8ec3f3
+      size: 411126
+    outs:
+    - path: data/power_cons/prepared.audit.json
+      hash: md5
+      md5: f2bd52f12dbcfa38a93b169df5f094c4
+      size: 198
+    - path: data/power_cons/prepared.parquet
+      hash: md5
+      md5: e3739da925f5f53b1423d82494930f49
+      size: 1504252
+    - path: data/power_cons/raw/uci
+      hash: md5
+      md5: b73b80554445086312a45450b9406671.dir
+      size: 1675923
+      nfiles: 4
+  train:
+    cmd: uv run mlkit forecast-train --config pipeline/power_cons/params.yaml
+      --data data/power_cons/prepared.parquet --manifest
+      data/power_cons/manifests/forecast.json
+    deps:
+    - path: data/power_cons/prepared.audit.json
+      hash: md5
+      md5: f2bd52f12dbcfa38a93b169df5f094c4
+      size: 198
+    - path: data/power_cons/prepared.parquet
+      hash: md5
+      md5: e3739da925f5f53b1423d82494930f49
+      size: 1504252
+    - path: pipeline/power_cons/params.yaml
+      hash: md5
+      md5: 336b525fba156ed673d35b39f9eb42d0
+      size: 138
+    - path: pyproject.toml
+      hash: md5
+      md5: e91e61b415b2fcdc2fc84e8abe71651e
+      size: 2623
+    - path: src/mlkit
+      hash: md5
+      md5: d26baf7bab32c94679eb3181f2014208.dir
+      size: 485735
+      nfiles: 65
+    - path: use_cases/src/use_cases/power_cons
+      hash: md5
+      md5: 657207d5e804fe544eea507c55e4fded.dir
+      size: 490
+      nfiles: 1
+    - path: uv.lock
+      hash: md5
+      md5: 254317eab023d6d18ff784d95a8ec3f3
+      size: 411126
+    outs:
+    - path: data/power_cons/manifests/forecast.json
+      hash: md5
+      md5: 6753c96e0c1cd7a9cbd8ba3b2e4b07d7
+      size: 690
+  predict:
+    cmd: uv run mlkit forecast-predict --use-case power_cons --data
+      data/power_cons/prepared.parquet --manifest
+      data/power_cons/manifests/forecast.json --output
+      data/power_cons/predictions/forecast.parquet
+    deps:
+    - path: data/power_cons/manifests/forecast.json
+      hash: md5
+      md5: 6753c96e0c1cd7a9cbd8ba3b2e4b07d7
+      size: 690
+    - path: data/power_cons/prepared.parquet
+      hash: md5
+      md5: e3739da925f5f53b1423d82494930f49
+      size: 1504252
+    - path: pyproject.toml
+      hash: md5
+      md5: e91e61b415b2fcdc2fc84e8abe71651e
+      size: 2623
+    - path: src/mlkit
+      hash: md5
+      md5: d26baf7bab32c94679eb3181f2014208.dir
+      size: 485735
+      nfiles: 65
+    - path: use_cases/src/use_cases/power_cons
+      hash: md5
+      md5: 657207d5e804fe544eea507c55e4fded.dir
+      size: 490
+      nfiles: 1
+    - path: uv.lock
+      hash: md5
+      md5: 254317eab023d6d18ff784d95a8ec3f3
+      size: 411126
+    outs:
+    - path: data/power_cons/predictions/forecast.parquet
+      hash: md5
+      md5: 954fa126ea76a316fb2715b7062e0070
+      size: 7358

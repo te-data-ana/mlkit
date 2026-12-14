@@ -1,0 +1,53 @@
+stages:
+  prepare:
+    wdir: ../..
+    cmd: >-
+      uv run --extra datasets mlkit forecast-prepare
+      --use-case power_cons
+      --snapshot-dir data/power_cons/raw/uci
+      --output-path data/power_cons/prepared.parquet
+    deps:
+      - src/mlkit
+      - use_cases/src/use_cases/power_cons
+      - use_cases/pyproject.toml
+      - pyproject.toml
+      - uv.lock
+    outs:
+      - data/power_cons/raw/uci
+      - data/power_cons/prepared.parquet
+      - data/power_cons/prepared.audit.json
+  train:
+    wdir: ../..
+    cmd: >-
+      uv run mlkit forecast-train
+      --config pipeline/power_cons/params.yaml
+      --data data/power_cons/prepared.parquet
+      --manifest data/power_cons/manifests/forecast.json
+    deps:
+      - src/mlkit
+      - use_cases/src/use_cases/power_cons
+      - pipeline/power_cons/params.yaml
+      - data/power_cons/prepared.parquet
+      - data/power_cons/prepared.audit.json
+      - pyproject.toml
+      - uv.lock
+    outs:
+      - data/power_cons/manifests/forecast.json:
+          persist: true
+  predict:
+    wdir: ../..
+    cmd: >-
+      uv run mlkit forecast-predict --use-case power_cons
+      --data data/power_cons/prepared.parquet
+      --manifest data/power_cons/manifests/forecast.json
+      --output data/power_cons/predictions/forecast.parquet
+    deps:
+      - src/mlkit
+      - use_cases/src/use_cases/power_cons
+      - data/power_cons/prepared.parquet
+      - data/power_cons/manifests/forecast.json
+      - pyproject.toml
+      - uv.lock
+    outs:
+      - data/power_cons/predictions/forecast.parquet:
+          persist: true

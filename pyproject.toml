@@ -1,6 +1,6 @@
 [project]
 name = "mlkit"
-version = "0.6.0"
+version = "0.7.0"
 description = "Personal ML engineering and MLOps toolkit for building reusable machine learning solutions and continuously evolving production-grade practices."
 readme = "README.md"
 license = "MIT"
@@ -14,6 +14,7 @@ dependencies = [
     "lightgbm>=4.5.0",
     "matplotlib>=3.10",
     "mlflow>=3.17.2",
+    "mlforecast>=1.0.2,<1.1",
     "nannyml>=0.13.1",
     "optuna>=5.0.0",
     # NannyML 0.13.1 passes inplace=False, deprecated in pandas 3.1.

@@ -8,6 +8,10 @@
 * `DVC` tracks pipeline inputs and outputs separately; see
 [pipeline reproducibility](../../../pipeline/README.md#data-and-reproducibility).
 
+Forecasting uses a separate MLflow pyfunc model and typed forecast manifest
+rather than the tabular sklearn loader and manifest described below. See the
+[forecasting guide](../../../docs/forecasting.md#tracking-and-manifests).
+
 ## Runs and artifacts
 
 Successful training runs include

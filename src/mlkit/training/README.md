@@ -10,6 +10,9 @@ the input features and target. Create data first using a
 [pipeline](../../../pipeline/README.md) or the
 [data preparation guide](../data/README.md).
 
+For the distinct rolling-origin forecasting workflow, see the
+[forecasting guide](../../../docs/forecasting.md).
+
 ## Run a training job
 
 From the repository root, after preparing the data split for the `<use_case>`:

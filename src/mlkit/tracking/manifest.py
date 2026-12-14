@@ -5,12 +5,18 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import TypeAdapter
 
-from mlkit.use_cases import ClassTargetValues, ContinuousTargetValues, UseCase
+from mlkit.use_cases import (
+    ClassTargetValues,
+    ContinuousTargetValues,
+    ForecastingUseCase,
+    UseCase,
+)
 
 if TYPE_CHECKING:
     from mlflow.models.model import ModelInfo
@@ -225,5 +231,216 @@ class TrainingManifest:
                 target_values=target_values,
                 class_selection_strategy=strategy,
                 threshold=threshold,
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class ManifestForecast:
+    """Serializable snapshot of a fitted forecasting contract."""
+
+    task: Literal["forecasting"]
+    series_column: str
+    time_column: str
+    target_column: str
+    frequency: str
+    horizon: int
+    lags: tuple[int, ...] | None
+    date_features: tuple[str, ...] | None
+    series_ids: tuple[str, ...]
+    cutoff: str
+
+    @classmethod
+    def from_use_case(
+        cls, use_case: ForecastingUseCase, *, series_ids: tuple[str, ...], cutoff: str
+    ) -> ManifestForecast:
+        """Snapshot a forecasting use case and its fitted series and cutoff."""
+        snapshot = cls(
+            task="forecasting",
+            series_column=use_case.series_column,
+            time_column=use_case.time_column,
+            target_column=use_case.target_column,
+            frequency=use_case.frequency,
+            horizon=use_case.horizon,
+            lags=use_case.lags,
+            date_features=use_case.date_features,
+            series_ids=series_ids,
+            cutoff=cutoff,
+        )
+        return cls._from_dict(snapshot.to_dict(), use_case_name=use_case.name)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the snapshot with JSON-compatible sequences."""
+        if (
+            (self.lags is not None and not isinstance(self.lags, tuple))
+            or (
+                self.date_features is not None
+                and not isinstance(self.date_features, tuple)
+            )
+            or not isinstance(self.series_ids, tuple)
+        ):
+            raise TypeError("Forecast manifest sequences must be tuples.")
+        return {
+            "task": self.task,
+            "series_column": self.series_column,
+            "time_column": self.time_column,
+            "target_column": self.target_column,
+            "frequency": self.frequency,
+            "horizon": self.horizon,
+            "lags": list(self.lags) if self.lags is not None else None,
+            "date_features": (
+                list(self.date_features) if self.date_features is not None else None
+            ),
+            "series_ids": list(self.series_ids),
+            "cutoff": self.cutoff,
+        }
+
+    @classmethod
+    def _from_dict(
+        cls, prediction: dict[str, Any], *, use_case_name: str
+    ) -> ManifestForecast:
+        if set(prediction) != {
+            "task",
+            "series_column",
+            "time_column",
+            "target_column",
+            "frequency",
+            "horizon",
+            "lags",
+            "date_features",
+            "series_ids",
+            "cutoff",
+        }:
+            raise ValueError("Forecast manifest has invalid prediction fields.")
+        if prediction["task"] != "forecasting":
+            raise ValueError("Forecast manifest has an invalid task.")
+        frequency = prediction["frequency"]
+        if not isinstance(frequency, str):
+            raise TypeError("Forecast manifest frequency must be a string.")
+        lags = prediction["lags"]
+        if lags is not None and not isinstance(lags, list):
+            raise ValueError("Forecast manifest has invalid lags.")
+        date_features = prediction["date_features"]
+        if date_features is not None and not isinstance(date_features, list):
+            raise ValueError("Forecast manifest has invalid date features.")
+        use_case = ForecastingUseCase(
+            name=use_case_name,
+            description=None,
+            series_column=prediction["series_column"],
+            time_column=prediction["time_column"],
+            target_column=prediction["target_column"],
+            frequency=frequency,
+            horizon=prediction["horizon"],
+            lags=tuple(lags) if lags is not None else None,
+            date_features=tuple(date_features) if date_features is not None else None,
+        )
+        series_ids = prediction["series_ids"]
+        if (
+            not isinstance(series_ids, list)
+            or not series_ids
+            or any(
+                not isinstance(value, str) or not value.strip() for value in series_ids
+            )
+            or len(set(series_ids)) != len(series_ids)
+        ):
+            raise ValueError("Forecast manifest has invalid series IDs.")
+        cutoff = prediction["cutoff"]
+        if not isinstance(cutoff, str):
+            raise TypeError("Forecast manifest has an invalid cutoff.")
+        try:
+            timestamp = datetime.fromisoformat(cutoff)
+        except ValueError as exc:
+            raise ValueError("Forecast manifest has an invalid cutoff.") from exc
+        if timestamp.tzinfo is not None:
+            raise ValueError("Forecast manifest cutoff must be timezone-naive.")
+        return cls(
+            task="forecasting",
+            series_column=use_case.series_column,
+            time_column=use_case.time_column,
+            target_column=use_case.target_column,
+            frequency=use_case.frequency,
+            horizon=use_case.horizon,
+            lags=use_case.lags,
+            date_features=use_case.date_features,
+            series_ids=tuple(series_ids),
+            cutoff=cutoff,
+        )
+
+
+@dataclass(frozen=True)
+class ForecastingManifest:
+    """Select an exact forecast model and its prediction contract."""
+
+    run: ManifestRun
+    model: ManifestModel
+    training: ManifestForecast
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the manifest as a validated JSON-compatible dictionary."""
+        payload = {
+            "run_id": self.run.run_id,
+            "use_case": self.model.use_case,
+            "model": {
+                "name": self.model.model_name,
+                "version": self.model.model_version,
+                "uri": self.model.model_reference.model_uri,
+                "id": self.model.model_reference.model_uuid,
+            },
+            "prediction": self.training.to_dict(),
+        }
+        self._from_dict(payload)
+        return payload
+
+    def serialize(self) -> str:
+        """Serialize validated manifest contents as formatted JSON."""
+        return json.dumps(self.to_dict(), indent=2, allow_nan=False) + "\n"
+
+    def write(self, path: Path) -> None:
+        """Write the manifest to a JSON file."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(self.serialize(), encoding="utf-8")
+
+    @classmethod
+    def read(cls, path: Path) -> ForecastingManifest:
+        """Read and validate a manifest from JSON."""
+        return cls._from_dict(json.loads(path.read_text(encoding="utf-8")))
+
+    @classmethod
+    def _from_dict(cls, payload: Any) -> ForecastingManifest:
+        if not isinstance(payload, dict):
+            raise TypeError("Forecast manifest must be a JSON object.")
+        model = payload.get("model")
+        prediction = payload.get("prediction")
+        if not isinstance(model, dict) or not isinstance(prediction, dict):
+            raise TypeError("Forecast manifest requires model and prediction objects.")
+        for value in (
+            payload.get("run_id"),
+            payload.get("use_case"),
+            model.get("name"),
+            model.get("uri"),
+            model.get("id"),
+        ):
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError("Forecast manifest has a missing or invalid identity.")
+        if model["uri"] != f"models:/{model['id']}":
+            raise ValueError("Forecast manifest has an incompatible identity.")
+        if "version" not in model or (
+            model["version"] is not None
+            and (type(model["version"]) is not int or model["version"] < 1)
+        ):
+            raise ValueError("Forecast manifest has an invalid model version.")
+        return cls(
+            run=ManifestRun(run_id=payload["run_id"]),
+            model=ManifestModel(
+                use_case=payload["use_case"],
+                model_name=model["name"],
+                model_version=model["version"],
+                model_reference=LoggedModelReference(
+                    model_uri=model["uri"],
+                    model_uuid=model["id"],
+                ),
+            ),
+            training=ManifestForecast._from_dict(
+                prediction, use_case_name=payload["use_case"]
             ),
         )
