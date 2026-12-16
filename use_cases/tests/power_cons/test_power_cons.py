@@ -1,5 +1,7 @@
 """Tests for preparing the Tetouan power consumption forecasting dataset."""
 
+import pickle
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -74,6 +76,16 @@ def test_power_forecast_with_transforms() -> None:
     )
     assert len(predictions) == 2 * case.horizon
     assert np.isfinite(predictions["prediction"]).all()
+    restored = pickle.loads(pickle.dumps(result.model))
+    pd.testing.assert_frame_equal(
+        predict_forecast(
+            model=restored,
+            use_case=case,
+            history_df=minimum_df,
+            series_ids=result.series_ids,
+        ),
+        predictions,
+    )
     with pytest.raises(ValueError, match="insufficient history"):
         predict_forecast(
             model=result.model,

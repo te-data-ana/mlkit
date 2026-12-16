@@ -5,14 +5,21 @@ For the reusable contract, configuration and tracking workflow, see the
 
 This example forecasts power consumption in three distribution zones for the
 next 144 ten-minute steps. It uses a single recursive MLForecast model backed
-by an estimator from the regression catalog. Features are
-- target lags 1, 144 and 1008 and
-- the hour, minute and day of week;
-- a six-step rolling mean at lag 1.
+by an estimator from the regression catalog. The MLForecast configuration uses:
 
-The target is standardized per series using `LocalStandardScaler`. Prediction
-requires at least 1008 observations per series, and scaling uses the supplied
-history.
+- Target lags 1, 6, 144, 288 and 1008 (ten minutes, one hour, one day,
+  two days and one week).
+- Hour and day of week calendar features.
+- At lag 1, rolling means over 6, 144 and 1008 steps and a seasonal rolling
+  mean over 6 daily samples.
+- At lag 144, rolling means over 6 and 144 steps; at lag 288, a rolling mean
+  over 144 steps.
+
+The target is differenced at 1008 steps, then standardized per series using
+`LocalStandardScaler`. All lag features are calculated on the transformed
+target. Prediction requires at least 2016 observations per series: 1008 for
+weekly differencing and another 1008 for the longest lag or rolling window.
+Transforms are fitted on the supplied history at prediction time.
 
 Zone IDs identify series but are not model features. Weather, wind and diffuse
 flows are observed at the time and are not assumed available in the future; they
