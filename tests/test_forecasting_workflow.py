@@ -1,9 +1,12 @@
 """Offline forecasting training and batch prediction integration."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pandas as pd
 import pytest
+from mlforecast.lag_transforms import RollingMean
+from mlforecast.target_transforms import LocalStandardScaler
 from pydantic import ValidationError
 
 from mlkit.batch_predict import predict_forecasting_job
@@ -28,6 +31,14 @@ def test_forecast_training_and_batch_prediction(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
 ) -> None:
+    forecast_case = replace(
+        forecast_case,
+        mlforecast_params={
+            **forecast_case.mlforecast_params,
+            "lag_transforms": {1: [RollingMean(window_size=4)]},
+            "target_transforms": [LocalStandardScaler()],
+        },
+    )
     monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
     monkeypatch.setattr(

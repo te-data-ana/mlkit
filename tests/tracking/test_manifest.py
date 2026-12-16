@@ -171,37 +171,11 @@ def test_forecasting_manifest_round_trip(
         "target_column": "target",
         "frequency": "10min",
         "horizon": 6,
-        "lags": [1, 6, 12],
-        "date_features": ["hour"],
+        "min_history": 12,
         "series_ids": ["a", "b"],
         "cutoff": "2020-01-01T10:00:00",
     }
     assert json.loads(manifest.serialize()) == manifest.to_dict() == payload
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize("values", [None, ()])
-def test_forecasting_snapshot_preserves_optional_sequences(
-    tmp_path: Path, forecast_case: ForecastingUseCase, values: tuple | None
-) -> None:
-    use_case = replace(forecast_case, lags=values, date_features=values)
-    training = ManifestForecast.from_use_case(
-        use_case, series_ids=("a",), cutoff="2020-01-01T00:00:00"
-    )
-    manifest = ForecastingManifest(
-        run=ManifestRun("run"),
-        model=ManifestModel(
-            use_case="sample",
-            model_name="sample-forecast-model",
-            model_version=None,
-            model_reference=LoggedModelReference("models:/id", "id"),
-        ),
-        training=training,
-    )
-    path = tmp_path / "manifest.json"
-    manifest.write(path)
-    assert ForecastingManifest.read(path).training == training
-    assert training.lags == training.date_features == values
 
 
 @pytest.mark.unit
@@ -220,11 +194,8 @@ def test_forecasting_snapshot_preserves_optional_sequences(
         ("prediction", "frequency", "-1h"),
         ("prediction", "horizon", True),
         ("prediction", "horizon", 0),
-        ("prediction", "lags", [1, 0]),
-        ("prediction", "lags", [True]),
-        ("prediction", "lags", "1"),
-        ("prediction", "date_features", [1]),
-        ("prediction", "date_features", "hour"),
+        ("prediction", "min_history", 0),
+        ("prediction", "min_history", True),
         ("prediction", "series_ids", []),
         ("prediction", "series_ids", ["a", "a"]),
         ("prediction", "cutoff", "NaT"),
@@ -281,7 +252,7 @@ def test_forecast_manifest_rejects_missing_and_invalid_snapshot_on_write(
     with pytest.raises(ValueError, match="horizon"):
         replace(manifest, training=replace(training, horizon=0)).serialize()
     payload = manifest.to_dict()
-    del payload["prediction"]["lags"]
+    del payload["prediction"]["min_history"]
     path = tmp_path / "manifest.json"
     path.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(ValueError, match="prediction fields"):

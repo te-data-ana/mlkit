@@ -1,10 +1,12 @@
 """Tests for preparing the Tetouan power consumption forecasting dataset."""
 
+import numpy as np
 import pandas as pd
 import pytest
 from use_cases.power_cons import POWER_CONS_USE_CASE
 
 from mlkit.data.uci import prepare_uci_forecasting_snapshot
+from mlkit.training.forecasting import predict_forecast, train_forecast
 
 
 @pytest.mark.usecase
@@ -38,3 +40,46 @@ def test_prepare_reshapes_zone_targets_and_excludes_weather(tmp_path) -> None:
         "zone_2": [5, 6, 7, 8],
         "zone_3": [9, 10, 11, 12],
     }
+
+
+@pytest.mark.usecase
+@pytest.mark.integration
+def test_power_forecast_with_transforms() -> None:
+    case = POWER_CONS_USE_CASE
+    count = case.min_history + 1 + 2 * case.horizon
+    times = pd.date_range("2020-01-01", periods=count, freq=case.frequency)
+    history_df = pd.concat(
+        [
+            pd.DataFrame(
+                {
+                    case.series_column: zone,
+                    case.time_column: times,
+                    case.target_column: 100 + i + np.sin(np.arange(count) / 20),
+                }
+            )
+            for i, zone in enumerate(("zone_1", "zone_2"))
+        ],
+        ignore_index=True,
+    )
+    result = train_forecast(
+        case, history_df, model_alias="linreg", num_validation_windows=1
+    )
+    observed_df = history_df.loc[history_df[case.time_column] <= result.cutoff]
+    minimum_df = observed_df.groupby(case.series_column).tail(case.min_history)
+    predictions = predict_forecast(
+        model=result.model,
+        use_case=case,
+        history_df=minimum_df,
+        series_ids=result.series_ids,
+    )
+    assert len(predictions) == 2 * case.horizon
+    assert np.isfinite(predictions["prediction"]).all()
+    with pytest.raises(ValueError, match="insufficient history"):
+        predict_forecast(
+            model=result.model,
+            use_case=case,
+            history_df=minimum_df.groupby(case.series_column).tail(
+                case.min_history - 1
+            ),
+            series_ids=result.series_ids,
+        )

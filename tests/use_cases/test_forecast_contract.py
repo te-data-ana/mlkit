@@ -1,5 +1,6 @@
 """Tests for forecast contracts and discovery."""
 
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pandas as pd
@@ -39,11 +40,37 @@ def test_invalid_forecast_contract(frequency: str, horizon: int) -> None:
             series_column="zone",
             time_column="time",
             target_column="target",
-            frequency=frequency,
             horizon=horizon,
-            lags=(1, 6, 12),
-            date_features=("hour",),
+            min_history=12,
+            mlforecast_params={
+                "freq": frequency,
+                "lags": [1, 6, 12],
+                "date_features": ["hour"],
+            },
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("params", "min_history"),
+    [
+        ({"freq": "10min", "models": "unexpected"}, 12),
+        ({"lags": [1]}, 12),
+        ({"freq": "10min", "lags": [0]}, 12),
+        ({"freq": "10min", "lags": [True]}, 12),
+        ({"freq": "10min", "lags": "12"}, 12),
+        ({"freq": "10min", "date_features": [1]}, 12),
+        ({"freq": "10min", "lag_transforms": {0: []}}, 12),
+        ({"freq": "10min", "lag_transforms": {13: []}}, 12),
+        ({"freq": "10min", "lags": [13]}, 12),
+        ({"freq": "10min"}, True),
+    ],
+)
+def test_invalid_forecast_parameters(
+    forecast_case: ForecastingUseCase, params: dict, min_history: int
+) -> None:
+    with pytest.raises(ValueError):
+        replace(forecast_case, mlforecast_params=params, min_history=min_history)
 
 
 @pytest.mark.unit

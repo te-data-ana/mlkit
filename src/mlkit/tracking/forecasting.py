@@ -1,6 +1,5 @@
 """MLflow persistence for the separate forecasting prediction contract."""
 
-from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +29,6 @@ class ForecastPythonModel(mlflow.pyfunc.PythonModel):
         self.use_case = use_case
         self.model = result.model
         self.series_ids = result.series_ids
-        self.min_history = max(result.lags)
 
     def predict(
         self,
@@ -38,7 +36,7 @@ class ForecastPythonModel(mlflow.pyfunc.PythonModel):
         model_input: pd.DataFrame,
         params: dict[str, Any] | None = None,
     ) -> pd.DataFrame:
-        """Return day-ahead predictions from observed historical targets."""
+        """Return predictions from observed historical targets."""
         if params:
             raise ValueError("Forecast model does not accept prediction parameters.")
         return predict_forecast(
@@ -46,7 +44,6 @@ class ForecastPythonModel(mlflow.pyfunc.PythonModel):
             use_case=self.use_case,
             history_df=model_input,
             series_ids=self.series_ids,
-            min_history=self.min_history,
         )
 
 
@@ -76,21 +73,28 @@ def log_forecast(
         register_model: Whether to register the model.
         provenance: Data provenance info.
     """
-    if result.lags != use_case.lags:
-        raise ValueError("Forecast result lags do not match the use case.")
+    if result.min_history != use_case.min_history:
+        raise ValueError("Forecast result minimum history does not match the use case.")
     training = ManifestForecast.from_use_case(
         use_case=use_case,
         series_ids=result.series_ids,
         cutoff=result.cutoff.isoformat(),
     )
-    model = ForecastPythonModel(use_case, result)
-    example_df = history_df.groupby(use_case.series_column, sort=True).tail(
-        max(result.lags)
+    fitted_contract = ManifestForecast.from_use_case(
+        use_case=result.use_case,
+        series_ids=result.series_ids,
+        cutoff=result.cutoff.isoformat(),
     )
+    if result.use_case.name != use_case.name or fitted_contract != training:
+        raise ValueError("Forecast result does not match the use case contract.")
+    model = ForecastPythonModel(use_case, result)
+    example_df = history_df.loc[
+        history_df[use_case.time_column] <= result.cutoff
+    ].copy()
     output_df = model.predict(context=None, model_input=example_df)
 
     contract = {
-        "use_case": asdict(use_case),
+        "use_case": {"name": use_case.name},
         "prediction": training.to_dict(),
     }
 

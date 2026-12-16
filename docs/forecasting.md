@@ -14,13 +14,13 @@ complete dataset-specific pipeline.
 ## Define a forecasting use case
 
 Create a `ForecastingUseCase` from `mlkit.use_cases` with a name, description,
-series, timestamp and target column names, a positive fixed pandas frequency,
-forecast horizon, lag tuple and date-feature tuple. Use at least one positive
-lag; training and prediction require history sufficient for the largest lag.
-For example:
+series, timestamp and target columns, a forecast horizon, an explicit minimum
+history and MLForecast parameters. For example:
 
 ```python
 from mlkit.use_cases import ForecastingUseCase
+from mlforecast.lag_transforms import RollingMean
+from mlforecast.target_transforms import LocalStandardScaler
 
 DEMAND = ForecastingUseCase(
     name="demand",
@@ -28,12 +28,31 @@ DEMAND = ForecastingUseCase(
     series_column="series",
     time_column="time",
     target_column="demand",
-    frequency="h",
     horizon=24,
-    lags=(1, 24),
-    date_features=("hour", "dayofweek"),
+    min_history=24,
+    mlforecast_params={
+        "freq": "h",
+        "lags": [1, 24],
+        "date_features": ["hour", "dayofweek"],
+        "lag_transforms": {1: [RollingMean(window_size=6)]},
+        "target_transforms": [LocalStandardScaler()],
+    },
 )
 ```
+
+`mlforecast_params` accepts `freq`, `lags`, `date_features`, `lag_transforms`
+and `target_transforms`. `freq` must be a positive fixed pandas frequency and
+is also used to validate the input grid. The other options may be omitted or
+set to `None`, subject to MLForecast's feature requirements. The estimator
+and feature-computation thread count are supplied by MLkit. Transform objects
+are copied for model construction and prediction.
+
+Set `min_history` to the *required number of observations per series* for
+prediction. It must cover every raw lag and lag-transform key, but rolling
+windows and target transforms can require more; the use-case author must
+account for their combined requirements. Training also needs at least one
+usable training row, a horizon of baseline history and all evaluation
+windows. MLForecast fits target transforms on the supplied prediction history.
 
 Register the instance in the separate `mlkit.forecasting_use_cases` entry-point
 group, or call `register_forecasting_use_case()` in the current process:
@@ -100,13 +119,14 @@ and an optional preparation audit. The forecast manifest selects the exact
 logged model by run, URI and ID. Its `training` Python attribute is a
 `ManifestForecast` snapshot, serialized under the `prediction` JSON key:
 it records the forecasting task, series/time/target columns, frequency,
-horizon, lags, date features, fitted series IDs and cutoff.
+horizon, minimum history, fitted series IDs and cutoff.
 
 Loading checks this snapshot against both the logged model and the selected
 use case. Changes to any of these use case fields are rejected even if the
 use case name is unchanged; description changes are allowed. Frequency
-spelling, lag and date-feature order, and `null` versus an empty list must
-match exactly.
+spelling must match exactly. Feature and transform configuration is retained
+in the selected fitted model, not compared against the current use case in
+the manifest.
 
 The model name is `{use_case}-forecast-model` even without registration; the
 version is null unless registered. A registered forecast model has a positive
@@ -118,9 +138,6 @@ Forecast training does not automatically provide tabular tuning, promotion,
 HTTP serving or monitoring. Those workflows use different contracts.
 Forecast input does not include future covariates, and timezone or daylight
 saving interpretation must be established by the data owner before use.
-Although the use-case type permits `None` for lags and date features, the
-current forecast factory requires sequences and training requires at least one
-lag.
 
 ## Code organization
 

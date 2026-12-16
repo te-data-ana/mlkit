@@ -1,4 +1,4 @@
-"""Versioned contract for selecting and scoring an exact trained model."""
+"""Contracts for selecting and scoring an exact trained model."""
 
 from __future__ import annotations
 
@@ -245,8 +245,7 @@ class ManifestForecast:
     target_column: str
     frequency: str
     horizon: int
-    lags: tuple[int, ...] | None
-    date_features: tuple[str, ...] | None
+    min_history: int
     series_ids: tuple[str, ...]
     cutoff: str
 
@@ -262,8 +261,7 @@ class ManifestForecast:
             target_column=use_case.target_column,
             frequency=use_case.frequency,
             horizon=use_case.horizon,
-            lags=use_case.lags,
-            date_features=use_case.date_features,
+            min_history=use_case.min_history,
             series_ids=series_ids,
             cutoff=cutoff,
         )
@@ -271,14 +269,7 @@ class ManifestForecast:
 
     def to_dict(self) -> dict[str, Any]:
         """Return the snapshot with JSON-compatible sequences."""
-        if (
-            (self.lags is not None and not isinstance(self.lags, tuple))
-            or (
-                self.date_features is not None
-                and not isinstance(self.date_features, tuple)
-            )
-            or not isinstance(self.series_ids, tuple)
-        ):
+        if not isinstance(self.series_ids, tuple):
             raise TypeError("Forecast manifest sequences must be tuples.")
         return {
             "task": self.task,
@@ -287,10 +278,7 @@ class ManifestForecast:
             "target_column": self.target_column,
             "frequency": self.frequency,
             "horizon": self.horizon,
-            "lags": list(self.lags) if self.lags is not None else None,
-            "date_features": (
-                list(self.date_features) if self.date_features is not None else None
-            ),
+            "min_history": self.min_history,
             "series_ids": list(self.series_ids),
             "cutoff": self.cutoff,
         }
@@ -306,8 +294,7 @@ class ManifestForecast:
             "target_column",
             "frequency",
             "horizon",
-            "lags",
-            "date_features",
+            "min_history",
             "series_ids",
             "cutoff",
         }:
@@ -317,22 +304,15 @@ class ManifestForecast:
         frequency = prediction["frequency"]
         if not isinstance(frequency, str):
             raise TypeError("Forecast manifest frequency must be a string.")
-        lags = prediction["lags"]
-        if lags is not None and not isinstance(lags, list):
-            raise ValueError("Forecast manifest has invalid lags.")
-        date_features = prediction["date_features"]
-        if date_features is not None and not isinstance(date_features, list):
-            raise ValueError("Forecast manifest has invalid date features.")
         use_case = ForecastingUseCase(
             name=use_case_name,
             description=None,
             series_column=prediction["series_column"],
             time_column=prediction["time_column"],
             target_column=prediction["target_column"],
-            frequency=frequency,
             horizon=prediction["horizon"],
-            lags=tuple(lags) if lags is not None else None,
-            date_features=tuple(date_features) if date_features is not None else None,
+            min_history=prediction["min_history"],
+            mlforecast_params={"freq": frequency},
         )
         series_ids = prediction["series_ids"]
         if (
@@ -360,8 +340,7 @@ class ManifestForecast:
             target_column=use_case.target_column,
             frequency=use_case.frequency,
             horizon=use_case.horizon,
-            lags=use_case.lags,
-            date_features=use_case.date_features,
+            min_history=use_case.min_history,
             series_ids=tuple(series_ids),
             cutoff=cutoff,
         )

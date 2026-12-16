@@ -1,6 +1,7 @@
 """Leakage-free rolling training and evaluation of forecast models."""
 
 from collections.abc import Mapping
+from copy import copy, deepcopy
 from dataclasses import dataclass
 from typing import Any
 
@@ -19,12 +20,13 @@ class ForecastingTrainingResult:
 
     model: MLForecast
     model_config: dict[str, Any]
+    use_case: ForecastingUseCase
     metrics: dict[str, float]
     window_metrics: list[dict[str, Any]]
     predictions: pd.DataFrame
     cutoff: pd.Timestamp
     series_ids: tuple[str, ...]
-    lags: tuple[int, ...]
+    min_history: int
 
 
 def predict_forecast(
@@ -33,16 +35,14 @@ def predict_forecast(
     history_df: pd.DataFrame,
     *,
     series_ids: tuple[str, ...],
-    min_history: int,
 ) -> pd.DataFrame:
     """Predict the configured horizon from explicit, validated observed history.
 
     Args:
         model: Fitted forecast model.
         use_case: Forecasting use case.
-        history: Observed history used for prediction.
+        history_df: Observed history DataFrame used for prediction.
         series_ids: IDs of series to predict.
-        min_history: Minimum required length of history for prediction.
 
     Returns:
         Forecast series combined in a DataFrame, indexed by series and time,
@@ -52,14 +52,19 @@ def predict_forecast(
         ValueError: If forecast history does not contain the right series or cutoff.
         ValueError: If forecast returns unexpected or invalid columns.
     """
-    history_df = use_case.validate(history_df, min_history=min_history)
+    history_df = use_case.validate(history_df, min_history=use_case.min_history)
     if set(history_df[use_case.series_column]) != set(series_ids):
         raise ValueError("Forecast history must contain exactly the fitted series.")
     ends = history_df.groupby(use_case.series_column)[use_case.time_column].max()
     if ends.nunique() != 1:
         raise ValueError("Forecast history series must share a cutoff.")
 
-    forecasts = model.predict(h=use_case.horizon, new_df=history_df)
+    # MLForecast refits transforms on new_df; keep the fitted model unchanged.
+    prediction_model = copy(model)
+    prediction_model.ts = copy(model.ts)
+    prediction_model.ts.lag_transforms = deepcopy(model.ts.lag_transforms)
+    prediction_model.ts.target_transforms = deepcopy(model.ts.target_transforms)
+    forecasts = prediction_model.predict(h=use_case.horizon, new_df=history_df)
     forecasts = forecasts.rename(columns={"forecast": "prediction"})
     columns = [use_case.series_column, use_case.time_column, "prediction"]
     if set(forecasts.columns) != set(columns):
@@ -120,8 +125,7 @@ def train_forecast(
     if type(num_validation_windows) is not int or num_validation_windows < 1:
         raise ValueError("Validation windows must be a positive integer.")
 
-    lags = use_case.lags
-    required_history = max(max(lags) + 1, use_case.horizon)
+    required_history = max(use_case.min_history + 1, use_case.horizon)
     df = use_case.validate(df, min_history=required_history)
     series_col, time_col, target_col = (
         use_case.series_column,
@@ -168,7 +172,6 @@ def train_forecast(
             use_case=use_case,
             history_df=history_df,
             series_ids=series_ids,
-            min_history=max(lags),
         )
         baseline = history_df.groupby(series_col, sort=True).tail(h).copy()
         baseline[time_col] = baseline[time_col] + h * pd.Timedelta(
@@ -214,10 +217,11 @@ def train_forecast(
     return ForecastingTrainingResult(
         model=model,
         model_config=config,
+        use_case=deepcopy(use_case),
         metrics=metrics,
         window_metrics=window_metrics,
         predictions=scored,
         cutoff=cutoff,
         series_ids=series_ids,
-        lags=lags,
+        min_history=use_case.min_history,
     )

@@ -355,11 +355,9 @@ def test_load_forecast_checks_use_case_contract(
         ("series_column", "region"),
         ("time_column", "date"),
         ("target_column", "value"),
-        ("frequency", "600s"),
         ("horizon", forecast_case.horizon + 1),
-        ("lags", (12, 6, 1)),
-        ("date_features", ("dayofweek",)),
-        ("date_features", ()),
+        ("min_history", forecast_case.min_history + 1),
+        ("mlforecast_params", {"freq": "600s"}),
     ]
     for field, value in changed_fields:
         with pytest.raises(ValueError, match="use case contract"):
@@ -370,6 +368,16 @@ def test_load_forecast_checks_use_case_contract(
     assert (
         model_loader.load_forecast_model(
             use_case=replace(forecast_case, description="New description"),
+            manifest=manifest,
+        )
+        is model
+    )
+    assert (
+        model_loader.load_forecast_model(
+            use_case=replace(
+                forecast_case,
+                mlforecast_params={"freq": forecast_case.frequency, "lags": [1]},
+            ),
             manifest=manifest,
         )
         is model

@@ -2410,7 +2410,7 @@ wheels = [
 
 [[package]]
 name = "mlkit"
-version = "0.7.0"
+version = "0.7.1"
 source = { editable = "." }
 dependencies = [
     { name = "fastapi" },
@@ -2500,7 +2500,7 @@ use-cases = [{ name = "mlkit-use-cases", editable = "use_cases" }]
 
 [[package]]
 name = "mlkit-use-cases"
-version = "0.7.0"
+version = "0.7.1"
 source = { editable = "use_cases" }
 dependencies = [
     { name = "mlkit" },

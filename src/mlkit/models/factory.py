@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from copy import deepcopy
 from typing import TYPE_CHECKING, Any
 
 from mlforecast import MLForecast
@@ -109,10 +110,8 @@ def create_forecast_model(
     return (
         MLForecast(
             models={"forecast": model},
-            freq=use_case.frequency,
-            lags=list(use_case.lags),
-            date_features=list(use_case.date_features),
             num_threads=1,
+            **deepcopy(use_case.mlforecast_params),
         ),
         config,
     )
