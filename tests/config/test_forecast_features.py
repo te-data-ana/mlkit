@@ -90,12 +90,40 @@ def test_invalid_features_fail(features: dict) -> None:
 def test_forecast_config_requires_valid_minimum_history() -> None:
     base = {
         "use_case": "sample",
-        "model_alias": "linreg",
-        "mlforecast_params": {"lags": [3]},
+        "model": {"model_alias": "linreg"},
     }
     for history in (True, 0, 2):
         with pytest.raises(ValidationError):
-            ForecastConfig.model_validate({**base, "min_history": history})
+            ForecastConfig.model_validate(
+                {
+                    **base,
+                    "forecast": {"min_history": history, "features": {"lags": [3]}},
+                }
+            )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"dataset_id": 0},
+        {"dataset_id": True},
+        {"preparation": {"time_format": " "}},
+        {"preparation": {"time_format": "%Y", "extra": 1}},
+        {"training": {"extra": 1}},
+        {"registration": {"extra": 1}},
+        {"model": {"model_alias": "linreg", "extra": 1}},
+        {"model_alias": "linreg"},
+    ],
+)
+def test_forecast_config_rejects_invalid_grouped_fields(invalid: dict) -> None:
+    config = {
+        "use_case": "sample",
+        "model": {"model_alias": "linreg"},
+        "forecast": {"min_history": 3, "features": {"lags": [3]}},
+    }
+    with pytest.raises(ValidationError):
+        ForecastConfig.model_validate(config | invalid)
 
 
 @pytest.mark.unit

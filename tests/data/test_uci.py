@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,7 +11,64 @@ import mlkit
 from mlkit.data import uci
 from mlkit.data.uci import fetch_uci_snapshot, prepare_uci_snapshot
 from mlkit.models import IdentityFeatureBuilder
-from mlkit.use_cases import UseCase
+from mlkit.use_cases import ForecastingUseCase, UseCase
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("time_format", ["%Y-%m-%d %H:%M", "%d/%m/%Y %H:%M"])
+def test_prepare_uci_forecast_supports_explicit_time_formats(
+    tmp_path: Path, forecast_case: ForecastingUseCase, time_format: str
+) -> None:
+    times = pd.date_range("2020-02-01", periods=3, freq="10min")
+    pd.DataFrame({"time": times.strftime(time_format), "unused": [1, 2, 3]}).to_parquet(
+        tmp_path / "features.parquet"
+    )
+    pd.DataFrame({"first": [1, 2, 3], "second": [4, 5, 6]}).to_parquet(
+        tmp_path / "targets.parquet"
+    )
+    output = tmp_path / "prepared.parquet"
+    uci.prepare_uci_forecasting_snapshot(
+        tmp_path, output, use_case=forecast_case, time_format=time_format
+    )
+    result = pd.read_parquet(output)
+    assert result.groupby("zone")["target"].apply(list).to_dict() == {
+        "zone_1": [1, 2, 3],
+        "zone_2": [4, 5, 6],
+    }
+    audit = json.loads(output.with_suffix(".audit.json").read_text())
+    assert audit["source_rows"] == 3
+    assert audit["missing_timestamps"] == 0
+    with pytest.raises(ValueError):
+        uci.prepare_uci_forecasting_snapshot(
+            tmp_path, output, use_case=forecast_case, time_format="%Y"
+        )
+
+
+@pytest.mark.unit
+def test_prepare_uci_forecast_rejects_empty_format(
+    tmp_path: Path, forecast_case: ForecastingUseCase
+) -> None:
+    with pytest.raises(ValueError, match="format must be nonempty"):
+        uci.prepare_uci_forecasting_snapshot(
+            tmp_path, tmp_path / "out.parquet", use_case=forecast_case, time_format=" "
+        )
+
+
+@pytest.mark.unit
+def test_prepare_uci_forecast_rejects_irregular_grid(
+    tmp_path: Path, forecast_case: ForecastingUseCase
+) -> None:
+    pd.DataFrame({"time": ["2020-02-01 00:00", "2020-02-01 00:20"]}).to_parquet(
+        tmp_path / "features.parquet"
+    )
+    pd.DataFrame({"series": [1, 2]}).to_parquet(tmp_path / "targets.parquet")
+    with pytest.raises(ValueError, match="Timestamps are irregular"):
+        uci.prepare_uci_forecasting_snapshot(
+            tmp_path,
+            tmp_path / "out.parquet",
+            use_case=forecast_case,
+            time_format="%Y-%m-%d %H:%M",
+        )
 
 
 @pytest.mark.unit

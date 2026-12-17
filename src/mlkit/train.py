@@ -486,12 +486,12 @@ def train_forecasting_job(
     result = train_forecast(
         use_case=use_case,
         df=df,
-        model_alias=config.model_alias,
-        min_history=config.min_history,
-        features=config.mlforecast_params,
-        model_params=config.model_params,
+        model_alias=config.model.model_alias,
+        min_history=config.forecast.min_history,
+        features=config.forecast.features,
+        model_params=config.model.model_params,
         random_state=config.random_state,
-        n_jobs=config.n_jobs,
+        n_jobs=config.training.n_jobs,
     )
 
     history_df = df.loc[df[use_case.time_column] <= result.cutoff]
@@ -522,7 +522,7 @@ def train_forecasting_job(
         tracking_uri=settings.mlflow_tracking_uri,
         artifact_dir=settings.artifact_dir,
         manifest_path=manifest_path,
-        register_model=config.register_model,
+        register_model=config.registration.enabled,
         provenance=provenance,
     )
     if metrics_path is not None:

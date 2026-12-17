@@ -20,7 +20,12 @@ from mlkit.use_cases import ForecastingUseCase
 def test_forecast_config_rejects_unknown_fields() -> None:
     with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
         ForecastConfig.model_validate(
-            {"use_case": "sample", "model_alias": "linreg", "unknown": True}
+            {
+                "use_case": "sample",
+                "model": {"model_alias": "linreg"},
+                "forecast": {"min_history": 12, "features": {}},
+                "unknown": True,
+            }
         )
 
 
@@ -47,17 +52,19 @@ def test_forecast_training_and_batch_prediction(
         yaml.safe_dump(
             {
                 "use_case": "sample",
-                "model_alias": "linreg",
-                "min_history": minimum,
-                "mlforecast_params": {
-                    "lags": [1, 6, 12],
-                    "date_features": ["hour"],
-                    "lag_transforms": {
-                        "RollingMean": [
-                            {"lags": [1], "params": {"window_size": window}}
-                        ]
+                "model": {"model_alias": "linreg"},
+                "forecast": {
+                    "min_history": minimum,
+                    "features": {
+                        "lags": [1, 6, 12],
+                        "date_features": ["hour"],
+                        "lag_transforms": {
+                            "RollingMean": [
+                                {"lags": [1], "params": {"window_size": window}}
+                            ]
+                        },
+                        "target_transforms": [{"name": "LocalStandardScaler"}],
                     },
-                    "target_transforms": [{"name": "LocalStandardScaler"}],
                 },
             }
         ),
@@ -82,8 +89,8 @@ def test_forecast_training_and_batch_prediction(
     assert yaml.safe_load(metrics_path.read_text()) == result.metrics
 
     other_config = yaml.safe_load(config.read_text())
-    other_config["min_history"] = 15
-    other_config["mlforecast_params"]["lag_transforms"]["RollingMean"][0]["params"][
+    other_config["forecast"]["min_history"] = 15
+    other_config["forecast"]["features"]["lag_transforms"]["RollingMean"][0]["params"][
         "window_size"
     ] = 6
     config.write_text(yaml.safe_dump(other_config), encoding="utf-8")

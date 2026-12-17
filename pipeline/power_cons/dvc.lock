@@ -2,31 +2,37 @@ schema: '2.0'
 stages:
   prepare:
     cmd: uv run --extra datasets mlkit forecast-prepare --use-case power_cons
-      --snapshot-dir data/power_cons/raw/uci --output-path
-      data/power_cons/prepared.parquet
+      --dataset-id 849 --time-format '%m/%d/%Y %H:%M' --snapshot-dir
+      data/power_cons/raw/uci --output-path data/power_cons/prepared.parquet
     deps:
     - path: pyproject.toml
       hash: md5
-      md5: 9934e4bdf6e3e544107ec74cf4948480
+      md5: 8a6c97aec04403ad1b3a5d7c0b69e6ab
       size: 2623
     - path: src/mlkit
       hash: md5
-      md5: 2f1abe6a61510971a1380c98180cdd0e.dir
-      size: 496584
+      md5: 62f8e6bdbabbb70cc8db1c5eecce658b.dir
+      size: 499629
       nfiles: 66
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 4addd5fff4c0a1cef93b0963c3b6d80e
+      md5: cd5fc86d79371743a5049e9a08f54c50
       size: 1154
     - path: use_cases/src/use_cases/power_cons
       hash: md5
-      md5: f03ecf003cdfa4214257448c4ea3bac8.dir
+      md5: f111a1d87d14b5b6423f18ffb7a056e5.dir
       size: 414
       nfiles: 1
     - path: uv.lock
       hash: md5
-      md5: 09fa84f08eeff7c0c8a50ad92e4743cd
+      md5: 387233c8cbb050654b65a9d129ad7b48
       size: 411126
+    params:
+      pipeline/power_cons/params.yaml:
+        dataset_id: 849
+        preparation:
+          time_format: '%m/%d/%Y %H:%M'
+        use_case: power_cons
     outs:
     - path: data/power_cons/prepared.audit.json
       hash: md5
@@ -57,78 +63,82 @@ stages:
       size: 1504252
     - path: pyproject.toml
       hash: md5
-      md5: 9934e4bdf6e3e544107ec74cf4948480
+      md5: 8a6c97aec04403ad1b3a5d7c0b69e6ab
       size: 2623
     - path: src/mlkit
       hash: md5
-      md5: 2f1abe6a61510971a1380c98180cdd0e.dir
-      size: 496584
+      md5: 62f8e6bdbabbb70cc8db1c5eecce658b.dir
+      size: 499629
       nfiles: 66
     - path: use_cases/src/use_cases/power_cons
       hash: md5
-      md5: f03ecf003cdfa4214257448c4ea3bac8.dir
+      md5: f111a1d87d14b5b6423f18ffb7a056e5.dir
       size: 414
       nfiles: 1
     - path: uv.lock
       hash: md5
-      md5: 09fa84f08eeff7c0c8a50ad92e4743cd
+      md5: 387233c8cbb050654b65a9d129ad7b48
       size: 411126
     params:
       pipeline/power_cons/params.yaml:
-        min_history: 2016
-        mlforecast_params:
-          lags:
-          - 1
-          - 6
-          - 144
-          - 288
-          - 1008
-          date_features:
-          - hour
-          - dayofweek
-          lag_transforms:
-            RollingMean:
-            - lags:
-              - 1
-              - 144
-              grid:
-                window_size:
-                - 6
+        forecast:
+          min_history: 2016
+          features:
+            lags:
+            - 1
+            - 6
+            - 144
+            - 288
+            - 1008
+            date_features:
+            - hour
+            - dayofweek
+            lag_transforms:
+              RollingMean:
+              - lags:
+                - 1
                 - 144
-            - lags:
-              - 1
-              grid:
-                window_size:
-                - 1008
-            - lags:
-              - 288
-              grid:
-                window_size:
-                - 144
-            SeasonalRollingMean:
-            - lags:
-              - 1
+                grid:
+                  window_size:
+                  - 6
+                  - 144
+              - lags:
+                - 1
+                grid:
+                  window_size:
+                  - 1008
+              - lags:
+                - 288
+                grid:
+                  window_size:
+                  - 144
+              SeasonalRollingMean:
+              - lags:
+                - 1
+                params:
+                  season_length: 144
+                  window_size: 6
+            target_transforms:
+            - name: Differences
               params:
-                season_length: 144
-                window_size: 6
-          target_transforms:
-          - name: Differences
-            params:
-              differences:
-              - 1008
-          - name: LocalStandardScaler
-        model_alias: lgbm
-        model_params:
-          n_estimators: 100
-          verbosity: -1
-        n_jobs: 1
+                differences:
+                - 1008
+            - name: LocalStandardScaler
+        model:
+          model_alias: lgbm
+          model_params:
+            n_estimators: 100
+            verbosity: -1
         random_state: 42
-        register_model: false
+        registration:
+          enabled: false
+        training:
+          n_jobs: 1
         use_case: power_cons
     outs:
     - path: data/power_cons/manifests/forecast.json
       hash: md5
-      md5: 2ddbacbf82a6af80e0810f54bdca3d80
+      md5: fe6dea3bf465aefbbd5b985e9b299c51
       size: 585
     - path: data/power_cons/metrics/forecast.json
       hash: md5
@@ -142,7 +152,7 @@ stages:
     deps:
     - path: data/power_cons/manifests/forecast.json
       hash: md5
-      md5: 2ddbacbf82a6af80e0810f54bdca3d80
+      md5: fe6dea3bf465aefbbd5b985e9b299c51
       size: 585
     - path: data/power_cons/prepared.parquet
       hash: md5
@@ -150,22 +160,25 @@ stages:
       size: 1504252
     - path: pyproject.toml
       hash: md5
-      md5: 9934e4bdf6e3e544107ec74cf4948480
+      md5: 8a6c97aec04403ad1b3a5d7c0b69e6ab
       size: 2623
     - path: src/mlkit
       hash: md5
-      md5: 2f1abe6a61510971a1380c98180cdd0e.dir
-      size: 496584
+      md5: 62f8e6bdbabbb70cc8db1c5eecce658b.dir
+      size: 499629
       nfiles: 66
     - path: use_cases/src/use_cases/power_cons
       hash: md5
-      md5: f03ecf003cdfa4214257448c4ea3bac8.dir
+      md5: f111a1d87d14b5b6423f18ffb7a056e5.dir
       size: 414
       nfiles: 1
     - path: uv.lock
       hash: md5
-      md5: 09fa84f08eeff7c0c8a50ad92e4743cd
+      md5: 387233c8cbb050654b65a9d129ad7b48
       size: 411126
+    params:
+      pipeline/power_cons/params.yaml:
+        use_case: power_cons
     outs:
     - path: data/power_cons/predictions/forecast.parquet
       hash: md5

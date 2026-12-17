@@ -1,65 +1,77 @@
+vars:
+  - params.yaml
+
 stages:
   prepare:
     wdir: ../..
     cmd: >-
       uv run --extra datasets mlkit forecast-prepare
-      --use-case power_cons
-      --snapshot-dir data/power_cons/raw/uci
-      --output-path data/power_cons/prepared.parquet
+      --use-case ${use_case}
+      --dataset-id ${dataset_id}
+      --time-format '${preparation.time_format}'
+      --snapshot-dir data/${use_case}/raw/uci
+      --output-path data/${use_case}/prepared.parquet
     deps:
       - src/mlkit
-      - use_cases/src/use_cases/power_cons
+      - use_cases/src/use_cases/${use_case}
       - use_cases/pyproject.toml
-      - pyproject.toml
-      - uv.lock
-    outs:
-      - data/power_cons/raw/uci
-      - data/power_cons/prepared.parquet
-      - data/power_cons/prepared.audit.json
-  train:
-    wdir: ../..
-    cmd: >-
-      uv run mlkit forecast-train
-      --config pipeline/power_cons/params.yaml
-      --data data/power_cons/prepared.parquet
-      --manifest data/power_cons/manifests/forecast.json
-      --metrics data/power_cons/metrics/forecast.json
-    deps:
-      - src/mlkit
-      - use_cases/src/use_cases/power_cons
-      - data/power_cons/prepared.parquet
-      - data/power_cons/prepared.audit.json
       - pyproject.toml
       - uv.lock
     params:
       - pipeline/power_cons/params.yaml:
           - use_case
-          - model_alias
-          - model_params
-          - random_state
-          - n_jobs
-          - register_model
-          - min_history
-          - mlforecast_params
+          - dataset_id
+          - preparation
     outs:
-      - data/power_cons/manifests/forecast.json:
+      - data/${use_case}/raw/uci
+      - data/${use_case}/prepared.parquet
+      - data/${use_case}/prepared.audit.json
+  train:
+    wdir: ../..
+    cmd: >-
+      uv run mlkit forecast-train
+      --config pipeline/${use_case}/params.yaml
+      --data data/${use_case}/prepared.parquet
+      --manifest data/${use_case}/manifests/forecast.json
+      --metrics data/${use_case}/metrics/forecast.json
+    deps:
+      - src/mlkit
+      - use_cases/src/use_cases/${use_case}
+      - data/${use_case}/prepared.parquet
+      - data/${use_case}/prepared.audit.json
+      - pyproject.toml
+      - uv.lock
+    params:
+      - pipeline/power_cons/params.yaml:
+          - use_case
+          - model
+          - random_state
+          - training
+          - registration
+          - forecast
+    outs:
+      - data/${use_case}/manifests/forecast.json:
           persist: true
     metrics:
-      - data/power_cons/metrics/forecast.json
+      - data/${use_case}/metrics/forecast.json
   predict:
     wdir: ../..
     cmd: >-
-      uv run mlkit forecast-predict --use-case power_cons
-      --data data/power_cons/prepared.parquet
-      --manifest data/power_cons/manifests/forecast.json
-      --output data/power_cons/predictions/forecast.parquet
+      uv run mlkit forecast-predict
+      --use-case ${use_case}
+      --data data/${use_case}/prepared.parquet
+      --manifest data/${use_case}/manifests/forecast.json
+      --output data/${use_case}/predictions/forecast.parquet
     deps:
       - src/mlkit
-      - use_cases/src/use_cases/power_cons
-      - data/power_cons/prepared.parquet
-      - data/power_cons/manifests/forecast.json
+      - use_cases/src/use_cases/${use_case}
+      - data/${use_case}/prepared.parquet
+      - data/${use_case}/manifests/forecast.json
       - pyproject.toml
       - uv.lock
+    params:
+      - pipeline/power_cons/params.yaml:
+          - use_case
     outs:
-      - data/power_cons/predictions/forecast.parquet:
+      - data/${use_case}/predictions/forecast.parquet:
           persist: true

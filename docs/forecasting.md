@@ -51,29 +51,40 @@ strictly increasing on a regular grid without duplicates or gaps.
 
 ## Training and batch prediction
 
-Prepare a Parquet file satisfying the contract. The included `forecast-prepare`
-command is tailored to the UCI power-consumption snapshot; other datasets might
-need their own preparation. Create a strict YAML configuration:
+Prepare a Parquet file satisfying the contract. The `forecast-prepare` command
+fetches a UCI snapshot with timestamp features and wide target columns, audits
+the shared regular grid, and reshapes targets into numbered series. Supply the
+dataset ID, timestamp format, and registered forecasting use case explicitly;
+other source layouts may need their own preparation.
+
+Create a strict YAML configuration:
 
 ```yaml
 use_case: demand
-model_alias: linreg
-model_params: {}
 random_state: 42
-n_jobs: 1
-register_model: false
-min_history: 29
-mlforecast_params:
-  lags: [1, 24]
-  date_features: [hour, dayofweek]
-  lag_transforms:
-    RollingMean:
-      - lags: [1, 24]
-        grid:
-          window_size: [3, 6]
-  target_transforms:
-    - name: LocalStandardScaler
+model:
+  model_alias: linreg
+  model_params: {}
+training:
+  n_jobs: 1
+registration:
+  enabled: false
+forecast:
+  min_history: 29
+  features:
+    lags: [1, 24]
+    date_features: [hour, dayofweek]
+    lag_transforms:
+      RollingMean:
+        - lags: [1, 24]
+          grid:
+            window_size: [3, 6]
+    target_transforms:
+      - name: LocalStandardScaler
 ```
+
+For a UCI-backed pipeline, `dataset_id` and `preparation.time_format` may also
+be included for DVC; forecast training does not require either.
 
 For each lag-transform type, each group expands the Cartesian product of its
 `lags` and `grid` values. Use `params` for fixed constructor arguments;
@@ -93,7 +104,7 @@ transforms are `Differences`, `LocalStandardScaler`, `LocalMinMaxScaler`,
 rejected; arbitrary Python imports and custom callables are not supported in
 YAML. The estimator and feature-computation thread count are supplied by MLkit.
 
-Set `min_history` to the required number of observations per series for this
+Set `forecast.min_history` to the required number of observations per series for this
 experiment. It must cover every raw lag and lag-transform key. Rolling windows
 and target transforms can require more: the author must account for their
 combined requirements. Training additionally needs a usable training row,

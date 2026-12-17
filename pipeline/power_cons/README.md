@@ -37,7 +37,7 @@ Change the parameters or use DVC overrides to run experiments. For example:
 
 ```bash
 uv run dvc exp run pipeline/power_cons/dvc.yaml --name shorter-windows \
-  -S 'pipeline/power_cons/params.yaml:mlforecast_params.lag_transforms.RollingMean.0.grid.window_size=[6,72]'
+  -S 'pipeline/power_cons/params.yaml:forecast.features.lag_transforms.RollingMean.0.grid.window_size=[6,72]'
 uv run dvc exp show
 ```
 
@@ -45,7 +45,8 @@ uv run dvc exp show
 parameters and aggregate metrics; MLflow records the full configuration,
 expanded features and detailed evaluation for comparing runs.
 
-The pipeline fetches the UCI snapshot, records a timestamp audit and reshapes
+The pipeline uses `dataset_id` and `preparation.time_format` from its parameters
+to fetch the UCI snapshot, records a timestamp audit and reshapes
 the targets into `(zone, date_time, power)`. It validates each series and
 rejects duplicates, gaps and irregular timestamps.
 
@@ -57,7 +58,7 @@ records the configuration, contract, aggregate metrics, per-window/per-zone metr
 and predictions. The prediction file contains `(zone, date_time, prediction)`.
 
 The separate forecast manifest identifies the exact MLflow model and, when
-`register_model: true`, its registry version. The batch command uses history
+`registration.enabled: true`, its registry version. The batch command uses history
 through the manifest cutoff and never feeds the test day's actuals to the model.
 Both MLflow tracking metadata and artifacts are needed to load the model. The
 model is serialized with Python object serialization; load only trusted

@@ -155,18 +155,51 @@ def test_forecast_prepare_cli_dispatch(monkeypatch, forecast_case) -> None:
             "forecast-prepare",
             "--use-case",
             "sample",
+            "--dataset-id",
+            "123",
+            "--time-format",
+            "%Y-%m-%d %H:%M",
             "--snapshot-dir",
             "raw",
             "--output-path",
             "data.parquet",
         ]
     )
-    fetch.assert_called_once_with(dataset_id=849, snapshot_dir=Path("raw"))
+    fetch.assert_called_once_with(dataset_id=123, snapshot_dir=Path("raw"))
     prepare.assert_called_once_with(
         snapshot_dir=Path("raw"),
         output_path=Path("data.parquet"),
         use_case=forecast_case,
+        time_format="%Y-%m-%d %H:%M",
     )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["--use-case", "sample", "--time-format", "%Y"],
+        ["--dataset-id", "123", "--time-format", "%Y"],
+        ["--use-case", "sample", "--dataset-id", "123"],
+        ["--use-case", "sample", "--dataset-id", "0", "--time-format", "%Y"],
+        ["--use-case", "sample", "--dataset-id", "123", "--time-format", " "],
+    ],
+)
+def test_forecast_prepare_rejects_invalid_arguments(arguments: list[str]) -> None:
+    import mlkit
+
+    with pytest.raises(SystemExit) as exc:
+        mlkit.main(
+            [
+                "forecast-prepare",
+                *arguments,
+                "--snapshot-dir",
+                "raw",
+                "--output-path",
+                "data.parquet",
+            ]
+        )
+    assert exc.value.code == 2
 
 
 @pytest.mark.smoke

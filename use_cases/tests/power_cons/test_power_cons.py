@@ -1,12 +1,14 @@
 """Tests for preparing the Tetouan power consumption forecasting dataset."""
 
 import pickle
+import shlex
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 import yaml
+from dvc.repo import Repo
 from use_cases.power_cons import POWER_CONS_USE_CASE
 
 from mlkit.config.schemas import ForecastConfig
@@ -37,6 +39,7 @@ def test_prepare_reshapes_zone_targets_and_excludes_weather(tmp_path) -> None:
         snapshot_dir=tmp_path,
         output_path=output,
         use_case=use_case,
+        time_format="%m/%d/%Y %H:%M",
     )
     result = pd.read_parquet(output)
     assert list(result.columns) == [series_column, time_column, target_column]
@@ -51,12 +54,40 @@ def test_prepare_reshapes_zone_targets_and_excludes_weather(tmp_path) -> None:
 @pytest.mark.unit
 def test_pipeline_tracks_experiment_settings_and_metrics() -> None:
     root = Path(__file__).resolve().parents[3]
-    pipeline = yaml.safe_load((root / "pipeline/power_cons/dvc.yaml").read_text())
     params = yaml.safe_load((root / "pipeline/power_cons/params.yaml").read_text())
-    train = pipeline["stages"]["train"]
-    assert set(train["params"][0]["pipeline/power_cons/params.yaml"]) == set(params)
-    assert train["metrics"] == ["data/power_cons/metrics/forecast.json"]
-    assert "--metrics data/power_cons/metrics/forecast.json" in train["cmd"]
+    with Repo(str(root)) as repo:
+        stages = {stage.addressing: stage for stage in repo.index.stages}
+        prefix = "pipeline/power_cons/dvc.yaml:"
+        prepare = stages[prefix + "prepare"]
+        train = stages[prefix + "train"]
+        predict = stages[prefix + "predict"]
+        args = shlex.split(prepare.cmd)
+        assert args[args.index("--dataset-id") + 1] == str(params["dataset_id"])
+        assert (
+            args[args.index("--time-format") + 1]
+            == params["preparation"]["time_format"]
+        )
+        assert args[args.index("--use-case") + 1] == params["use_case"]
+        for stage, expected in (
+            (prepare, {"use_case", "dataset_id", "preparation"}),
+            (
+                train,
+                {
+                    "use_case",
+                    "model",
+                    "random_state",
+                    "training",
+                    "registration",
+                    "forecast",
+                },
+            ),
+            (predict, {"use_case"}),
+        ):
+            dep = next(
+                d for d in stage.deps if str(d) == "pipeline/power_cons/params.yaml"
+            )
+            assert expected <= set(dep.params)
+        assert "data/power_cons/metrics/forecast.json" in train.cmd
 
 
 @pytest.mark.usecase
@@ -67,7 +98,7 @@ def test_power_forecast_with_transforms() -> None:
         Path(__file__).resolve().parents[3] / "pipeline/power_cons/params.yaml"
     )
     config = ForecastConfig.model_validate(yaml.safe_load(config_path.read_text()))
-    transforms, _ = config.mlforecast_params.compile()
+    transforms, _ = config.forecast.features.compile()
     assert {
         lag: [(type(t).__name__, t.window_size) for t in items]
         for lag, items in transforms["lag_transforms"].items()
@@ -86,7 +117,7 @@ def test_power_forecast_with_transforms() -> None:
         "LocalStandardScaler",
     ]
     assert transforms["target_transforms"][0].differences == [1008]
-    count = config.min_history + 1 + 2 * case.horizon
+    count = config.forecast.min_history + 1 + 2 * case.horizon
     times = pd.date_range("2020-01-01", periods=count, freq=case.frequency)
     history_df = pd.concat(
         [
@@ -105,17 +136,19 @@ def test_power_forecast_with_transforms() -> None:
         use_case=case,
         df=history_df,
         model_alias="linreg",
-        min_history=config.min_history,
-        features=config.mlforecast_params,
+        min_history=config.forecast.min_history,
+        features=config.forecast.features,
         num_validation_windows=1,
     )
     observed_df = history_df.loc[history_df[case.time_column] <= result.cutoff]
-    minimum_df = observed_df.groupby(case.series_column).tail(config.min_history)
+    minimum_df = observed_df.groupby(case.series_column).tail(
+        config.forecast.min_history
+    )
     predictions = predict_forecast(
         model=result.model,
         use_case=case,
         history_df=minimum_df,
-        min_history=config.min_history,
+        min_history=config.forecast.min_history,
         series_ids=result.series_ids,
     )
     assert len(predictions) == 2 * case.horizon
@@ -126,7 +159,7 @@ def test_power_forecast_with_transforms() -> None:
             model=restored,
             use_case=case,
             history_df=minimum_df,
-            min_history=config.min_history,
+            min_history=config.forecast.min_history,
             series_ids=result.series_ids,
         ),
         predictions,
@@ -136,8 +169,8 @@ def test_power_forecast_with_transforms() -> None:
             model=result.model,
             use_case=case,
             history_df=minimum_df.groupby(case.series_column).tail(
-                config.min_history - 1
+                config.forecast.min_history - 1
             ),
-            min_history=config.min_history,
+            min_history=config.forecast.min_history,
             series_ids=result.series_ids,
         )

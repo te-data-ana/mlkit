@@ -13,6 +13,70 @@ import yaml
 
 @pytest.mark.dvc
 @pytest.mark.integration
+def test_dvc_tracks_forecast_preparation_parameters(tmp_path: Path) -> None:
+    def run(*args: str) -> str:
+        return subprocess.run(
+            args, cwd=tmp_path, check=True, capture_output=True, text=True
+        ).stdout
+
+    run("dvc", "init", "--no-scm", "-q")
+    params = {
+        "use_case": "synthetic",
+        "dataset_id": 123,
+        "preparation": {"time_format": "%Y-%m-%d %H:%M"},
+    }
+    params_path = tmp_path / "params.yaml"
+    params_path.write_text(yaml.safe_dump(params), encoding="utf-8")
+    (tmp_path / "prepare.py").write_text(
+        "import argparse, json\n"
+        "from pathlib import Path\n"
+        "parser = argparse.ArgumentParser()\n"
+        "parser.add_argument('--dataset-id', type=int)\n"
+        "parser.add_argument('--time-format')\n"
+        "parser.add_argument('--use-case')\n"
+        "Path('prepared.json').write_text(json.dumps(vars(parser.parse_args())))\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "dvc.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "vars": ["params.yaml"],
+                "stages": {
+                    "prepare": {
+                        "cmd": (
+                            f"{sys.executable} prepare.py --use-case ${{use_case}} "
+                            "--dataset-id ${dataset_id} "
+                            "--time-format '${preparation.time_format}'"
+                        ),
+                        "deps": ["prepare.py"],
+                        "params": ["use_case", "dataset_id", "preparation"],
+                        "outs": ["prepared.json"],
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    run("dvc", "repro", "prepare")
+    output = json.loads((tmp_path / "prepared.json").read_text())
+    assert output == {
+        "dataset_id": 123,
+        "time_format": "%Y-%m-%d %H:%M",
+        "use_case": "synthetic",
+    }
+    for key, value in (("dataset_id", 456), ("time_format", "%d/%m/%Y %H:%M")):
+        if key == "dataset_id":
+            params[key] = value
+        else:
+            params["preparation"][key] = value
+        params_path.write_text(yaml.safe_dump(params), encoding="utf-8")
+        assert "prepare" in json.loads(run("dvc", "status", "--json"))
+        run("dvc", "repro", "prepare")
+        assert json.loads((tmp_path / "prepared.json").read_text())[key] == value
+
+
+@pytest.mark.dvc
+@pytest.mark.integration
 def test_dvc_compares_forecast_features_and_metrics(
     tmp_path: Path, history_df: pd.DataFrame
 ) -> None:
@@ -35,12 +99,16 @@ def test_dvc_compares_forecast_features_and_metrics(
         yaml.safe_dump(
             {
                 "use_case": "synthetic",
-                "model_alias": "linreg",
-                "min_history": 12,
-                "mlforecast_params": {
-                    "lags": [1, 6],
-                    "lag_transforms": {
-                        "RollingMean": [{"lags": [1], "grid": {"window_size": [2, 4]}}]
+                "model": {"model_alias": "linreg"},
+                "forecast": {
+                    "min_history": 12,
+                    "features": {
+                        "lags": [1, 6],
+                        "lag_transforms": {
+                            "RollingMean": [
+                                {"lags": [1], "grid": {"window_size": [2, 4]}}
+                            ]
+                        },
                     },
                 },
             }
@@ -66,9 +134,8 @@ def test_dvc_compares_forecast_features_and_metrics(
                         "deps": ["run.py", "history.parquet"],
                         "params": [
                             "use_case",
-                            "model_alias",
-                            "min_history",
-                            "mlforecast_params",
+                            "model",
+                            "forecast",
                         ],
                         "outs": ["manifest.json"],
                         "metrics": ["metrics.json"],
@@ -97,7 +164,7 @@ def test_dvc_compares_forecast_features_and_metrics(
         "-qm",
         "baseline",
     )
-    run("dvc", "exp", "run", "--name", "lags-6", "-S", "mlforecast_params.lags=[1,6]")
+    run("dvc", "exp", "run", "--name", "lags-6", "-S", "forecast.features.lags=[1,6]")
     run(
         "dvc",
         "exp",
@@ -105,9 +172,9 @@ def test_dvc_compares_forecast_features_and_metrics(
         "--name",
         "lags-12",
         "-S",
-        "mlforecast_params.lags=[1,12]",
+        "forecast.features.lags=[1,12]",
         "-S",
-        "mlforecast_params.lag_transforms.RollingMean.0.grid.window_size=[2,6]",
+        "forecast.features.lag_transforms.RollingMean.0.grid.window_size=[2,6]",
     )
     shown = json.loads(run("dvc", "exp", "show", "--json"))
     text = json.dumps(shown)

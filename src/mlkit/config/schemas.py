@@ -8,24 +8,63 @@ from mlkit.config.forecasting import ForecastFeatures, PositiveInt
 from mlkit.config.seeds import resolve_seed, validate_seed
 
 
+class ForecastModelConfig(BaseModel):
+    """Forecast estimator configuration."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_alias: str = Field(min_length=1)
+    model_params: dict[str, Any] = Field(default_factory=dict)
+
+
+class ForecastTrainingConfig(BaseModel):
+    """Forecast training execution settings."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    n_jobs: int = 1
+
+
+class ForecastRegistrationConfig(BaseModel):
+    """Forecast model registration settings."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    enabled: bool = False
+
+
+class ForecastPreparationConfig(BaseModel):
+    """Optional UCI forecast preparation settings."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    time_format: str = Field(min_length=1, pattern=r"\S")
+
+
+class ForecastSettings(BaseModel):
+    """Forecast history and feature settings."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    min_history: PositiveInt
+    features: ForecastFeatures
+
+    @model_validator(mode="after")
+    def validate_history(self) -> "ForecastSettings":
+        """Check that the configured history covers explicit lags."""
+        self.features.validate_history(self.min_history)
+        return self
+
+
 class ForecastConfig(BaseModel):
     """Configuration for a forecast training job."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     use_case: str = Field(min_length=1)
-    model_alias: str = Field(min_length=1)
-    model_params: dict[str, Any] = Field(default_factory=dict)
+    dataset_id: PositiveInt | None = None
+    preparation: ForecastPreparationConfig | None = None
     random_state: int = 42
-    n_jobs: int = 1
-    register_model: bool = False
-    min_history: PositiveInt
-    mlforecast_params: ForecastFeatures
-
-    @model_validator(mode="after")
-    def validate_history(self) -> "ForecastConfig":
-        """Check that the configured history covers explicit lags."""
-        self.mlforecast_params.validate_history(self.min_history)
-        return self
+    model: ForecastModelConfig
+    training: ForecastTrainingConfig = Field(default_factory=ForecastTrainingConfig)
+    registration: ForecastRegistrationConfig = Field(
+        default_factory=ForecastRegistrationConfig
+    )
+    forecast: ForecastSettings
 
 
 @dataclass(frozen=True)

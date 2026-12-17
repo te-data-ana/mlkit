@@ -4,9 +4,9 @@
 [Training](../src/mlkit/training/README.md) |
 [Monitoring](../src/mlkit/monitoring/README.md)
 
-Each use case has a `params.yaml`, a `DVC` training pipeline and a separate
-monitoring pipeline. From the repository root, an explicit path selects the
-use case and its parameters:
+Each use case has a `params.yaml` and a `DVC` training pipeline. Tabular use
+cases also have a separate monitoring pipeline. From the repository root, an
+explicit path selects the use case and its parameters:
 
 ```bash
 uv run dvc repro pipeline/<use_case>/dvc.yaml
@@ -35,18 +35,24 @@ pipeline command when needed.
 | [News popularity](news_pop/README.md) | Regression shares | UCI 332, random | [`news_pop/`](news_pop/) | [`params.yaml`](news_pop/params.yaml) | [`dvc.yaml`](news_pop/dvc.yaml) | [`monitoring/dvc.yaml`](news_pop/monitoring/dvc.yaml) |
 | [Parkinson's](parkinsons/README.md) | Regression total UPDRS | UCI 189, subject-group random | [`parkinsons/`](parkinsons/) | [`params.yaml`](parkinsons/params.yaml) | [`dvc.yaml`](parkinsons/dvc.yaml) | [`monitoring/dvc.yaml`](parkinsons/monitoring/dvc.yaml) |
 | [Phishing](phishing/README.md) | Binary URL classification | UCI 967, stratified random | [`phishing/`](phishing/) | [`params.yaml`](phishing/params.yaml) | [`dvc.yaml`](phishing/dvc.yaml) | [`monitoring/dvc.yaml`](phishing/monitoring/dvc.yaml) |
+| [Power consumption](power_cons/README.md) | Forecasting | UCI 849, rolling windows | [`power_cons/`](power_cons/) | [`params.yaml`](power_cons/params.yaml) | [`dvc.yaml`](power_cons/dvc.yaml) | Not available |
 | [Productivity](productivity/README.md) | Regression team productivity | UCI 597, temporal | [`productivity/`](productivity/) | [`params.yaml`](productivity/params.yaml) | [`dvc.yaml`](productivity/dvc.yaml) | [`monitoring/dvc.yaml`](productivity/monitoring/dvc.yaml) |
 | [Students](students/README.md) | Three-class academic outcome | UCI 697, stratified random | [`students/`](students/) | [`params.yaml`](students/params.yaml) | [`dvc.yaml`](students/dvc.yaml) | [`monitoring/dvc.yaml`](students/monitoring/dvc.yaml) |
 | [Wine quality](winequal/README.md) | Regression quality score | UCI 186, random | [`winequal/`](winequal/) | [`params.yaml`](winequal/params.yaml) | [`dvc.yaml`](winequal/dvc.yaml) | [`monitoring/dvc.yaml`](winequal/monitoring/dvc.yaml) |
 
 ## Configuration and experiments
 
-Each `params.yaml` selects the use case, split, model, preprocessing,
-tuning, feature selection, calibration, registration, promotion, and
-monitoring. The current presets enable tuning and model registration;
-promotion is disabled and feature selection enabled on use case basis. See
-the selected configuration for actual values. These settings may be expensive,
-and library defaults are not necessarily the same as the presets.
+For classification and regression, each `params.yaml` selects the use case,
+split, model, preprocessing, tuning, feature selection, calibration,
+registration, promotion, and monitoring. The current presets enable tuning and
+model registration; promotion is disabled and feature selection enabled on use
+case basis. See the selected configuration for actual values. These settings
+may be expensive, and library defaults are not necessarily the same as the
+presets.
+
+The [forecasting configuration](power_cons/params.yaml) groups shared model,
+training and registration settings similarly, with forecast-specific features
+and minimum history instead of the tabular-only sections.
 
 To excecute experiments with different parameters, preset parameters can be
 replaced. For example, vary the root seed while retaining the phishing split

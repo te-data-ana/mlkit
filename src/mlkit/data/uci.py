@@ -254,6 +254,7 @@ def prepare_uci_forecasting_snapshot(
     output_path: Path,
     *,
     use_case: ForecastingUseCase,
+    time_format: str,
 ) -> None:
     """Audit and reshape an aligned UCI snapshot into a long format DataFrame containing
     (multiple) target series with timestamps, ready for forecasting.
@@ -261,10 +262,14 @@ def prepare_uci_forecasting_snapshot(
     Args:
         snapshot_dir: Directory with raw snapshot files.
         output_path: Path to write the processed data.
+        use_case: Forecasting contract for validation.
+        time_format: Explicit format of the source timestamps.
 
     Side effects:
         Writes processed data and audit file.
     """
+    if not isinstance(time_format, str) or not time_format.strip():
+        raise ValueError("Timestamp format must be nonempty.")
     features = pd.read_parquet(snapshot_dir / "features.parquet")
     targets = pd.read_parquet(snapshot_dir / "targets.parquet")
     if features.empty or len(features) != len(targets):
@@ -280,9 +285,7 @@ def prepare_uci_forecasting_snapshot(
         or time_column not in features
     ):
         raise ValueError("Snapshot has unexpected feature or target columns.")
-    times = pd.to_datetime(
-        features[time_column], format="%m/%d/%Y %H:%M", errors="raise"
-    )
+    times = pd.to_datetime(features[time_column], format=time_format, errors="raise")
     if times.isna().any():
         raise ValueError("Timestamps contain null values.")
     grid = pd.date_range(times.min(), times.max(), freq=use_case.frequency)
