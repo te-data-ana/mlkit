@@ -156,7 +156,10 @@ def test_forecasting_manifest_round_trip(
             model_reference=LoggedModelReference("models:/id", "id"),
         ),
         training=ManifestForecast.from_use_case(
-            forecast_case, series_ids=("a", "b"), cutoff="2020-01-01T10:00:00"
+            use_case=forecast_case,
+            min_history=12,
+            series_ids=("a", "b"),
+            cutoff="2020-01-01T10:00:00",
         ),
     )
     path = tmp_path / "manifest.json"
@@ -220,6 +223,7 @@ def test_forecasting_manifest_rejects_invalid_data(
         },
         "prediction": ManifestForecast.from_use_case(
             use_case=forecast_case,
+            min_history=12,
             series_ids=("a",),
             cutoff="2020-01-01T00:00:00",
         ).to_dict(),
@@ -237,7 +241,10 @@ def test_forecast_manifest_rejects_missing_and_invalid_snapshot_on_write(
     tmp_path: Path, forecast_case: ForecastingUseCase
 ) -> None:
     training = ManifestForecast.from_use_case(
-        forecast_case, series_ids=("a",), cutoff="2020-01-01T00:00:00"
+        use_case=forecast_case,
+        min_history=12,
+        series_ids=("a",),
+        cutoff="2020-01-01T00:00:00",
     )
     manifest = ForecastingManifest(
         run=ManifestRun("run"),

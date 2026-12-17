@@ -86,8 +86,14 @@ def test_package_main_dispatches_train_command(monkeypatch) -> None:
                 "data.parquet",
                 "--manifest",
                 "manifest.json",
+                "--metrics",
+                "metrics.json",
             ],
-            (Path("config.yaml"), Path("data.parquet"), Path("manifest.json")),
+            {
+                "config_path": Path("config.yaml"),
+                "data_path": Path("data.parquet"),
+                "manifest_path": Path("manifest.json"),
+            },
         ),
         (
             "forecast-predict",
@@ -125,7 +131,10 @@ def test_forecast_cli_dispatch(
     callback = Mock()
     monkeypatch.setattr(importlib.import_module(module), function, callback)
     mlkit.main([command, *arguments])
-    callback.assert_called_once_with(*expected)
+    if command == "forecast-train":
+        callback.assert_called_once_with(**expected, metrics_path=Path("metrics.json"))
+    else:
+        callback.assert_called_once_with(*expected)
 
 
 @pytest.mark.unit

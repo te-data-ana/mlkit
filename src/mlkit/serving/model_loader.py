@@ -163,6 +163,7 @@ def load_forecast_model(
         raise ValueError("Forecast manifest does not match the use case.")
     expected = ManifestForecast.from_use_case(
         use_case=use_case,
+        min_history=manifest.training.min_history,
         series_ids=manifest.training.series_ids,
         cutoff=manifest.training.cutoff,
     )

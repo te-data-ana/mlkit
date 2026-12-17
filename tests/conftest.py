@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 import yaml
 
+from mlkit.config.forecasting import ForecastFeatures
 from mlkit.config.schemas import (
     CalibrationConfig,
     ModelConfig,
@@ -43,14 +44,14 @@ def forecast_case() -> ForecastingUseCase:
         series_column="zone",
         time_column="time",
         target_column="target",
+        frequency="10min",
         horizon=6,
-        min_history=12,
-        mlforecast_params={
-            "freq": "10min",
-            "lags": [1, 6, 12],
-            "date_features": ["hour"],
-        },
     )
+
+
+@pytest.fixture
+def forecast_features() -> ForecastFeatures:
+    return ForecastFeatures(lags=[1, 6, 12], date_features=["hour"])
 
 
 @pytest.fixture

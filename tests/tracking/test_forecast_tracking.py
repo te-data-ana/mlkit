@@ -8,9 +8,8 @@ from unittest.mock import patch
 import mlflow
 import pandas as pd
 import pytest
-from mlforecast.lag_transforms import RollingMean
-from mlforecast.target_transforms import LocalStandardScaler
 
+from mlkit.config.forecasting import ForecastFeatures
 from mlkit.serving import load_forecast_model
 from mlkit.tracking.forecasting import log_forecast
 from mlkit.tracking.manifest import ForecastingManifest
@@ -26,15 +25,23 @@ def test_mlflow_forecast_roundtrip(
     history_df: pd.DataFrame,
     register_model: bool,
 ) -> None:
-    forecast_case = replace(
-        forecast_case,
-        mlforecast_params={
-            **forecast_case.mlforecast_params,
-            "lag_transforms": {1: [RollingMean(window_size=4)]},
-            "target_transforms": [LocalStandardScaler()],
-        },
+    features = ForecastFeatures.model_validate(
+        {
+            "lags": [1, 6, 12],
+            "date_features": ["hour"],
+            "lag_transforms": {
+                "RollingMean": [{"lags": [1], "params": {"window_size": 4}}]
+            },
+            "target_transforms": [{"name": "LocalStandardScaler"}],
+        }
     )
-    result = train_forecast(forecast_case, history_df, model_alias="linreg")
+    result = train_forecast(
+        use_case=forecast_case,
+        df=history_df,
+        model_alias="linreg",
+        min_history=12,
+        features=features,
+    )
     data = history_df.loc[history_df["time"] <= result.cutoff]
     config = tmp_path / "config.yaml"
     config.write_text("model_alias: linreg\n", encoding="utf-8")
@@ -72,16 +79,20 @@ def test_mlflow_forecast_roundtrip(
         model=result.model,
         use_case=forecast_case,
         history_df=data,
+        min_history=result.min_history,
         series_ids=result.series_ids,
     )
     pd.testing.assert_frame_equal(loaded_model.predict(data), expected)
     pd.testing.assert_frame_equal(loaded_model.predict(data), expected)
+    with pytest.raises(ValueError, match="insufficient history"):
+        loaded_model.predict(data.groupby("zone").tail(result.min_history - 1))
     assert result.model.ts.target_transforms[0].scaler_ is fitted_scaler
     pd.testing.assert_frame_equal(
         predict_forecast(
             model=result.model,
             use_case=forecast_case,
             history_df=data,
+            min_history=result.min_history,
             series_ids=result.series_ids,
         ),
         expected,
@@ -89,7 +100,7 @@ def test_mlflow_forecast_roundtrip(
     with pytest.raises(ValueError, match="exactly"):
         loaded_model.predict(data.assign(weather=1))
     payload = json.loads(path.read_text())
-    payload["prediction"]["series_ids"] = ["x", "y", "z"]
+    payload["prediction"]["min_history"] = 13
     path.write_text(json.dumps(payload))
     with pytest.raises(ValueError, match="model prediction contract"):
         load_forecast_model(
@@ -99,32 +110,19 @@ def test_mlflow_forecast_roundtrip(
 
 
 @pytest.mark.integration
-def test_log_forecast_rejects_mismatched_minimum_history(
-    tmp_path: Path, forecast_case: ForecastingUseCase, history_df: pd.DataFrame
+def test_log_forecast_rejects_changed_prediction_contract(
+    tmp_path: Path,
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    forecast_features: ForecastFeatures,
 ) -> None:
     result = train_forecast(
         use_case=forecast_case,
         df=history_df,
         model_alias="linreg",
+        min_history=12,
+        features=forecast_features,
     )
-    with pytest.raises(ValueError, match="minimum history does not match"):
-        log_forecast(
-            use_case=forecast_case,
-            result=replace(result, min_history=1),
-            history_df=history_df,
-            config_path=tmp_path / "config.yaml",
-            tracking_uri=f"sqlite:///{tmp_path / 'mlflow.db'}",
-            artifact_dir=tmp_path / "artifacts",
-            manifest_path=tmp_path / "manifest.json",
-        )
-    assert not (tmp_path / "manifest.json").exists()
-
-
-@pytest.mark.integration
-def test_log_forecast_rejects_changed_prediction_contract(
-    tmp_path: Path, forecast_case: ForecastingUseCase, history_df: pd.DataFrame
-) -> None:
-    result = train_forecast(forecast_case, history_df, model_alias="linreg")
     with pytest.raises(ValueError, match="use case contract"):
         log_forecast(
             use_case=replace(forecast_case, horizon=forecast_case.horizon + 1),
@@ -140,9 +138,18 @@ def test_log_forecast_rejects_changed_prediction_contract(
 
 @pytest.mark.integration
 def test_failed_forecast_run_does_not_publish_manifest(
-    tmp_path: Path, forecast_case: ForecastingUseCase, history_df: pd.DataFrame
+    tmp_path: Path,
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    forecast_features: ForecastFeatures,
 ) -> None:
-    result = train_forecast(forecast_case, history_df, model_alias="linreg")
+    result = train_forecast(
+        use_case=forecast_case,
+        df=history_df,
+        model_alias="linreg",
+        min_history=12,
+        features=forecast_features,
+    )
     config = tmp_path / "config.yaml"
     config.write_text("model_alias: linreg\n", encoding="utf-8")
     path = tmp_path / "manifest.json"

@@ -10,6 +10,7 @@ import pandas as pd
 from mlforecast import MLForecast
 from pandas.tseries.frequencies import to_offset
 
+from mlkit.config.forecasting import ForecastFeatures
 from mlkit.models.factory import create_forecast_model
 from mlkit.use_cases.forecasting import ForecastingUseCase
 
@@ -25,8 +26,9 @@ class ForecastingTrainingResult:
     window_metrics: list[dict[str, Any]]
     predictions: pd.DataFrame
     cutoff: pd.Timestamp
-    series_ids: tuple[str, ...]
     min_history: int
+    series_ids: tuple[str, ...]
+    feature_config: dict[str, Any]
 
 
 def predict_forecast(
@@ -34,6 +36,7 @@ def predict_forecast(
     use_case: ForecastingUseCase,
     history_df: pd.DataFrame,
     *,
+    min_history: int,
     series_ids: tuple[str, ...],
 ) -> pd.DataFrame:
     """Predict the configured horizon from explicit, validated observed history.
@@ -42,6 +45,7 @@ def predict_forecast(
         model: Fitted forecast model.
         use_case: Forecasting use case.
         history_df: Observed history DataFrame used for prediction.
+        min_history: Required observations per series.
         series_ids: IDs of series to predict.
 
     Returns:
@@ -52,7 +56,7 @@ def predict_forecast(
         ValueError: If forecast history does not contain the right series or cutoff.
         ValueError: If forecast returns unexpected or invalid columns.
     """
-    history_df = use_case.validate(history_df, min_history=use_case.min_history)
+    history_df = use_case.validate(history_df, min_history=min_history)
     if set(history_df[use_case.series_column]) != set(series_ids):
         raise ValueError("Forecast history must contain exactly the fitted series.")
     ends = history_df.groupby(use_case.series_column)[use_case.time_column].max()
@@ -98,6 +102,8 @@ def train_forecast(
     df: pd.DataFrame,
     *,
     model_alias: str,
+    min_history: int,
+    features: ForecastFeatures,
     model_params: Mapping[str, Any] | None = None,
     random_state: int = 42,
     n_jobs: int = 1,
@@ -109,6 +115,8 @@ def train_forecast(
         use_case: Forecasting use case.
         df: DataFrame used to fit and evaluate the forecast model.
         model_alias: Model to use.
+        min_history: Required observations per series at prediction time.
+        features: Feature and target transform configuration.
         model_params: Model parameters.
         random_state: Seed.
         n_jobs: Parallel jobs.
@@ -124,8 +132,13 @@ def train_forecast(
     """
     if type(num_validation_windows) is not int or num_validation_windows < 1:
         raise ValueError("Validation windows must be a positive integer.")
+    if type(min_history) is not int or min_history < 1:
+        raise ValueError("Minimum forecast history must be a positive integer.")
+    features.validate_history(min_history)
+    _, feature_config = features.compile()
+    feature_config["freq"] = use_case.frequency
 
-    required_history = max(use_case.min_history + 1, use_case.horizon)
+    required_history = max(min_history + 1, use_case.horizon)
     df = use_case.validate(df, min_history=required_history)
     series_col, time_col, target_col = (
         use_case.series_column,
@@ -148,6 +161,7 @@ def train_forecast(
     model, config = create_forecast_model(
         use_case,
         model_alias,
+        features=features,
         model_params=model_params,
         random_state=random_state,
         n_jobs=n_jobs,
@@ -171,6 +185,7 @@ def train_forecast(
             model=model,
             use_case=use_case,
             history_df=history_df,
+            min_history=min_history,
             series_ids=series_ids,
         )
         baseline = history_df.groupby(series_col, sort=True).tail(h).copy()
@@ -222,6 +237,7 @@ def train_forecast(
         window_metrics=window_metrics,
         predictions=scored,
         cutoff=cutoff,
+        min_history=min_history,
         series_ids=series_ids,
-        min_history=use_case.min_history,
+        feature_config=feature_config,
     )

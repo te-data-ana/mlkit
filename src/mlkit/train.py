@@ -454,7 +454,11 @@ def run_training_job(
 
 
 def train_forecasting_job(
-    config_path: Path, data_path: Path, manifest_path: Path
+    config_path: Path,
+    data_path: Path,
+    manifest_path: Path,
+    *,
+    metrics_path: Path | None = None,
 ) -> ForecastingTrainingResult:
     """Train and log a forecast using a strict dedicated YAML configuration.
 
@@ -462,6 +466,7 @@ def train_forecasting_job(
         config_path: Path to YAML config.
         data_path: Path to input data.
         manifest_path: Path to manifest file.
+        metrics_path: Optional output path for aggregate evaluation metrics.
 
     Returns:
         Fitted forecast and evaluation result.
@@ -482,6 +487,8 @@ def train_forecasting_job(
         use_case=use_case,
         df=df,
         model_alias=config.model_alias,
+        min_history=config.min_history,
+        features=config.mlforecast_params,
         model_params=config.model_params,
         random_state=config.random_state,
         n_jobs=config.n_jobs,
@@ -518,4 +525,10 @@ def train_forecasting_job(
         register_model=config.register_model,
         provenance=provenance,
     )
+    if metrics_path is not None:
+        metrics_path.parent.mkdir(parents=True, exist_ok=True)
+        metrics_path.write_text(
+            json.dumps(result.metrics, indent=2, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
     return result

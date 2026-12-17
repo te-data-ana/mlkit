@@ -14,13 +14,10 @@ complete dataset-specific pipeline.
 ## Define a forecasting use case
 
 Create a `ForecastingUseCase` from `mlkit.use_cases` with a name, description,
-series, timestamp and target columns, a forecast horizon, an explicit minimum
-history and MLForecast parameters. For example:
+series, timestamp and target columns, sampling frequency and forecast horizon:
 
 ```python
 from mlkit.use_cases import ForecastingUseCase
-from mlforecast.lag_transforms import RollingMean
-from mlforecast.target_transforms import LocalStandardScaler
 
 DEMAND = ForecastingUseCase(
     name="demand",
@@ -28,31 +25,13 @@ DEMAND = ForecastingUseCase(
     series_column="series",
     time_column="time",
     target_column="demand",
+    frequency="h",
     horizon=24,
-    min_history=24,
-    mlforecast_params={
-        "freq": "h",
-        "lags": [1, 24],
-        "date_features": ["hour", "dayofweek"],
-        "lag_transforms": {1: [RollingMean(window_size=6)]},
-        "target_transforms": [LocalStandardScaler()],
-    },
 )
 ```
 
-`mlforecast_params` accepts `freq`, `lags`, `date_features`, `lag_transforms`
-and `target_transforms`. `freq` must be a positive fixed pandas frequency and
-is also used to validate the input grid. The other options may be omitted or
-set to `None`, subject to MLForecast's feature requirements. The estimator
-and feature-computation thread count are supplied by MLkit. Transform objects
-are copied for model construction and prediction.
-
-Set `min_history` to the *required number of observations per series* for
-prediction. It must cover every raw lag and lag-transform key, but rolling
-windows and target transforms can require more; the use-case author must
-account for their combined requirements. Training also needs at least one
-usable training row, a horizon of baseline history and all evaluation
-windows. MLForecast fits target transforms on the supplied prediction history.
+Frequency must be a positive fixed pandas frequency and is used to validate
+the input grid.
 
 Register the instance in the separate `mlkit.forecasting_use_cases` entry-point
 group, or call `register_forecasting_use_case()` in the current process:
@@ -83,7 +62,43 @@ model_params: {}
 random_state: 42
 n_jobs: 1
 register_model: false
+min_history: 29
+mlforecast_params:
+  lags: [1, 24]
+  date_features: [hour, dayofweek]
+  lag_transforms:
+    RollingMean:
+      - lags: [1, 24]
+        grid:
+          window_size: [3, 6]
+  target_transforms:
+    - name: LocalStandardScaler
 ```
+
+For each lag-transform type, each group expands the Cartesian product of its
+`lags` and `grid` values. Use `params` for fixed constructor arguments;
+without `grid` a group creates one parameter set. Multiple groups express
+non-rectangular combinations. Literal lists in `params` are not expanded.
+Target transforms are an ordered list, and each entry accepts `name` and
+optional `params`.
+
+The power-consumption [configuration](../pipeline/power_cons/params.yaml)
+shows multiple groups and a differencing transform.
+
+Supported lag transforms are `RollingMean`, `RollingStd`, `RollingMin`,
+`RollingMax`, `RollingQuantile`, their `SeasonalRolling` and `Expanding`
+counterparts, as well as `ExponentiallyWeightedMean`. Supported target
+transforms are `Differences`, `LocalStandardScaler`, `LocalMinMaxScaler`,
+`LocalRobustScaler`, and `LocalBoxCox`. Unknown names and arguments are
+rejected; arbitrary Python imports and custom callables are not supported in
+YAML. The estimator and feature-computation thread count are supplied by MLkit.
+
+Set `min_history` to the required number of observations per series for this
+experiment. It must cover every raw lag and lag-transform key. Rolling windows
+and target transforms can require more: the author must account for their
+combined requirements. Training additionally needs a usable training row,
+baseline history and all evaluation windows. MLForecast fits target
+transforms on the supplied prediction history.
 
 Select an estimator that supports regression in the
 [model catalog](../src/mlkit/models/README.md#model-catalog). Run:
@@ -110,6 +125,7 @@ MAE and RMSE are recorded for the model and baseline, both in aggregate and
 per window and series. The saved model is fitted through the final test origin,
 not refitted on held-out targets. The batch job truncates its input history to
 that manifest cutoff, even if later observations are present.
+Pass `--metrics path/to/metrics.json` to also write aggregate metrics for DVC.
 
 ## Tracking and manifests
 
@@ -121,12 +137,12 @@ logged model by run, URI and ID. Its `training` Python attribute is a
 it records the forecasting task, series/time/target columns, frequency,
 horizon, minimum history, fitted series IDs and cutoff.
 
-Loading checks this snapshot against both the logged model and the selected
-use case. Changes to any of these use case fields are rejected even if the
-use case name is unchanged; description changes are allowed. Frequency
-spelling must match exactly. Feature and transform configuration is retained
-in the selected fitted model, not compared against the current use case in
-the manifest.
+Loading checks the name, columns, frequency and horizon against the selected
+use case, and the complete snapshot against the logged model. Frequency
+spelling must match exactly. Minimum history is recorded per fitted model.
+MLflow stores the original configuration and expanded feature specification as
+artifacts; the run also records minimum history and a feature-configuration
+fingerprint.
 
 The model name is `{use_case}-forecast-model` even without registration; the
 version is null unless registered. A registered forecast model has a positive

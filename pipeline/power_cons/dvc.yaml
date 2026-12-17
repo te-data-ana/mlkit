@@ -23,17 +23,29 @@ stages:
       --config pipeline/power_cons/params.yaml
       --data data/power_cons/prepared.parquet
       --manifest data/power_cons/manifests/forecast.json
+      --metrics data/power_cons/metrics/forecast.json
     deps:
       - src/mlkit
       - use_cases/src/use_cases/power_cons
-      - pipeline/power_cons/params.yaml
       - data/power_cons/prepared.parquet
       - data/power_cons/prepared.audit.json
       - pyproject.toml
       - uv.lock
+    params:
+      - pipeline/power_cons/params.yaml:
+          - use_case
+          - model_alias
+          - model_params
+          - random_state
+          - n_jobs
+          - register_model
+          - min_history
+          - mlforecast_params
     outs:
       - data/power_cons/manifests/forecast.json:
           persist: true
+    metrics:
+      - data/power_cons/metrics/forecast.json
   predict:
     wdir: ../..
     cmd: >-

@@ -321,6 +321,7 @@ def forecast_loader_setup(
         ),
         training=ManifestForecast.from_use_case(
             use_case=forecast_case,
+            min_history=12,
             series_ids=("a", "b", "c"),
             cutoff="2020-01-01T10:00:00",
         ),
@@ -356,8 +357,7 @@ def test_load_forecast_checks_use_case_contract(
         ("time_column", "date"),
         ("target_column", "value"),
         ("horizon", forecast_case.horizon + 1),
-        ("min_history", forecast_case.min_history + 1),
-        ("mlforecast_params", {"freq": "600s"}),
+        ("frequency", "600s"),
     ]
     for field, value in changed_fields:
         with pytest.raises(ValueError, match="use case contract"):
@@ -368,16 +368,6 @@ def test_load_forecast_checks_use_case_contract(
     assert (
         model_loader.load_forecast_model(
             use_case=replace(forecast_case, description="New description"),
-            manifest=manifest,
-        )
-        is model
-    )
-    assert (
-        model_loader.load_forecast_model(
-            use_case=replace(
-                forecast_case,
-                mlforecast_params={"freq": forecast_case.frequency, "lags": [1]},
-            ),
             manifest=manifest,
         )
         is model

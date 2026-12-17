@@ -20,6 +20,9 @@ The target is differenced at 1008 steps, then standardized per series using
 target. Prediction requires at least 2016 observations per series: 1008 for
 weekly differencing and another 1008 for the longest lag or rolling window.
 Transforms are fitted on the supplied history at prediction time.
+The feature and transform choices and the minimum history are defined in
+[`params.yaml`](params.yaml); the sampling frequency and horizon belong to
+the registered use case.
 
 Zone IDs identify series but are not model features. Weather, wind and diffuse
 flows are observed at the time and are not assumed available in the future; they
@@ -29,6 +32,18 @@ are excluded.
 uv sync --extra datasets
 uv run dvc repro pipeline/power_cons/dvc.yaml
 ```
+
+Change the parameters or use DVC overrides to run experiments. For example:
+
+```bash
+uv run dvc exp run pipeline/power_cons/dvc.yaml --name shorter-windows \
+  -S 'pipeline/power_cons/params.yaml:mlforecast_params.lag_transforms.RollingMean.0.grid.window_size=[6,72]'
+uv run dvc exp show
+```
+
+`RollingMean.0` identifies the first transform group. DVC tracks the training
+parameters and aggregate metrics; MLflow records the full configuration,
+expanded features and detailed evaluation for comparing runs.
 
 The pipeline fetches the UCI snapshot, records a timestamp audit and reshapes
 the targets into `(zone, date_time, power)`. It validates each series and

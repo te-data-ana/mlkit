@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from copy import deepcopy
 from typing import TYPE_CHECKING, Any
 
 from mlforecast import MLForecast
 from sklearn.base import BaseEstimator
 
+from mlkit.config.forecasting import ForecastFeatures
 from mlkit.models.catalog import MODEL_CATALOG
 
 if TYPE_CHECKING:
@@ -84,6 +84,7 @@ def create_forecast_model(
     use_case: ForecastingUseCase,
     model_alias: str,
     *,
+    features: ForecastFeatures,
     model_params: Mapping[str, Any] | None = None,
     random_state: int | None = None,
     n_jobs: int | None = None,
@@ -93,6 +94,7 @@ def create_forecast_model(
     Args:
         use_case: Forecasting use case.
         model_alias: Key identifying the model family in ``MODEL_CATALOG``.
+        features: Feature and target transform configuration.
         model_params: Parameter overrides applied on top of catalog defaults.
         random_state: Optional seed for estimators that support it.
         n_jobs: Optional job-count override for estimators that support it.
@@ -107,11 +109,13 @@ def create_forecast_model(
         random_state=random_state,
         n_jobs=n_jobs,
     )
+    params, _ = features.compile()
     return (
         MLForecast(
             models={"forecast": model},
+            freq=use_case.frequency,
             num_threads=1,
-            **deepcopy(use_case.mlforecast_params),
+            **params,
         ),
         config,
     )

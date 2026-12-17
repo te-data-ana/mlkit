@@ -251,7 +251,12 @@ class ManifestForecast:
 
     @classmethod
     def from_use_case(
-        cls, use_case: ForecastingUseCase, *, series_ids: tuple[str, ...], cutoff: str
+        cls,
+        use_case: ForecastingUseCase,
+        *,
+        min_history: int,
+        series_ids: tuple[str, ...],
+        cutoff: str,
     ) -> ManifestForecast:
         """Snapshot a forecasting use case and its fitted series and cutoff."""
         snapshot = cls(
@@ -261,7 +266,7 @@ class ManifestForecast:
             target_column=use_case.target_column,
             frequency=use_case.frequency,
             horizon=use_case.horizon,
-            min_history=use_case.min_history,
+            min_history=min_history,
             series_ids=series_ids,
             cutoff=cutoff,
         )
@@ -311,9 +316,13 @@ class ManifestForecast:
             time_column=prediction["time_column"],
             target_column=prediction["target_column"],
             horizon=prediction["horizon"],
-            min_history=prediction["min_history"],
-            mlforecast_params={"freq": frequency},
+            frequency=frequency,
         )
+        min_history = prediction["min_history"]
+        if type(min_history) is not int or min_history < 1:
+            raise ValueError(
+                "Forecast manifest min_history must be a positive integer."
+            )
         series_ids = prediction["series_ids"]
         if (
             not isinstance(series_ids, list)
@@ -340,7 +349,7 @@ class ManifestForecast:
             target_column=use_case.target_column,
             frequency=use_case.frequency,
             horizon=use_case.horizon,
-            min_history=use_case.min_history,
+            min_history=min_history,
             series_ids=tuple(series_ids),
             cutoff=cutoff,
         )

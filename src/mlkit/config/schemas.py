@@ -2,8 +2,9 @@ from dataclasses import dataclass, field
 from math import isfinite
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from mlkit.config.forecasting import ForecastFeatures, PositiveInt
 from mlkit.config.seeds import resolve_seed, validate_seed
 
 
@@ -17,6 +18,14 @@ class ForecastConfig(BaseModel):
     random_state: int = 42
     n_jobs: int = 1
     register_model: bool = False
+    min_history: PositiveInt
+    mlforecast_params: ForecastFeatures
+
+    @model_validator(mode="after")
+    def validate_history(self) -> "ForecastConfig":
+        """Check that the configured history covers explicit lags."""
+        self.mlforecast_params.validate_history(self.min_history)
+        return self
 
 
 @dataclass(frozen=True)

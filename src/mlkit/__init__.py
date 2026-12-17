@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["main"]
 
-__version__ = "0.7.1"
+__version__ = "0.7.2"
 
 
 def _parse_boolean(value: str) -> bool:
@@ -577,24 +577,56 @@ def main(argv: Sequence[str] | None = None) -> None:
     forecast_prepare = subparsers.add_parser(
         "forecast-prepare", help="Fetch and prepare forecast data."
     )
-    forecast_prepare.add_argument("--use-case", type=str)
-    forecast_prepare.add_argument("--snapshot-dir", type=Path, required=True)
-    forecast_prepare.add_argument("--output-path", type=Path, required=True)
+    forecast_prepare.add_argument(
+        "--use-case", type=str, help="Name of the forecasting use case."
+    )
+    forecast_prepare.add_argument(
+        "--snapshot-dir",
+        type=Path,
+        required=True,
+        help="Directory for the UCI snapshot.",
+    )
+    forecast_prepare.add_argument(
+        "--output-path",
+        type=Path,
+        required=True,
+        help="Output Parquet path for prepared forecast data.",
+    )
 
     forecast_train = subparsers.add_parser(
         "forecast-train", help="Train and log a forecasting model."
     )
-    forecast_train.add_argument("--config", type=Path, required=True)
-    forecast_train.add_argument("--data", type=Path, required=True)
-    forecast_train.add_argument("--manifest", type=Path, required=True)
+    forecast_train.add_argument(
+        "--config", type=Path, required=True, help="Path to forecast training YAML."
+    )
+    forecast_train.add_argument(
+        "--data", type=Path, required=True, help="Path to historical data in Parquet."
+    )
+    forecast_train.add_argument(
+        "--manifest",
+        type=Path,
+        required=True,
+        help="Output path for the model manifest.",
+    )
+    forecast_train.add_argument(
+        "--metrics", type=Path, help="Optional output path for aggregate metrics JSON."
+    )
 
     forecast_predict = subparsers.add_parser(
         "forecast-predict", help="Predict using an exact logged forecast model."
     )
-    forecast_predict.add_argument("--use-case", required=True)
-    forecast_predict.add_argument("--data", type=Path, required=True)
-    forecast_predict.add_argument("--manifest", type=Path, required=True)
-    forecast_predict.add_argument("--output", type=Path, required=True)
+    forecast_predict.add_argument(
+        "--use-case", required=True, help="Name of the forecasting use case."
+    )
+    forecast_predict.add_argument(
+        "--data", type=Path, required=True, help="Path to historical data in Parquet."
+    )
+    forecast_predict.add_argument(
+        "--manifest", type=Path, required=True, help="Path to the model manifest."
+    )
+    forecast_predict.add_argument(
+        "--output", type=Path, required=True, help="Output Parquet path for forecasts."
+    )
 
     args = parser.parse_args(argv)
 
@@ -629,7 +661,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     if args.command == "forecast-train":
         from .train import train_forecasting_job
 
-        train_forecasting_job(args.config, args.data, args.manifest)
+        train_forecasting_job(
+            config_path=args.config,
+            data_path=args.data,
+            manifest_path=args.manifest,
+            metrics_path=args.metrics,
+        )
         return
 
     if args.command == "forecast-predict":

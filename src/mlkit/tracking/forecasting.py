@@ -1,5 +1,7 @@
 """MLflow persistence for the separate forecasting prediction contract."""
 
+import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +30,7 @@ class ForecastPythonModel(mlflow.pyfunc.PythonModel):
     ) -> None:
         self.use_case = use_case
         self.model = result.model
+        self.min_history = result.min_history
         self.series_ids = result.series_ids
 
     def predict(
@@ -43,6 +46,7 @@ class ForecastPythonModel(mlflow.pyfunc.PythonModel):
             model=self.model,
             use_case=self.use_case,
             history_df=model_input,
+            min_history=self.min_history,
             series_ids=self.series_ids,
         )
 
@@ -73,15 +77,15 @@ def log_forecast(
         register_model: Whether to register the model.
         provenance: Data provenance info.
     """
-    if result.min_history != use_case.min_history:
-        raise ValueError("Forecast result minimum history does not match the use case.")
     training = ManifestForecast.from_use_case(
         use_case=use_case,
+        min_history=result.min_history,
         series_ids=result.series_ids,
         cutoff=result.cutoff.isoformat(),
     )
     fitted_contract = ManifestForecast.from_use_case(
         use_case=result.use_case,
+        min_history=result.min_history,
         series_ids=result.series_ids,
         cutoff=result.cutoff.isoformat(),
     )
@@ -112,8 +116,25 @@ def log_forecast(
         )
         mlflow.set_tags(tags={"task": "forecasting", "use_case_name": use_case.name})
         mlflow.log_params(params=result.model_config)
+        feature_json = json.dumps(
+            result.feature_config,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+        mlflow.log_params(
+            {
+                "min_history": result.min_history,
+                "forecast_features_sha256": hashlib.sha256(
+                    feature_json.encode("utf-8")
+                ).hexdigest(),
+            }
+        )
         mlflow.log_metrics(metrics=result.metrics)
         mlflow.log_dict(dictionary=contract, artifact_file="forecast/contract.json")
+        mlflow.log_dict(
+            dictionary=result.feature_config, artifact_file="forecast/features.json"
+        )
         if provenance is not None:
             mlflow.log_dict(
                 dictionary=provenance,

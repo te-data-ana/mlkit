@@ -1,13 +1,10 @@
 """Focused tests for forecasting validation, evaluation and persistence."""
 
-from dataclasses import replace
-
 import numpy as np
 import pandas as pd
 import pytest
-from mlforecast.lag_transforms import RollingMean
-from mlforecast.target_transforms import Differences
 
+from mlkit.config.forecasting import ForecastFeatures
 from mlkit.training.forecasting import predict_forecast, train_forecast
 from mlkit.use_cases import ForecastingUseCase
 
@@ -21,13 +18,18 @@ def test_daily_frequency_forecasting(history_df: pd.DataFrame) -> None:
         time_column="time",
         target_column="target",
         horizon=6,
-        min_history=7,
-        mlforecast_params={"freq": "D", "lags": [1, 7], "date_features": ["dayofweek"]},
+        frequency="D",
     )
     history_df["time"] = pd.to_datetime(history_df["time"].dt.date) + pd.to_timedelta(
         history_df.groupby("zone").cumcount(), unit="D"
     )
-    result = train_forecast(use_case=case, df=history_df, model_alias="linreg")
+    result = train_forecast(
+        use_case=case,
+        df=history_df,
+        model_alias="linreg",
+        min_history=7,
+        features=ForecastFeatures(lags=[1, 7], date_features=["dayofweek"]),
+    )
     assert result.predictions.query("split == 'test'")["time"].max() == (
         result.cutoff + pd.Timedelta(days=6)
     )
@@ -35,9 +37,16 @@ def test_daily_frequency_forecasting(history_df: pd.DataFrame) -> None:
 
 @pytest.mark.integration
 def test_rolling_predictions_do_not_use_future_targets(
-    forecast_case: ForecastingUseCase, history_df: pd.DataFrame
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    forecast_features: ForecastFeatures,
 ) -> None:
-    kwargs = {"model_alias": "linreg", "num_validation_windows": 3}
+    kwargs = {
+        "model_alias": "linreg",
+        "num_validation_windows": 3,
+        "min_history": 12,
+        "features": forecast_features,
+    }
     original = train_forecast(forecast_case, history_df, **kwargs)
     first_origin = original.predictions["origin"].min()
     modified = history_df.copy()
@@ -53,6 +62,7 @@ def test_rolling_predictions_do_not_use_future_targets(
         model=original.model,
         use_case=forecast_case,
         history_df=test_history_df,
+        min_history=12,
         series_ids=original.series_ids,
     )
     assert len(forecast) == 18
@@ -63,6 +73,7 @@ def test_rolling_predictions_do_not_use_future_targets(
             model=original.model,
             use_case=forecast_case,
             history_df=test_history_df.query("zone != 'c'"),
+            min_history=12,
             series_ids=original.series_ids,
         )
 
@@ -71,12 +82,13 @@ def test_rolling_predictions_do_not_use_future_targets(
 def test_training_with_date_features_and_no_lags(
     forecast_case: ForecastingUseCase, history_df: pd.DataFrame
 ) -> None:
-    case = replace(
-        forecast_case,
+    result = train_forecast(
+        use_case=forecast_case,
+        df=history_df,
+        model_alias="linreg",
         min_history=1,
-        mlforecast_params={"freq": "10min", "date_features": ["hour"]},
+        features=ForecastFeatures(date_features=["hour"]),
     )
-    result = train_forecast(use_case=case, df=history_df, model_alias="linreg")
     assert len(result.predictions.query("split == 'test'")) == 18
 
 
@@ -84,15 +96,20 @@ def test_training_with_date_features_and_no_lags(
 def test_training_with_lag_transforms_and_no_raw_lags(
     forecast_case: ForecastingUseCase, history_df: pd.DataFrame
 ) -> None:
-    case = replace(
-        forecast_case,
-        min_history=4,
-        mlforecast_params={
-            "freq": "10min",
-            "lag_transforms": {1: [RollingMean(window_size=4)]},
-        },
+    features = ForecastFeatures.model_validate(
+        {
+            "lag_transforms": {
+                "RollingMean": [{"lags": [1], "params": {"window_size": 4}}]
+            }
+        }
     )
-    result = train_forecast(use_case=case, df=history_df, model_alias="linreg")
+    result = train_forecast(
+        use_case=forecast_case,
+        df=history_df,
+        model_alias="linreg",
+        min_history=4,
+        features=features,
+    )
     assert len(result.predictions.query("split == 'test'")) == 18
 
 
@@ -100,21 +117,30 @@ def test_training_with_lag_transforms_and_no_raw_lags(
 def test_differenced_target_accepts_declared_minimum_history(
     forecast_case: ForecastingUseCase, history_df: pd.DataFrame
 ) -> None:
-    case = replace(
-        forecast_case,
-        min_history=14,
-        mlforecast_params={
-            **forecast_case.mlforecast_params,
-            "target_transforms": [Differences([2])],
-        },
+    min_history = 14
+    features = ForecastFeatures.model_validate(
+        {
+            "lags": [1, 6, 12],
+            "date_features": ["hour"],
+            "target_transforms": [
+                {"name": "Differences", "params": {"differences": [2]}}
+            ],
+        }
     )
-    result = train_forecast(use_case=case, df=history_df, model_alias="linreg")
+    result = train_forecast(
+        use_case=forecast_case,
+        df=history_df,
+        model_alias="linreg",
+        min_history=min_history,
+        features=features,
+    )
     history = history_df.loc[history_df["time"] <= result.cutoff]
-    minimum = history.groupby("zone").tail(case.min_history)
+    minimum = history.groupby("zone").tail(min_history)
     forecast = predict_forecast(
         model=result.model,
-        use_case=case,
+        use_case=forecast_case,
         history_df=minimum,
+        min_history=min_history,
         series_ids=result.series_ids,
     )
     assert len(forecast) == 18

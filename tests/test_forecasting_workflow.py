@@ -1,16 +1,16 @@
 """Offline forecasting training and batch prediction integration."""
 
-from dataclasses import replace
 from pathlib import Path
 
+import mlflow
 import pandas as pd
 import pytest
-from mlforecast.lag_transforms import RollingMean
-from mlforecast.target_transforms import LocalStandardScaler
+import yaml
 from pydantic import ValidationError
 
 from mlkit.batch_predict import predict_forecasting_job
 from mlkit.config.schemas import ForecastConfig
+from mlkit.serving import load_forecast_model
 from mlkit.tracking.manifest import ForecastingManifest
 from mlkit.train import train_forecasting_job
 from mlkit.use_cases import ForecastingUseCase
@@ -31,14 +31,8 @@ def test_forecast_training_and_batch_prediction(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
 ) -> None:
-    forecast_case = replace(
-        forecast_case,
-        mlforecast_params={
-            **forecast_case.mlforecast_params,
-            "lag_transforms": {1: [RollingMean(window_size=4)]},
-            "target_transforms": [LocalStandardScaler()],
-        },
-    )
+    minimum = 12
+    window = 4
     monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
     monkeypatch.setattr(
@@ -49,20 +43,89 @@ def test_forecast_training_and_batch_prediction(
     )
 
     config = tmp_path / "config.yaml"
-    config.write_text("use_case: sample\nmodel_alias: linreg\n", encoding="utf-8")
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "use_case": "sample",
+                "model_alias": "linreg",
+                "min_history": minimum,
+                "mlforecast_params": {
+                    "lags": [1, 6, 12],
+                    "date_features": ["hour"],
+                    "lag_transforms": {
+                        "RollingMean": [
+                            {"lags": [1], "params": {"window_size": window}}
+                        ]
+                    },
+                    "target_transforms": [{"name": "LocalStandardScaler"}],
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
     data = tmp_path / "history.parquet"
     history_df.to_parquet(data, index=False)
     manifest_path = tmp_path / "manifest.json"
     output = tmp_path / "predictions" / "forecast.parquet"
+    metrics_path = tmp_path / "metrics.json"
 
     result = train_forecasting_job(
         config_path=config,
         data_path=data,
         manifest_path=manifest_path,
+        metrics_path=metrics_path,
     )
 
     manifest = ForecastingManifest.read(manifest_path)
     assert pd.Timestamp(manifest.training.cutoff) == result.cutoff
+    assert manifest.training.min_history == minimum
+    assert yaml.safe_load(metrics_path.read_text()) == result.metrics
+
+    other_config = yaml.safe_load(config.read_text())
+    other_config["min_history"] = 15
+    other_config["mlforecast_params"]["lag_transforms"]["RollingMean"][0]["params"][
+        "window_size"
+    ] = 6
+    config.write_text(yaml.safe_dump(other_config), encoding="utf-8")
+    other_manifest_path = tmp_path / "other-manifest.json"
+    other_result = train_forecasting_job(
+        config_path=config,
+        data_path=data,
+        manifest_path=other_manifest_path,
+    )
+    other_manifest = ForecastingManifest.read(other_manifest_path)
+    assert other_manifest.training.min_history == 15
+    assert result.feature_config != other_result.feature_config
+    for snapshot, expected in (
+        (manifest, result.feature_config),
+        (other_manifest, other_result.feature_config),
+    ):
+        recorded = mlflow.artifacts.load_dict(
+            f"runs:/{snapshot.run.run_id}/forecast/features.json"
+        )
+        assert recorded == expected
+    client = mlflow.MlflowClient()
+    assert (
+        client.get_run(manifest.run.run_id).data.params["forecast_features_sha256"]
+        != client.get_run(other_manifest.run.run_id).data.params[
+            "forecast_features_sha256"
+        ]
+    )
+    short_history = (
+        history_df.loc[history_df["time"] <= result.cutoff]
+        .groupby("zone")
+        .tail(minimum)
+    )
+    assert (
+        not load_forecast_model(use_case=forecast_case, manifest=manifest)
+        .predict(short_history)
+        .empty
+    )
+    with pytest.raises(ValueError, match="insufficient history"):
+        load_forecast_model(
+            use_case=forecast_case,
+            manifest=other_manifest,
+        ).predict(short_history)
 
     history_df.loc[history_df["time"] > result.cutoff, "target"] += 5000
     history_df.to_parquet(data, index=False)
