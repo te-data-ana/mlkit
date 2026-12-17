@@ -30,9 +30,28 @@ def test_daily_frequency_forecasting(history_df: pd.DataFrame) -> None:
         min_history=7,
         features=ForecastFeatures(lags=[1, 7], date_features=["dayofweek"]),
     )
-    assert result.predictions.query("split == 'test'")["time"].max() == (
-        result.cutoff + pd.Timedelta(days=6)
+    test = result.predictions.query("split == 'test'")
+    scales = {}
+    for series, group in history_df.loc[history_df["time"] <= result.cutoff].groupby(
+        "zone"
+    ):
+        targets = group.sort_values("time")["target"].to_numpy(dtype=float)
+        scales[series] = np.mean(
+            np.abs(targets[case.horizon :] - targets[: -case.horizon])
+        )
+    expected_mase = np.mean(
+        np.abs(test["prediction"] - test["target"]) / test["zone"].map(scales)
     )
+    assert result.metrics["test_prediction_mase"] == pytest.approx(
+        expected_mase, abs=5e-6
+    )
+    assert result.metrics["test_prediction_mean_error"] == pytest.approx(
+        (test["prediction"] - test["target"]).mean(), abs=5e-6
+    )
+    assert "test_baseline_mase" in result.metrics
+    assert "prediction_mase" in result.window_metrics[0]
+    assert "_mase_scale" not in result.predictions
+    assert test["time"].max() == (result.cutoff + pd.Timedelta(days=6))
 
 
 @pytest.mark.integration
@@ -90,6 +109,27 @@ def test_training_with_date_features_and_no_lags(
         features=ForecastFeatures(date_features=["hour"]),
     )
     assert len(result.predictions.query("split == 'test'")) == 18
+
+
+@pytest.mark.integration
+def test_constant_series_has_undefined_mase(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    forecast_features: ForecastFeatures,
+) -> None:
+    history_df["target"] = 1.0
+    result = train_forecast(
+        use_case=forecast_case,
+        df=history_df,
+        model_alias="linreg",
+        min_history=12,
+        features=forecast_features,
+    )
+
+    assert result.metrics["test_prediction_mase"] is None
+    assert result.metrics["test_baseline_mase"] is None
+    assert all(window["prediction_mase"] is None for window in result.window_metrics)
+    assert all(window["baseline_mase"] is None for window in result.window_metrics)
 
 
 @pytest.mark.integration

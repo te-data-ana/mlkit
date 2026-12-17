@@ -143,10 +143,17 @@ uv run mlkit forecast-predict \
 Training uses three rolling validation windows and one final held-out window,
 each the length of the configured horizon. Each origin fits only earlier
 observations; a previous-horizon seasonal-naive forecast provides a baseline.
-MAE and RMSE are recorded for the model and baseline, both in aggregate and
-per window and series. The saved model is fitted through the final test origin,
-not refitted on held-out targets. The batch job truncates its input history to
-that manifest cutoff, even if later observations are present.
+MAE, RMSE, signed mean error (`prediction - actual`) and MASE are recorded for
+the model and baseline, both in aggregate and per window and series. MASE is
+scaled by the mean absolute error of the horizon-lag naïve forecast computed
+from history available at that origin. It is null when that training scale is
+zero or unavailable; window results identify the affected series, and
+aggregate MASE is null if any included series/window value is undefined.
+MAE/RMSE are rounded to two decimals; mean error and MASE are rounded to five.
+Undefined numeric metrics are retained in result files and omitted from MLflow's
+numeric metric log with a warning. The saved model is fitted through the final
+test origin, not refitted on held-out targets. The batch job truncates its input
+history to that manifest cutoff, even if later observations are present.
 Pass `--metrics path/to/metrics.json` to also write aggregate metrics for DVC.
 
 ## Tracking and manifests

@@ -6,7 +6,9 @@ from .feature_importance import (
     shap_beeswarm,
 )
 from .metrics import (
+    ForecastingEvaluation,
     Timer,
+    evaluate_forecast,
     evaluate_model,
     validate_and_align_probabilities,
 )
@@ -15,7 +17,9 @@ from .threshold import select_f1_threshold
 __all__ = [
     "BeeswarmPlot",
     "FeatureImportance",
+    "ForecastingEvaluation",
     "Timer",
+    "evaluate_forecast",
     "evaluate_model",
     "permutation_feature_importance",
     "reliability_diagram",

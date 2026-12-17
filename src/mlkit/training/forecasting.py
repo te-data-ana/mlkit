@@ -11,6 +11,7 @@ from mlforecast import MLForecast
 from pandas.tseries.frequencies import to_offset
 
 from mlkit.config.forecasting import ForecastFeatures
+from mlkit.evaluation import evaluate_forecast
 from mlkit.models.factory import create_forecast_model
 from mlkit.use_cases.forecasting import ForecastingUseCase
 
@@ -22,7 +23,7 @@ class ForecastingTrainingResult:
     model: MLForecast
     model_config: dict[str, Any]
     use_case: ForecastingUseCase
-    metrics: dict[str, float]
+    metrics: dict[str, float | None]
     window_metrics: list[dict[str, Any]]
     predictions: pd.DataFrame
     cutoff: pd.Timestamp
@@ -201,18 +202,35 @@ def train_forecast(
         )
         if len(scored) != len(series_ids) * h:
             raise ValueError("Evaluation window is incomplete.")
+        mase_scales = {}
+        for series, series_history in history_df.groupby(series_col, sort=True):
+            targets = series_history[target_col].to_numpy(dtype=float)
+            mase_scales[series] = (
+                float(np.mean(np.abs(targets[h:] - targets[:-h])))
+                if len(targets) > h
+                else 0.0
+            )
+        scored["_mase_scale"] = scored[series_col].map(mase_scales)
+        if scored["_mase_scale"].isna().any():
+            raise ValueError("Could not calculate MASE scales for every series.")
         scored["origin"] = cutoff
         scored["split"] = "test" if window == num_validation_windows else "validation"
         predictions.append(scored)
 
     scored = pd.concat(predictions, ignore_index=True)
 
-    metrics = {}
+    metrics: dict[str, float | None] = {}
     for split, group in scored.groupby("split"):
         for label in ("prediction", "baseline"):
-            error = group[label] - group[target_col]
-            metrics[f"{split}_{label}_mae"] = float(error.abs().mean())
-            metrics[f"{split}_{label}_rmse"] = float(np.sqrt((error**2).mean()))
+            evaluation = evaluate_forecast(
+                y_true=group[target_col].to_numpy(dtype=float),
+                predictions=group[label].to_numpy(dtype=float),
+                mase_scale=group["_mase_scale"].to_numpy(dtype=float),
+            )
+            metrics[f"{split}_{label}_mae"] = evaluation.mae
+            metrics[f"{split}_{label}_rmse"] = evaluation.rmse
+            metrics[f"{split}_{label}_mean_error"] = evaluation.mean_error
+            metrics[f"{split}_{label}_mase"] = evaluation.mase
 
     window_metrics = []
     for (split, origin, series), group in scored.groupby(
@@ -224,11 +242,18 @@ def train_forecast(
             "series_id": series,
         }
         for label in ("prediction", "baseline"):
-            error = group[label] - group[target_col]
-            row[f"{label}_mae"] = float(error.abs().mean())
-            row[f"{label}_rmse"] = float(np.sqrt((error**2).mean()))
+            evaluation = evaluate_forecast(
+                y_true=group[target_col].to_numpy(dtype=float),
+                predictions=group[label].to_numpy(dtype=float),
+                mase_scale=group["_mase_scale"].to_numpy(dtype=float),
+            )
+            row[f"{label}_mae"] = evaluation.mae
+            row[f"{label}_rmse"] = evaluation.rmse
+            row[f"{label}_mean_error"] = evaluation.mean_error
+            row[f"{label}_mase"] = evaluation.mase
         window_metrics.append(row)
 
+    scored = scored.drop(columns=["_mase_scale"])
     return ForecastingTrainingResult(
         model=model,
         model_config=config,

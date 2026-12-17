@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,8 @@ from mlkit.tracking.mlflow import training_run
 from mlkit.tracking.registry import ModelRegistry
 from mlkit.training.forecasting import ForecastingTrainingResult, predict_forecast
 from mlkit.use_cases import ForecastingUseCase
+
+logger = logging.getLogger(__name__)
 
 
 class ForecastPythonModel(mlflow.pyfunc.PythonModel):
@@ -130,7 +133,18 @@ def log_forecast(
                 ).hexdigest(),
             }
         )
-        mlflow.log_metrics(metrics=result.metrics)
+        numeric_metrics = {
+            name: value for name, value in result.metrics.items() if value is not None
+        }
+        undefined_metrics = sorted(
+            name for name, value in result.metrics.items() if value is None
+        )
+        if undefined_metrics:
+            logger.warning(
+                "Omitting undefined forecast metrics from MLflow numeric logging: %s",
+                ", ".join(undefined_metrics),
+            )
+        mlflow.log_metrics(metrics=numeric_metrics)
         mlflow.log_dict(dictionary=contract, artifact_file="forecast/contract.json")
         mlflow.log_dict(
             dictionary=result.feature_config, artifact_file="forecast/features.json"
