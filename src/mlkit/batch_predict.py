@@ -7,6 +7,7 @@ import pandas as pd
 from mlkit.config import ServingSettings
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data import validate_data
+from mlkit.data.forecasting import read_forecast_history
 from mlkit.serving import Predictor, load_forecast_model, load_model
 from mlkit.tracking import ForecastingManifest, TrainingManifest
 from mlkit.use_cases import get_forecasting_use_case
@@ -78,15 +79,24 @@ def run_batch_prediction(
 
 
 def predict_forecasting_job(
-    use_case_name: str, data_path: Path, manifest_path: Path, output_path: Path
+    use_case_name: str,
+    dataset_name: str,
+    manifest_path: Path,
+    output_path: Path,
+    *,
+    start: str | None = None,
+    end: str | None = None,
 ) -> None:
     """Load an exact forecast and predict from data available at its cutoff.
 
     Args:
         use_case_name: Name of the forecasting use case.
-        data_path: Path to input data.
+        dataset_name: Name of the month-partitioned prepared dataset.
         manifest_path: Path to forecast manifest.
         output_path: Path to save predictions.
+        start: Optional inclusive start of the history to read; requires ``end``.
+        end: Optional inclusive end of the history to read. Rows after the
+            manifest cutoff are never used.
 
     Raises:
         ValueError: If MLflow tracking URI is not configured.
@@ -100,7 +110,13 @@ def predict_forecasting_job(
     manifest = ForecastingManifest.read(manifest_path)
     model = load_forecast_model(use_case=use_case, manifest=manifest)
     cutoff = pd.Timestamp(manifest.training.cutoff)
-    df = pd.read_parquet(data_path)
+    df = read_forecast_history(
+        dataset_name=dataset_name,
+        use_case=use_case,
+        start=start,
+        end=end,
+        settings=settings,
+    )
     history_df = df.loc[df[use_case.time_column] <= cutoff]
 
     prediction = model.predict(history_df)

@@ -1,7 +1,9 @@
 from dataclasses import dataclass, field
+from datetime import date
 from math import isfinite
 from typing import Any
 
+import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from mlkit.config.forecasting import ForecastFeatures, PositiveInt
@@ -16,10 +18,45 @@ class ForecastModelConfig(BaseModel):
     model_params: dict[str, Any] = Field(default_factory=dict)
 
 
-class ForecastTrainingConfig(BaseModel):
-    """Forecast training execution settings."""
+class ForecastWindowConfig(BaseModel):
+    """Optional inclusive time range of the prepared data to read.
+
+    A date-only ``end`` includes the entire day.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
+    start: str | None = None
+    end: str | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def stringify_dates(cls, values: Any) -> Any:
+        """Accept unquoted YAML dates."""
+        if isinstance(values, dict):
+            return {
+                key: value.isoformat() if isinstance(value, date) else value
+                for key, value in values.items()
+            }
+        return values
+
+    @model_validator(mode="after")
+    def validate_range(self) -> "ForecastWindowConfig":
+        """Require both bounds or neither, in chronological order."""
+        if (self.start is None) != (self.end is None):
+            raise ValueError("'start' and 'end' must be provided together.")
+        if self.start is not None and self.end is not None:
+            try:
+                start, end = pd.Timestamp(self.start), pd.Timestamp(self.end)
+            except ValueError as exc:
+                raise ValueError("'start' and 'end' must be valid dates.") from exc
+            if start > end:
+                raise ValueError("'start' must be before or equal to 'end'.")
+        return self
+
+
+class ForecastTrainingConfig(ForecastWindowConfig):
+    """Forecast training execution settings and data window."""
+
     n_jobs: int = 1
 
 
@@ -61,6 +98,7 @@ class ForecastConfig(BaseModel):
     random_state: int = 42
     model: ForecastModelConfig
     training: ForecastTrainingConfig = Field(default_factory=ForecastTrainingConfig)
+    prediction: ForecastWindowConfig = Field(default_factory=ForecastWindowConfig)
     registration: ForecastRegistrationConfig = Field(
         default_factory=ForecastRegistrationConfig
     )

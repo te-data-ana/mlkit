@@ -41,6 +41,7 @@ data/*/manifests/
 data/*/monitoring/
 data/*/partitioned/
 data/*/predictions/
+data/*/prepared/
 data/*/raw/uci/
 data/*/sample_predictions/
 data/*/splits/

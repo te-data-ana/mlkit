@@ -15,6 +15,7 @@ from mlkit.config import (
 )
 from mlkit.config.schemas import ForecastConfig
 from mlkit.config.settings import RuntimeSettings
+from mlkit.data.forecasting import read_forecast_history
 from mlkit.data.splitting import load_and_validate_training_splits, load_split_metadata
 from mlkit.tracking import (
     ModelRegistry,
@@ -455,7 +456,7 @@ def run_training_job(
 
 def train_forecasting_job(
     config_path: Path,
-    data_path: Path,
+    dataset_name: str,
     manifest_path: Path,
     *,
     metrics_path: Path | None = None,
@@ -463,8 +464,9 @@ def train_forecasting_job(
     """Train and log a forecast using a strict dedicated YAML configuration.
 
     Args:
-        config_path: Path to YAML config.
-        data_path: Path to input data.
+        config_path: Path to YAML config; ``training.start`` and ``training.end``
+            optionally limit the data read.
+        dataset_name: Name of the month-partitioned prepared dataset.
         manifest_path: Path to manifest file.
         metrics_path: Optional output path for aggregate evaluation metrics.
 
@@ -482,7 +484,13 @@ def train_forecasting_job(
         yaml.safe_load(config_path.read_text(encoding="utf-8"))
     )
     use_case = get_forecasting_use_case(name=config.use_case)
-    df = pd.read_parquet(data_path)
+    df = read_forecast_history(
+        dataset_name=dataset_name,
+        use_case=use_case,
+        start=config.training.start,
+        end=config.training.end,
+        settings=settings,
+    )
     result = train_forecast(
         use_case=use_case,
         df=df,
@@ -495,10 +503,13 @@ def train_forecasting_job(
     )
 
     history_df = df.loc[df[use_case.time_column] <= result.cutoff]
-    with data_path.open("rb") as source:
-        digest = hashlib.file_digest(source, "sha256").hexdigest()
+    digest = hashlib.sha256(
+        pd.util.hash_pandas_object(df, index=False).to_numpy().tobytes()
+    ).hexdigest()
     provenance = {
-        "prepared_sha256": digest,
+        "dataset_name": dataset_name,
+        "data_window": config.training.model_dump(include={"start", "end"}),
+        "data_sha256": digest,
         "rows": len(df),
         "first_timestamp": df[use_case.time_column].min().isoformat(),
         "last_timestamp": df[use_case.time_column].max().isoformat(),
@@ -510,7 +521,7 @@ def train_forecasting_job(
         ),
         "test_origin": result.cutoff.isoformat(),
     }
-    audit_path = data_path.with_suffix(".audit.json")
+    audit_path = settings.data_dir / f"{dataset_name}.audit.json"
     if audit_path.exists():
         provenance["source_audit"] = json.loads(audit_path.read_text(encoding="utf-8"))
 

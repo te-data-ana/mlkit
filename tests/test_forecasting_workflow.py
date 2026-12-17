@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from mlkit.batch_predict import predict_forecasting_job
 from mlkit.config.schemas import ForecastConfig
+from mlkit.data.storage import write_parquet_dataset
 from mlkit.serving import load_forecast_model
 from mlkit.tracking.manifest import ForecastingManifest
 from mlkit.train import train_forecasting_job
@@ -70,15 +71,20 @@ def test_forecast_training_and_batch_prediction(
         ),
         encoding="utf-8",
     )
-    data = tmp_path / "history.parquet"
-    history_df.to_parquet(data, index=False)
+    dataset = "history"
+    write_parquet_dataset(
+        df=history_df,
+        dataset_name=dataset,
+        timestamp_column="time",
+        overwrite_partitions=True,
+    )
     manifest_path = tmp_path / "manifest.json"
     output = tmp_path / "predictions" / "forecast.parquet"
     metrics_path = tmp_path / "metrics.json"
 
     result = train_forecasting_job(
         config_path=config,
-        data_path=data,
+        dataset_name=dataset,
         manifest_path=manifest_path,
         metrics_path=metrics_path,
     )
@@ -97,7 +103,7 @@ def test_forecast_training_and_batch_prediction(
     other_manifest_path = tmp_path / "other-manifest.json"
     other_result = train_forecasting_job(
         config_path=config,
-        data_path=data,
+        dataset_name=dataset,
         manifest_path=other_manifest_path,
     )
     other_manifest = ForecastingManifest.read(other_manifest_path)
@@ -135,11 +141,16 @@ def test_forecast_training_and_batch_prediction(
         ).predict(short_history)
 
     history_df.loc[history_df["time"] > result.cutoff, "target"] += 5000
-    history_df.to_parquet(data, index=False)
+    write_parquet_dataset(
+        df=history_df,
+        dataset_name=dataset,
+        timestamp_column="time",
+        overwrite_partitions=True,
+    )
 
     predict_forecasting_job(
         use_case_name="sample",
-        data_path=data,
+        dataset_name=dataset,
         manifest_path=manifest_path,
         output_path=output,
     )

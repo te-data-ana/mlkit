@@ -50,10 +50,10 @@ occurrence is retained. A fresh fetch does not necessarily reproduce an older
 snapshot; see [DVC reproducibility](../../../pipeline/README.md#data-and-reproducibility).
 
 For a UCI forecast snapshot with a timestamp feature and wide target columns,
-`forecast-prepare` requires `--dataset-id`, `--use-case`, and an explicit
-`--time-format` in addition to the snapshot and output paths. It audits the
-common time grid and assigns numbered series IDs. See the
-[forecasting guide](../../../docs/forecasting.md).
+`forecast-prepare` requires `--dataset-id`, `--use-case`, `--time-format` and
+`--dataset-name` (a month-partitioned dataset under `DATA_DIR`) in addition to
+the snapshot path. It audits the common time grid and assigns numbered series IDs.
+See the [forecasting guide](../../../docs/forecasting.md).
 
 ## Prepare CSV data
 

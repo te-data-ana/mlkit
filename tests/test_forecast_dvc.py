@@ -10,6 +10,9 @@ import pandas as pd
 import pytest
 import yaml
 
+from mlkit.config.settings import RuntimeSettings
+from mlkit.data.storage import write_parquet_dataset
+
 
 @pytest.mark.dvc
 @pytest.mark.integration
@@ -114,7 +117,12 @@ def test_dvc_compares_forecast_features_and_metrics(
             }
         )
     )
-    history_df.to_parquet(tmp_path / "history.parquet", index=False)
+    write_parquet_dataset(
+        df=history_df,
+        dataset_name="history",
+        timestamp_column="time",
+        settings=RuntimeSettings(project_root=tmp_path),
+    )
     (tmp_path / "run.py").write_text(
         "from pathlib import Path\n"
         "from mlkit.use_cases import ForecastingUseCase, register_forecasting_use_case\n"
@@ -122,7 +130,7 @@ def test_dvc_compares_forecast_features_and_metrics(
         "register_forecasting_use_case(ForecastingUseCase("
         "name='synthetic', description=None, series_column='zone', "
         "time_column='time', target_column='target', horizon=6, frequency='10min'))\n"
-        "train_forecasting_job(Path('params.yaml'), Path('history.parquet'), "
+        "train_forecasting_job(Path('params.yaml'), 'history', "
         "Path('manifest.json'), metrics_path=Path('metrics.json'))\n"
     )
     (tmp_path / "dvc.yaml").write_text(
@@ -131,7 +139,7 @@ def test_dvc_compares_forecast_features_and_metrics(
                 "stages": {
                     "train": {
                         "cmd": f"{sys.executable} run.py",
-                        "deps": ["run.py", "history.parquet"],
+                        "deps": ["run.py", "data/history"],
                         "params": [
                             "use_case",
                             "model",
@@ -152,7 +160,7 @@ def test_dvc_compares_forecast_features_and_metrics(
         "params.yaml",
         "dvc.yaml",
         "run.py",
-        "history.parquet",
+        "data/history",
     )
     run(
         "git",

@@ -51,11 +51,22 @@ strictly increasing on a regular grid without duplicates or gaps.
 
 ## Training and batch prediction
 
-Prepare a Parquet file satisfying the contract. The `forecast-prepare` command
+Prepare a month-partitioned Parquet dataset (see `write_parquet_dataset`)
+satisfying the contract. The `forecast-prepare` command
 fetches a UCI snapshot with timestamp features and wide target columns, audits
 the shared regular grid, and reshapes targets into numbered series. Supply the
 dataset ID, timestamp format, and registered forecasting use case explicitly;
-other source layouts may need their own preparation.
+other source layouts may need their own preparation. The dataset lives under
+`DATA_DIR/<dataset-name>` with `year=/month=` partitions, and the timestamp audit
+is written to `DATA_DIR/<dataset-name>.audit.json`; pass `--dataset-name` to
+`forecast-prepare`, `forecast-train` and `forecast-predict`.
+
+Optionally restrict the data read to an inclusive time range (a date-only `end`
+includes the whole day, and both bounds are required together). Training reads
+`training.start` and `training.end` from the YAML configuration; prediction takes
+`--start`/`--end` (or `prediction.start`/`prediction.end` when driven by DVC).
+Prediction always ignores rows after the manifest cutoff, and its range must
+still cover the model's required history.
 
 Create a strict YAML configuration:
 
@@ -117,14 +128,14 @@ Select an estimator that supports regression in the
 ```bash
 uv run mlkit forecast-train \
   --config forecast.yaml \
-  --data history.parquet \
+  --dataset-name demand/prepared \
   --manifest forecast.json
 ```
 
 ```bash
 uv run mlkit forecast-predict \
   --use-case demand \
-  --data history.parquet \
+  --dataset-name demand/prepared \
   --manifest forecast.json \
   --output predictions.parquet
 ```

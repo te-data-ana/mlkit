@@ -47,8 +47,12 @@ expanded features and detailed evaluation for comparing runs.
 
 The pipeline uses `dataset_id` and `preparation.time_format` from its parameters
 to fetch the UCI snapshot, records a timestamp audit and reshapes
-the targets into `(zone, date_time, power)`. It validates each series and
-rejects duplicates, gaps and irregular timestamps.
+the targets into `(zone, date_time, power)` stored in month-partitioned Parquet
+(`data/power_cons/prepared`). `training.start`/`training.end` and
+`prediction.start`/`prediction.end` select the time ranges read for training and
+batch prediction; the prediction range must cover at least 2016 observations
+per zone before the manifest cutoff. It validates each series and rejects
+duplicates, gaps and irregular timestamps.
 
 The last day is a held-out test; the preceding three days are separate rolling
 validation windows. Every prediction uses only observations available at its

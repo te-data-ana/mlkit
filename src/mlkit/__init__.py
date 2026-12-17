@@ -593,10 +593,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="Directory for the UCI snapshot.",
     )
     forecast_prepare.add_argument(
-        "--output-path",
-        type=Path,
+        "--dataset-name",
         required=True,
-        help="Output Parquet path for prepared forecast data.",
+        help="Name of the month-partitioned prepared dataset under the data directory.",
     )
 
     forecast_train = subparsers.add_parser(
@@ -606,7 +605,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--config", type=Path, required=True, help="Path to forecast training YAML."
     )
     forecast_train.add_argument(
-        "--data", type=Path, required=True, help="Path to historical data in Parquet."
+        "--dataset-name",
+        required=True,
+        help="Name of the prepared dataset; training.start/end in the config "
+        "select the time range.",
     )
     forecast_train.add_argument(
         "--manifest",
@@ -625,7 +627,13 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--use-case", required=True, help="Name of the forecasting use case."
     )
     forecast_predict.add_argument(
-        "--data", type=Path, required=True, help="Path to historical data in Parquet."
+        "--dataset-name", required=True, help="Name of the prepared dataset."
+    )
+    forecast_predict.add_argument(
+        "--start", help="Inclusive start of the history to read; requires --end."
+    )
+    forecast_predict.add_argument(
+        "--end", help="Inclusive end of the history to read; requires --start."
     )
     forecast_predict.add_argument(
         "--manifest", type=Path, required=True, help="Path to the model manifest."
@@ -663,7 +671,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         fetch_uci_snapshot(dataset_id=args.dataset_id, snapshot_dir=args.snapshot_dir)
         prepare_uci_forecasting_snapshot(
             snapshot_dir=args.snapshot_dir,
-            output_path=args.output_path,
+            dataset_name=args.dataset_name,
             use_case=use_case,
             time_format=args.time_format,
         )
@@ -674,7 +682,7 @@ def main(argv: Sequence[str] | None = None) -> None:
 
         train_forecasting_job(
             config_path=args.config,
-            data_path=args.data,
+            dataset_name=args.dataset_name,
             manifest_path=args.manifest,
             metrics_path=args.metrics,
         )
@@ -683,7 +691,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     if args.command == "forecast-predict":
         from .batch_predict import predict_forecasting_job
 
-        predict_forecasting_job(args.use_case, args.data, args.manifest, args.output)
+        predict_forecasting_job(
+            use_case_name=args.use_case,
+            dataset_name=args.dataset_name,
+            manifest_path=args.manifest,
+            output_path=args.output,
+            start=args.start,
+            end=args.end,
+        )
         return
 
     if args.command == "fetch-and-prepare-uci":

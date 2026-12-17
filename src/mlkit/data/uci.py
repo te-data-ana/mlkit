@@ -9,8 +9,10 @@ from typing import TypeGuard
 
 import pandas as pd
 
+from mlkit.config.settings import RuntimeSettings
 from mlkit.data.deduplication import deduplicate_prepared_data
 from mlkit.data.ingestion import normalize_strings
+from mlkit.data.storage import write_parquet_dataset
 from mlkit.use_cases import ForecastingUseCase, UseCase
 
 logger = logging.getLogger(__name__)
@@ -251,19 +253,23 @@ def parse_target_mappings(
 
 def prepare_uci_forecasting_snapshot(
     snapshot_dir: Path,
-    output_path: Path,
+    dataset_name: str,
     *,
     use_case: ForecastingUseCase,
     time_format: str,
+    settings: RuntimeSettings | None = None,
 ) -> None:
     """Audit and reshape an aligned UCI snapshot into a long format DataFrame containing
     (multiple) target series with timestamps, ready for forecasting.
 
     Args:
         snapshot_dir: Directory with raw snapshot files.
-        output_path: Path to write the processed data.
+        dataset_name: Name of the month-partitioned Parquet dataset under the
+            data directory; the audit file is written beside it as
+            ``<dataset_name>.audit.json``.
         use_case: Forecasting contract for validation.
         time_format: Explicit format of the source timestamps.
+        settings: Runtime snapshot used to locate the dataset.
 
     Side effects:
         Writes processed data and audit file.
@@ -323,8 +329,13 @@ def prepare_uci_forecasting_snapshot(
         }
     )
     result = use_case.validate(result)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    result.to_parquet(output_path, index=False)
-    output_path.with_suffix(".audit.json").write_text(
-        json.dumps(audit, indent=2) + "\n", encoding="utf-8"
+    settings = settings or RuntimeSettings()
+    write_parquet_dataset(
+        df=result,
+        dataset_name=dataset_name,
+        timestamp_column=time_column,
+        overwrite_partitions=True,
+        settings=settings,
     )
+    audit_path = settings.data_dir / f"{dataset_name}.audit.json"
+    audit_path.write_text(json.dumps(audit, indent=2) + "\n", encoding="utf-8")

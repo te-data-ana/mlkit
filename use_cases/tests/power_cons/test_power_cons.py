@@ -12,6 +12,7 @@ from dvc.repo import Repo
 from use_cases.power_cons import POWER_CONS_USE_CASE
 
 from mlkit.config.schemas import ForecastConfig
+from mlkit.config.settings import RuntimeSettings
 from mlkit.data.uci import prepare_uci_forecasting_snapshot
 from mlkit.training.forecasting import predict_forecast, train_forecast
 
@@ -34,14 +35,16 @@ def test_prepare_reshapes_zone_targets_and_excludes_weather(tmp_path) -> None:
             "Zone 3 Power Consumption": [9, 10, 11, 12],
         }
     ).to_parquet(tmp_path / "targets.parquet")
-    output = tmp_path / "prepared.parquet"
     prepare_uci_forecasting_snapshot(
         snapshot_dir=tmp_path,
-        output_path=output,
+        dataset_name="prepared",
         use_case=use_case,
         time_format="%m/%d/%Y %H:%M",
+        settings=RuntimeSettings(project_root=tmp_path),
     )
-    result = pd.read_parquet(output)
+    result = pd.read_parquet(tmp_path / "data" / "prepared").drop(
+        columns=["year", "month"]
+    )
     assert list(result.columns) == [series_column, time_column, target_column]
     assert result.groupby(series_column)[target_column].apply(list).to_dict() == {
         "zone_1": [1, 2, 3, 4],
@@ -81,7 +84,7 @@ def test_pipeline_tracks_experiment_settings_and_metrics() -> None:
                     "forecast",
                 },
             ),
-            (predict, {"use_case"}),
+            (predict, {"use_case", "prediction"}),
         ):
             dep = next(
                 d for d in stage.deps if str(d) == "pipeline/power_cons/params.yaml"

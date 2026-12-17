@@ -82,8 +82,8 @@ def test_package_main_dispatches_train_command(monkeypatch) -> None:
             [
                 "--config",
                 "config.yaml",
-                "--data",
-                "data.parquet",
+                "--dataset-name",
+                "prepared",
                 "--manifest",
                 "manifest.json",
                 "--metrics",
@@ -91,7 +91,7 @@ def test_package_main_dispatches_train_command(monkeypatch) -> None:
             ],
             {
                 "config_path": Path("config.yaml"),
-                "data_path": Path("data.parquet"),
+                "dataset_name": "prepared",
                 "manifest_path": Path("manifest.json"),
             },
         ),
@@ -102,19 +102,19 @@ def test_package_main_dispatches_train_command(monkeypatch) -> None:
             [
                 "--use-case",
                 "sample",
-                "--data",
-                "data.parquet",
+                "--dataset-name",
+                "prepared",
                 "--manifest",
                 "manifest.json",
                 "--output",
                 "out.parquet",
             ],
-            (
-                "sample",
-                Path("data.parquet"),
-                Path("manifest.json"),
-                Path("out.parquet"),
-            ),
+            {
+                "use_case_name": "sample",
+                "dataset_name": "prepared",
+                "manifest_path": Path("manifest.json"),
+                "output_path": Path("out.parquet"),
+            },
         ),
     ],
 )
@@ -134,7 +134,7 @@ def test_forecast_cli_dispatch(
     if command == "forecast-train":
         callback.assert_called_once_with(**expected, metrics_path=Path("metrics.json"))
     else:
-        callback.assert_called_once_with(*expected)
+        callback.assert_called_once_with(**expected, start=None, end=None)
 
 
 @pytest.mark.unit
@@ -161,14 +161,14 @@ def test_forecast_prepare_cli_dispatch(monkeypatch, forecast_case) -> None:
             "%Y-%m-%d %H:%M",
             "--snapshot-dir",
             "raw",
-            "--output-path",
-            "data.parquet",
+            "--dataset-name",
+            "prepared",
         ]
     )
     fetch.assert_called_once_with(dataset_id=123, snapshot_dir=Path("raw"))
     prepare.assert_called_once_with(
         snapshot_dir=Path("raw"),
-        output_path=Path("data.parquet"),
+        dataset_name="prepared",
         use_case=forecast_case,
         time_format="%Y-%m-%d %H:%M",
     )
@@ -195,8 +195,8 @@ def test_forecast_prepare_rejects_invalid_arguments(arguments: list[str]) -> Non
                 *arguments,
                 "--snapshot-dir",
                 "raw",
-                "--output-path",
-                "data.parquet",
+                "--dataset-name",
+                "prepared",
             ]
         )
     assert exc.value.code == 2

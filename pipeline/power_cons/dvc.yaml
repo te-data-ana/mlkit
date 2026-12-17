@@ -10,7 +10,7 @@ stages:
       --dataset-id ${dataset_id}
       --time-format '${preparation.time_format}'
       --snapshot-dir data/${use_case}/raw/uci
-      --output-path data/${use_case}/prepared.parquet
+      --dataset-name ${use_case}/prepared
     deps:
       - src/mlkit
       - use_cases/src/use_cases/${use_case}
@@ -24,20 +24,20 @@ stages:
           - preparation
     outs:
       - data/${use_case}/raw/uci
-      - data/${use_case}/prepared.parquet
+      - data/${use_case}/prepared
       - data/${use_case}/prepared.audit.json
   train:
     wdir: ../..
     cmd: >-
       uv run mlkit forecast-train
       --config pipeline/${use_case}/params.yaml
-      --data data/${use_case}/prepared.parquet
+      --dataset-name ${use_case}/prepared
       --manifest data/${use_case}/manifests/forecast.json
       --metrics data/${use_case}/metrics/forecast.json
     deps:
       - src/mlkit
       - use_cases/src/use_cases/${use_case}
-      - data/${use_case}/prepared.parquet
+      - data/${use_case}/prepared
       - data/${use_case}/prepared.audit.json
       - pyproject.toml
       - uv.lock
@@ -59,19 +59,22 @@ stages:
     cmd: >-
       uv run mlkit forecast-predict
       --use-case ${use_case}
-      --data data/${use_case}/prepared.parquet
+      --dataset-name ${use_case}/prepared
+      --start '${prediction.start}'
+      --end '${prediction.end}'
       --manifest data/${use_case}/manifests/forecast.json
       --output data/${use_case}/predictions/forecast.parquet
     deps:
       - src/mlkit
       - use_cases/src/use_cases/${use_case}
-      - data/${use_case}/prepared.parquet
+      - data/${use_case}/prepared
       - data/${use_case}/manifests/forecast.json
       - pyproject.toml
       - uv.lock
     params:
       - pipeline/power_cons/params.yaml:
           - use_case
+          - prediction
     outs:
       - data/${use_case}/predictions/forecast.parquet:
           persist: true

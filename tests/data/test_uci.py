@@ -8,6 +8,7 @@ import pytest
 from pydantic import BaseModel, ValidationError, field_validator
 
 import mlkit
+from mlkit.config.settings import RuntimeSettings
 from mlkit.data import uci
 from mlkit.data.uci import fetch_uci_snapshot, prepare_uci_snapshot
 from mlkit.models import IdentityFeatureBuilder
@@ -26,21 +27,30 @@ def test_prepare_uci_forecast_supports_explicit_time_formats(
     pd.DataFrame({"first": [1, 2, 3], "second": [4, 5, 6]}).to_parquet(
         tmp_path / "targets.parquet"
     )
-    output = tmp_path / "prepared.parquet"
+    settings = RuntimeSettings(project_root=tmp_path)
     uci.prepare_uci_forecasting_snapshot(
-        tmp_path, output, use_case=forecast_case, time_format=time_format
+        snapshot_dir=tmp_path,
+        dataset_name="prepared",
+        use_case=forecast_case,
+        time_format=time_format,
+        settings=settings,
     )
-    result = pd.read_parquet(output)
+    result = pd.read_parquet(tmp_path / "data" / "prepared")
+    assert (tmp_path / "data/prepared/year=2020/month=2").is_dir()
     assert result.groupby("zone")["target"].apply(list).to_dict() == {
         "zone_1": [1, 2, 3],
         "zone_2": [4, 5, 6],
     }
-    audit = json.loads(output.with_suffix(".audit.json").read_text())
+    audit = json.loads((tmp_path / "data/prepared.audit.json").read_text())
     assert audit["source_rows"] == 3
     assert audit["missing_timestamps"] == 0
     with pytest.raises(ValueError):
         uci.prepare_uci_forecasting_snapshot(
-            tmp_path, output, use_case=forecast_case, time_format="%Y"
+            snapshot_dir=tmp_path,
+            dataset_name="prepared",
+            use_case=forecast_case,
+            time_format="%Y",
+            settings=settings,
         )
 
 
@@ -50,7 +60,10 @@ def test_prepare_uci_forecast_rejects_empty_format(
 ) -> None:
     with pytest.raises(ValueError, match="format must be nonempty"):
         uci.prepare_uci_forecasting_snapshot(
-            tmp_path, tmp_path / "out.parquet", use_case=forecast_case, time_format=" "
+            snapshot_dir=tmp_path,
+            dataset_name="out",
+            use_case=forecast_case,
+            time_format=" ",
         )
 
 
@@ -64,8 +77,8 @@ def test_prepare_uci_forecast_rejects_irregular_grid(
     pd.DataFrame({"series": [1, 2]}).to_parquet(tmp_path / "targets.parquet")
     with pytest.raises(ValueError, match="Timestamps are irregular"):
         uci.prepare_uci_forecasting_snapshot(
-            tmp_path,
-            tmp_path / "out.parquet",
+            snapshot_dir=tmp_path,
+            dataset_name="out",
             use_case=forecast_case,
             time_format="%Y-%m-%d %H:%M",
         )
