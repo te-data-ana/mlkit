@@ -5,6 +5,11 @@ applyTo: "**/*.py"
 ---
 # Python Coding and Testing Standards
 
+## Package boundaries
+
+- Keep `mlkit` functionality reusable across use cases; do not hardcode bundled use-case specifics into the core package.
+- Keep domain-specific schemas and features in `mlkit-use-cases`, using the core contracts and extension mechanisms.
+
 ## Coding style
 
 - Add type hints to every function, including parameter types and the return type.
@@ -32,8 +37,10 @@ applyTo: "**/*.py"
 
 - Use `pytest` for automated tests.
 - Add at least one focused test for every production function.
-- Keep test modules named `test_*.py` in the `tests/` directory and mirror the source package structure where practical.
+- Keep test modules named `test_*.py` and mirror the source package structure where practical.
+- Place core tests in `tests/` and use synthetic or generic use cases, not bundled use cases or their pipeline files.
+- Place tests for bundled use cases in `use_cases/tests/`.
 - Use parametrization when multiple cases exercise the same function without duplicating test logic.
 
 ## Documentation
-- Scan README.md and adjust if necessary, when adding or changing public modules, classes, or functions.
+- When adding or changing public modules, classes, or functions, review and update relevant documentation across the project's Markdown files, including the root README when appropriate.
