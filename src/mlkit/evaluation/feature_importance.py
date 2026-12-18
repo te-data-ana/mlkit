@@ -31,7 +31,7 @@ class FeatureImportance:
 
 @dataclass(frozen=True)
 class BeeswarmPlot:
-    """SHAP beeswarm figure for one fitted pipeline or calibration fold."""
+    """SHAP beeswarm figure for one fitted regressor or calibration fold."""
 
     fold: int | None
     class_label: Any
@@ -141,6 +141,51 @@ def _class_probability(
         Class probabilities for the given index.
     """
     return adapter.predict_proba(values)[:, index]
+
+
+def _prepare_shap_inputs(
+    background: pd.DataFrame,
+    X: pd.DataFrame,
+    *,
+    max_background: int,
+    max_samples: int,
+    max_display: int,
+    random_state: int,
+    require_matching_columns: bool = False,
+    require_numeric_values: bool = False,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Validate shared SHAP inputs, apply optional frame checks, then sample."""
+    for name, value in (
+        ("max_background", max_background),
+        ("max_samples", max_samples),
+        ("max_display", max_display),
+    ):
+        if type(value) is not int or value < 1:
+            raise ValueError(f"{name} must be a positive integer.")
+    for name, frame in (("background", background), ("X", X)):
+        if not isinstance(frame, pd.DataFrame) or frame.empty:
+            raise ValueError(f"{name} must be a nonempty DataFrame.")
+        if not frame.columns.is_unique:
+            raise ValueError(f"{name} must have unique columns.")
+    if require_matching_columns and list(background.columns) != list(X.columns):
+        raise ValueError("Background and explanation features do not match.")
+    if require_numeric_values:
+        for name, frame in (("background", background), ("X", X)):
+            try:
+                finite = np.isfinite(frame.to_numpy(dtype=float)).all()
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"{name} must contain only finite numeric values."
+                ) from exc
+            if not finite:
+                raise ValueError(f"{name} must contain only finite numeric values.")
+
+    return (
+        background.sample(
+            n=min(len(background), max_background), random_state=random_state
+        ),
+        X.sample(n=min(len(X), max_samples), random_state=random_state),
+    )
 
 
 def permutation_feature_importance(
@@ -254,21 +299,14 @@ def shap_beeswarm(
     Raises:
         ValueError: If inputs, class, or sampling limits are invalid.
     """
-    for name, value in (
-        ("max_background", max_background),
-        ("max_samples", max_samples),
-        ("max_display", max_display),
-    ):
-        if type(value) is not int or value < 1:
-            raise ValueError(f"{name} must be a positive integer.")
-    if not isinstance(background, pd.DataFrame) or background.empty:
-        raise ValueError("background must be a nonempty DataFrame.")
-    if not isinstance(X, pd.DataFrame) or X.empty:
-        raise ValueError("X must be a nonempty DataFrame.")
-    background = background.sample(
-        n=min(len(background), max_background), random_state=random_state
+    background, X = _prepare_shap_inputs(
+        background,
+        X,
+        max_background=max_background,
+        max_samples=max_samples,
+        max_display=max_display,
+        random_state=random_state,
     )
-    X = X.sample(n=min(len(X), max_samples), random_state=random_state)
     results = []
     try:
         for fold, pipeline, predictor in _folds(model):
@@ -299,19 +337,95 @@ def shap_beeswarm(
                 seed=random_state,
             )
             explanation = explainer(frame)
-            figure, axes = plt.subplots(figsize=(12, max_display * 2 / 3))
-            shap.plots.beeswarm(
-                explanation,
-                max_display=max_display,
-                ax=axes,
-                show=False,
-                plot_size=None,
-            )
-            figure.tight_layout()
-            figure.subplots_adjust(left=0.35)
+            figure = _beeswarm_figure(explanation, max_display=max_display)
             results.append(BeeswarmPlot(fold=fold, class_label=label, figure=figure))
     except Exception:
         for result in results:
             plt.close(result.figure)
         raise
     return results
+
+
+def shap_beeswarm_regressor(
+    model: BaseEstimator,
+    background: pd.DataFrame,
+    X: pd.DataFrame,
+    *,
+    max_background: int = 100,
+    max_samples: int = 100,
+    max_display: int = 10,
+    random_state: int = 42,
+) -> BeeswarmPlot:
+    """Create a SHAP beeswarm for a fitted single-output regressor.
+
+    Args:
+        model: Fitted scikit-learn regressor.
+        background: Numeric feature rows defining the SHAP background.
+        X: Numeric feature rows to explain.
+        max_background: Maximum sampled background rows.
+        max_samples: Maximum sampled explanation rows.
+        max_display: Maximum features displayed.
+        random_state: Seed for row sampling and SHAP permutation.
+
+    Returns:
+        SHAP beeswarm plot with ``fold=None`` and ``class_label=None``.
+
+    Raises:
+        ValueError: If the model or feature frames are invalid.
+    """
+    background, X = _prepare_shap_inputs(
+        background,
+        X,
+        max_background=max_background,
+        max_samples=max_samples,
+        max_display=max_display,
+        random_state=random_state,
+        require_matching_columns=True,
+        require_numeric_values=True,
+    )
+    if not is_regressor(model):
+        raise ValueError("model must be a fitted regressor.")
+    check_is_fitted(model)
+    predictions = np.asarray(model.predict(X), dtype=float)
+    if (
+        predictions.ndim != 1
+        or len(predictions) != len(X)
+        or not np.isfinite(predictions).all()
+    ):
+        raise ValueError("model must return one finite prediction per input row.")
+    explainer = shap.Explainer(
+        model.predict,
+        background,
+        algorithm="permutation",
+        seed=random_state,
+    )
+    explanation = explainer(X)
+    figure = _beeswarm_figure(explanation, max_display=max_display)
+    return BeeswarmPlot(fold=None, class_label=None, figure=figure)
+
+
+def _beeswarm_figure(explanation: Any, *, max_display: int) -> Figure:
+    """Render one SHAP explanation as a beeswarm figure.
+
+    Args:
+        explanation: SHAP explanation object.
+        max_display: Max features to show.
+
+    Returns:
+        Matplotlib figure with beeswarm plot.
+    """
+    figure, axes = plt.subplots(figsize=(12, max_display * 2 / 3))
+    try:
+        shap.plots.beeswarm(
+            explanation,
+            max_display=max_display,
+            ax=axes,
+            show=False,
+            plot_size=None,
+        )
+        figure.tight_layout()
+        figure.subplots_adjust(left=0.35)
+    except Exception:
+        plt.close(figure)
+        raise
+    return figure

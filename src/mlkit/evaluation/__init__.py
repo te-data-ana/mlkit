@@ -4,6 +4,7 @@ from .feature_importance import (
     FeatureImportance,
     permutation_feature_importance,
     shap_beeswarm,
+    shap_beeswarm_regressor,
 )
 from .metrics import (
     ForecastingEvaluation,
@@ -25,5 +26,6 @@ __all__ = [
     "reliability_diagram",
     "select_f1_threshold",
     "shap_beeswarm",
+    "shap_beeswarm_regressor",
     "validate_and_align_probabilities",
 ]

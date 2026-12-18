@@ -3,6 +3,7 @@
 import hashlib
 import json
 import logging
+from copy import copy, deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -12,8 +13,10 @@ import pandas as pd
 from matplotlib.figure import Figure
 from mlflow.exceptions import MlflowException
 from mlflow.models import ModelSignature, infer_signature
+from sklearn.base import BaseEstimator
 from utilsforecast.plotting import plot_series
 
+from mlkit.evaluation import BeeswarmPlot, shap_beeswarm_regressor
 from mlkit.tracking.manifest import (
     ForecastingManifest,
     LoggedModelReference,
@@ -146,6 +149,127 @@ def _log_forecast_figures(
             logger.warning(
                 "Could not log validation figure for series %s.", series, exc_info=True
             )
+
+
+def _forecast_shap_inputs(
+    result: ForecastingTrainingResult,
+    history_df: pd.DataFrame,
+    use_case: ForecastingUseCase,
+) -> tuple[BaseEstimator, pd.DataFrame]:
+    """Build generated one-step features without mutating the fitted forecast.
+
+    Args:
+        result: Training result.
+        history_df: Historical data.
+        use_case: Forecasting use case.
+
+    Returns:
+        Estimator and DataFrame of generated features.
+
+    Raises:
+        ValueError: If features are invalid, missing, or mismatched.
+        TypeError: If estimator is missing.
+    """
+    fit_history = history_df.loc[
+        history_df[use_case.time_column] <= result.cutoff
+    ].copy()
+    preprocessing_model = copy(result.model)
+    preprocessing_model.ts = copy(result.model.ts)
+    preprocessing_model.ts.lag_transforms = deepcopy(result.model.ts.lag_transforms)
+    preprocessing_model.ts.target_transforms = deepcopy(
+        result.model.ts.target_transforms
+    )
+    generated = preprocessing_model.preprocess(
+        df=fit_history,
+        id_col=use_case.series_column,
+        time_col=use_case.time_column,
+        target_col=use_case.target_column,
+        static_features=[],
+    )
+    feature_names = list(result.model.ts.features)
+    if not feature_names or len(set(feature_names)) != len(feature_names):
+        raise ValueError("Forecast model must have unique generated features.")
+    if not set(feature_names).issubset(generated.columns):
+        raise ValueError("Generated forecast features do not match the fitted model.")
+    estimator = result.model.models_.get("forecast")
+    if not isinstance(estimator, BaseEstimator):
+        raise TypeError("Forecast model has no fitted 'forecast' estimator.")
+    n_features = getattr(estimator, "n_features_in_", len(feature_names))
+    if n_features != len(feature_names):
+        raise ValueError("Generated features do not match the fitted estimator.")
+    estimator_features = getattr(estimator, "feature_names_in_", None)
+    if estimator_features is not None and list(estimator_features) != feature_names:
+        raise ValueError("Generated feature names do not match the fitted estimator.")
+    return estimator, generated.loc[:, feature_names]
+
+
+def _log_forecast_shap(
+    result: ForecastingTrainingResult,
+    history_df: pd.DataFrame,
+    use_case: ForecastingUseCase,
+) -> None:
+    """Log a bounded beeswarm for the final fitted one-step estimator.
+
+    Args:
+        result: Training result.
+        history_df: Historical data.
+        use_case: Forecasting use case.
+    """
+    failures: list[str] = []
+    plots: list[BeeswarmPlot] = []
+    try:
+        estimator, feature_rows = _forecast_shap_inputs(
+            result=result,
+            history_df=history_df,
+            use_case=use_case,
+        )
+        plot = shap_beeswarm_regressor(
+            model=estimator,
+            background=feature_rows,
+            X=feature_rows,
+            max_background=25,
+            max_samples=25,
+            max_display=10,
+            random_state=42,
+        )
+        plots.append(plot)
+        mlflow.log_figure(
+            figure=plot.figure,
+            artifact_file="forecast/shap/one_step_estimator.png",
+            save_kwargs={"bbox_inches": "tight"},
+        )
+        mlflow.log_dict(
+            {
+                "explanation_target": "final_fitted_one_step_estimator",
+                "output_scale": (
+                    "mlforecast_target_transform_scale"
+                    if result.feature_config.get("target_transforms")
+                    else "target_units"
+                ),
+                "features": list(feature_rows.columns),
+                "available_rows": len(feature_rows),
+                "max_background": 25,
+                "max_samples": 25,
+                "max_display": 10,
+            },
+            artifact_file="forecast/shap/metadata.json",
+        )
+    except Exception:
+        logger.exception("Could not generate or log forecasting SHAP beeswarm.")
+        failures.append("one-step estimator")
+    finally:
+        for plot in plots:
+            plt.close(plot.figure)
+
+    try:
+        mlflow.set_tag("forecast_shap_status", "failed" if failures else "complete")
+        if failures:
+            mlflow.log_dict(
+                {"failed": failures},
+                artifact_file="forecast/shap/failures.json",
+            )
+    except Exception:
+        logger.exception("Unable to record forecasting SHAP diagnostic status.")
 
 
 class ForecastPythonModel(mlflow.pyfunc.PythonModel):
@@ -284,6 +408,7 @@ def log_forecast(
             artifact_file="forecast/window_metrics.json",
         )
         _log_forecast_figures(use_case, result, history_df)
+        _log_forecast_shap(result, history_df, use_case)
         mlflow.log_artifact(local_path=str(config_path), artifact_path="config")
         model_info = mlflow.pyfunc.log_model(
             name="forecast",

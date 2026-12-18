@@ -183,6 +183,17 @@ overlapping windows remain separate. Figure failures are logged as warnings and
 do not prevent the remaining figures or model from being logged. Raw evaluation
 predictions remain available in the training result but are not logged as a CSV.
 MLflow also records prepared-data provenance and an optional preparation audit.
+
+The run also logs `forecast/shap/one_step_estimator.png`, a bounded SHAP
+beeswarm for the final fitted one-step regressor using MLForecast-generated
+lag and date features. It explains the estimator's output, not the recursive
+multi-step forecast or the rolling validation predictions. When target
+transforms are configured, SHAP values are on the transformed estimator-output
+scale; `forecast/shap/metadata.json` records that scale and the feature names.
+The `forecast_shap_status` tag and `forecast/shap/failures.json` report
+explanation or logging failures without preventing the forecast model from
+being logged.
+
 The forecast manifest selects the exact
 logged model by run, URI and ID. Its `training` Python attribute is a
 `ManifestForecast` snapshot, serialized under the `prediction` JSON key:

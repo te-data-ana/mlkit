@@ -15,6 +15,7 @@ from mlkit.config.forecasting import ForecastFeatures
 from mlkit.serving import load_forecast_model
 from mlkit.tracking.forecasting import (
     _log_forecast_figures,
+    _log_forecast_shap,
     _plot_forecast_series,
     log_forecast,
 )
@@ -75,6 +76,24 @@ def test_mlflow_forecast_roundtrip(
         f"forecast/validation/series_{index:04d}.png"
         for index in range(1, len(result.series_ids) + 1)
     }
+    shap_artifacts = client.list_artifacts(manifest.run.run_id, "forecast/shap")
+    assert {artifact.path for artifact in shap_artifacts} == {
+        "forecast/shap/metadata.json",
+        "forecast/shap/one_step_estimator.png",
+    }
+    shap_metadata = json.loads(
+        Path(
+            client.download_artifacts(
+                manifest.run.run_id, "forecast/shap/metadata.json"
+            )
+        ).read_text(encoding="utf-8")
+    )
+    assert shap_metadata["explanation_target"] == "final_fitted_one_step_estimator"
+    assert shap_metadata["output_scale"] == "mlforecast_target_transform_scale"
+    assert (
+        client.get_run(manifest.run.run_id).data.tags["forecast_shap_status"]
+        == "complete"
+    )
     assert manifest.model.model_name == "sample-forecast-model"
     assert (manifest.model.model_version is not None) == register_model
     if register_model:
@@ -348,3 +367,41 @@ def test_log_figures_continues_after_failure_and_uses_safe_paths(
     assert (
         "cannot create figure" if failure_stage == "plot" else "cannot write figure"
     ) in caplog.text
+
+
+@pytest.mark.integration
+def test_log_forecast_shap_records_failure_without_raising(
+    caplog: pytest.LogCaptureFixture,
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    forecast_features: ForecastFeatures,
+) -> None:
+    result = train_forecast(
+        use_case=forecast_case,
+        df=history_df,
+        model_alias="linreg",
+        min_history=12,
+        season_length=6,
+        features=forecast_features,
+    )
+    caplog.set_level(logging.ERROR, logger="mlkit.tracking.forecasting")
+    with (
+        patch(
+            "mlkit.tracking.forecasting.shap_beeswarm_regressor",
+            side_effect=ValueError("cannot explain estimator"),
+        ),
+        patch("mlkit.tracking.forecasting.mlflow.set_tag") as set_tag,
+        patch("mlkit.tracking.forecasting.mlflow.log_dict") as log_dict,
+    ):
+        _log_forecast_shap(
+            result=result,
+            history_df=history_df,
+            use_case=forecast_case,
+        )
+
+    set_tag.assert_called_once_with("forecast_shap_status", "failed")
+    log_dict.assert_called_once_with(
+        {"failed": ["one-step estimator"]},
+        artifact_file="forecast/shap/failures.json",
+    )
+    assert "cannot explain estimator" in caplog.text
