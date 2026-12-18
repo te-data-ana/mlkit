@@ -28,6 +28,7 @@ class ForecastingTrainingResult:
     predictions: pd.DataFrame
     cutoff: pd.Timestamp
     min_history: int
+    season_length: int
     series_ids: tuple[str, ...]
     feature_config: dict[str, Any]
 
@@ -296,6 +297,7 @@ def train_forecast(
         predictions=scored,
         cutoff=times[-1],
         min_history=min_history,
+        season_length=season_length,
         series_ids=series_ids,
         feature_config=feature_config,
     )

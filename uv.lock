@@ -2428,6 +2428,7 @@ dependencies = [
     { name = "shap" },
     { name = "sqlalchemy" },
     { name = "statsmodels" },
+    { name = "utilsforecast" },
     { name = "uvicorn" },
 ]
 
@@ -2475,6 +2476,7 @@ requires-dist = [
     { name = "sqlalchemy", specifier = ">=2.0,<2.1" },
     { name = "statsmodels", specifier = ">=0.15.0" },
     { name = "ucimlrepo", marker = "extra == 'datasets'", specifier = ">=0.0.7" },
+    { name = "utilsforecast", specifier = ">=0.2.17,<0.3" },
     { name = "uvicorn", specifier = ">=0.53.0" },
 ]
 provides-extras = ["datasets"]

@@ -174,9 +174,16 @@ Pass `--metrics path/to/metrics.json` to also write aggregate metrics for DVC.
 
 ## Tracking and manifests
 
-MLflow stores the pyfunc forecast, prediction contract, configuration, rolling
-metrics and evaluation predictions. It also records prepared-data provenance
-and an optional preparation audit. The forecast manifest selects the exact
+MLflow stores the pyfunc forecast, prediction contract, configuration and
+rolling metrics. It also logs a PNG under `forecast/validation/` for every
+series, with a separate panel for each validation origin. Each panel shows up
+to two seasonal cycles of history, the observed validation horizon, the model
+forecast and the seasonal-naive baseline. The dashed line marks the origin;
+overlapping windows remain separate. Figure failures are logged as warnings and
+do not prevent the remaining figures or model from being logged. Raw evaluation
+predictions remain available in the training result but are not logged as a CSV.
+MLflow also records prepared-data provenance and an optional preparation audit.
+The forecast manifest selects the exact
 logged model by run, URI and ID. Its `training` Python attribute is a
 `ManifestForecast` snapshot, serialized under the `prediction` JSON key:
 it records the forecasting task, series/time/target columns, frequency,

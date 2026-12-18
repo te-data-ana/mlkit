@@ -6,9 +6,13 @@ import logging
 from pathlib import Path
 from typing import Any
 
+import matplotlib.pyplot as plt
 import mlflow
 import pandas as pd
+from matplotlib.figure import Figure
+from mlflow.exceptions import MlflowException
 from mlflow.models import ModelSignature, infer_signature
+from utilsforecast.plotting import plot_series
 
 from mlkit.tracking.manifest import (
     ForecastingManifest,
@@ -23,6 +27,125 @@ from mlkit.training.forecasting import ForecastingTrainingResult, predict_foreca
 from mlkit.use_cases import ForecastingUseCase
 
 logger = logging.getLogger(__name__)
+
+
+def _plot_forecast_series(
+    use_case: ForecastingUseCase,
+    result: ForecastingTrainingResult,
+    history_df: pd.DataFrame,
+    series: str,
+) -> Figure:
+    """
+    Plot forecast series for a single series.
+
+    Args:
+        use_case: Forecasting use case.
+        result: Training result with predictions.
+        history_df: Historical data.
+        series: Series identifier.
+
+    Returns:
+        Figure with forecast plots.
+
+    Raises:
+        ValueError: If no validation windows exist.
+    """
+    series_col = use_case.series_column
+    time_col = use_case.time_column
+    target_col = use_case.target_column
+    series_history = history_df.loc[
+        history_df[series_col] == series, [series_col, time_col, target_col]
+    ].sort_values(time_col)
+    series_predictions = result.predictions.loc[
+        result.predictions[series_col] == series
+    ]
+    histories = []
+    forecasts = []
+    origins = []
+    for index, (origin, window) in enumerate(
+        series_predictions.groupby("origin", sort=True)
+    ):
+        origin = pd.Timestamp(origin)
+        plot_id = str(index)
+        history = (
+            series_history.loc[series_history[time_col] <= origin]
+            .tail(2 * result.season_length)
+            .copy()
+        )
+        history[series_col] = plot_id
+        forecast = (
+            window[[series_col, time_col, target_col, "prediction", "baseline"]]
+            .sort_values(time_col)
+            .copy()
+        )
+        forecast[series_col] = plot_id
+        histories.append(history)
+        forecasts.append(forecast)
+        origins.append(origin)
+
+    if not origins:
+        raise ValueError(f"No validation windows for series {series!r}.")
+
+    n_cols = 1 if len(origins) == 1 else 2
+    n_rows = (len(origins) + n_cols - 1) // n_cols
+    fig, axes = plt.subplots(
+        nrows=n_rows,
+        ncols=n_cols,
+        figsize=(16, 3.5 * n_rows),
+        squeeze=False,
+        constrained_layout=True,
+    )
+    try:
+        plot_series(
+            df=pd.concat(histories, ignore_index=True),
+            forecasts_df=pd.concat(forecasts, ignore_index=True),
+            ids=[str(index) for index in range(len(origins))],
+            plot_random=False,
+            models=["prediction", "baseline"],
+            id_col=series_col,
+            time_col=time_col,
+            target_col=target_col,
+            ax=axes,
+        )
+        fig.suptitle(f"{series_col}: {series}")
+        for axis, origin in zip(axes.flat, origins):
+            axis.set_title(f"Origin: {origin.isoformat()}")
+            axis.axvline(origin, color="black", linestyle="--", linewidth=1)
+            if use_case.horizon == 1:
+                for line in axis.lines[:3]:
+                    line.set_marker(".")
+        return fig
+    finally:
+        plt.close(fig)
+
+
+def _log_forecast_figures(
+    use_case: ForecastingUseCase,
+    result: ForecastingTrainingResult,
+    history_df: pd.DataFrame,
+) -> None:
+    """Log forecast figures for each series to MLflow.
+
+    Args:
+        use_case: Forecasting use case.
+        result: Training result with predictions.
+        history_df: Historical data.
+
+    Raises:
+        ValueError: If plotting fails.
+    """
+    for index, series in enumerate(result.series_ids, start=1):
+        try:
+            figure = _plot_forecast_series(use_case, result, history_df, series)
+            mlflow.log_figure(
+                figure,
+                artifact_file=f"forecast/validation/series_{index:04d}.png",
+                save_kwargs={"bbox_inches": "tight"},
+            )
+        except (MlflowException, OSError, RuntimeError, ValueError):
+            logger.warning(
+                "Could not log validation figure for series %s.", series, exc_info=True
+            )
 
 
 class ForecastPythonModel(mlflow.pyfunc.PythonModel):
@@ -160,10 +283,7 @@ def log_forecast(
             dictionary={"windows": result.window_metrics},
             artifact_file="forecast/window_metrics.json",
         )
-        mlflow.log_text(
-            text=result.predictions.to_csv(index=False),
-            artifact_file="forecast/evaluation.csv",
-        )
+        _log_forecast_figures(use_case, result, history_df)
         mlflow.log_artifact(local_path=str(config_path), artifact_path="config")
         model_info = mlflow.pyfunc.log_model(
             name="forecast",

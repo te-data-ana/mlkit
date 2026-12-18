@@ -4,15 +4,20 @@ import json
 import logging
 from dataclasses import replace
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 
 import mlflow
+import numpy as np
 import pandas as pd
 import pytest
 
 from mlkit.config.forecasting import ForecastFeatures
 from mlkit.serving import load_forecast_model
-from mlkit.tracking.forecasting import log_forecast
+from mlkit.tracking.forecasting import (
+    _log_forecast_figures,
+    _plot_forecast_series,
+    log_forecast,
+)
 from mlkit.tracking.manifest import ForecastingManifest
 from mlkit.training.forecasting import predict_forecast, train_forecast
 from mlkit.use_cases import ForecastingUseCase
@@ -61,6 +66,15 @@ def test_mlflow_forecast_roundtrip(
     )
     mlflow.set_tracking_uri(tracking_uri)
     manifest = ForecastingManifest.read(path)
+    client = mlflow.MlflowClient()
+    forecast_artifacts = client.list_artifacts(manifest.run.run_id, "forecast")
+    forecast_paths = {artifact.path for artifact in forecast_artifacts}
+    assert "forecast/window_metrics.json" in forecast_paths
+    figures = client.list_artifacts(manifest.run.run_id, "forecast/validation")
+    assert {artifact.path for artifact in figures} == {
+        f"forecast/validation/series_{index:04d}.png"
+        for index in range(1, len(result.series_ids) + 1)
+    }
     assert manifest.model.model_name == "sample-forecast-model"
     assert (manifest.model.model_version is not None) == register_model
     if register_model:
@@ -214,3 +228,123 @@ def test_failed_forecast_run_does_not_publish_manifest(
             manifest_path=path,
         )
     assert not path.exists()
+
+
+@pytest.mark.integration
+def test_plot_forecast_series_separates_overlapping_windows(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    forecast_features: ForecastFeatures,
+) -> None:
+    history = history_df.groupby("zone", sort=False).head(30)
+    result = train_forecast(
+        use_case=forecast_case,
+        df=history,
+        model_alias="linreg",
+        min_history=12,
+        season_length=12,
+        features=forecast_features,
+        num_validation_windows=2,
+        step_size=2,
+    )
+    figure = _plot_forecast_series(forecast_case, result, history, "a")
+    windows = list(result.predictions.query("zone == 'a'").groupby("origin"))
+    assert result.season_length == 12
+    assert len(figure.axes) == 2
+    assert "zone: a" in figure._suptitle.get_text()
+    history_lengths = []
+    for axis, (origin, window) in zip(figure.axes, windows, strict=True):
+        assert pd.Timestamp(origin).isoformat() in axis.get_title()
+        observed = history.query("zone == 'a' and time <= @origin").tail(24)
+        history_lengths.append(len(observed))
+        expected_actual = np.concatenate([observed["target"], window["target"]])
+        lines = {line.get_label(): line for line in axis.lines}
+        actual = np.asarray(lines["target"].get_ydata(), dtype=float)
+        np.testing.assert_array_equal(actual[np.isfinite(actual)], expected_actual)
+        for label in ("prediction", "baseline"):
+            values = np.asarray(lines[label].get_ydata(), dtype=float)
+            np.testing.assert_allclose(values[np.isfinite(values)], window[label])
+        assert any(
+            line.get_linestyle() == "--" and pd.Timestamp(line.get_xdata()[0]) == origin
+            for line in axis.lines
+        )
+    assert history_lengths == [22, 24]
+
+
+@pytest.mark.integration
+def test_single_step_forecasts_are_visible(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    forecast_features: ForecastFeatures,
+) -> None:
+    case = replace(forecast_case, horizon=1)
+    result = train_forecast(
+        use_case=case,
+        df=history_df,
+        model_alias="linreg",
+        min_history=12,
+        season_length=6,
+        features=forecast_features,
+        num_validation_windows=1,
+    )
+    figure = _plot_forecast_series(case, result, history_df, "a")
+    lines = {line.get_label(): line for line in figure.axes[0].lines}
+    assert lines["prediction"].get_marker() != "None"
+    assert lines["baseline"].get_marker() != "None"
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("failure_stage", ["plot", "log"])
+def test_log_figures_continues_after_failure_and_uses_safe_paths(
+    caplog: pytest.LogCaptureFixture,
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    forecast_features: ForecastFeatures,
+    failure_stage: str,
+) -> None:
+    history = history_df.copy()
+    history["zone"] = history["zone"].replace({"a": "../a", "b": "a/b"})
+    result = train_forecast(
+        use_case=forecast_case,
+        df=history,
+        model_alias="linreg",
+        min_history=12,
+        season_length=6,
+        features=forecast_features,
+        num_validation_windows=1,
+    )
+    caplog.set_level(logging.WARNING, logger="mlkit.tracking.forecasting")
+    plot_effect = (
+        [ValueError("cannot create figure"), DEFAULT, DEFAULT]
+        if failure_stage == "plot"
+        else None
+    )
+    log_effect = (
+        [OSError("cannot write figure"), None, None] if failure_stage == "log" else None
+    )
+    with (
+        patch(
+            "mlkit.tracking.forecasting._plot_forecast_series",
+            wraps=_plot_forecast_series,
+            side_effect=plot_effect,
+        ),
+        patch(
+            "mlkit.tracking.forecasting.mlflow.log_figure",
+            side_effect=log_effect,
+        ) as log_figure,
+    ):
+        _log_forecast_figures(forecast_case, result, history)
+
+    first_logged = 2 if failure_stage == "plot" else 1
+    assert [item.kwargs["artifact_file"] for item in log_figure.call_args_list] == [
+        f"forecast/validation/series_{index:04d}.png"
+        for index in range(first_logged, 4)
+    ]
+    assert all(
+        item.kwargs["save_kwargs"] == {"bbox_inches": "tight"}
+        for item in log_figure.call_args_list
+    )
+    assert "Could not log validation figure" in caplog.text
+    assert (
+        "cannot create figure" if failure_stage == "plot" else "cannot write figure"
+    ) in caplog.text
