@@ -159,8 +159,8 @@ def evaluate_forecast(
     Args:
         y_true: Ground-truth values for one or more forecast points.
         predictions: Forecast values aligned with ``y_true``.
-        mase_scale: Mean absolute training error of the horizon-lag naïve
-            forecast. May be a scalar or one scale per forecast point.
+        mase_scale: Mean absolute seasonal-naive error computed from training
+            history. May be a scalar or one scale per forecast point.
 
     Returns:
         ForecastingEvaluation with MAE, RMSE, signed mean error, and MASE.

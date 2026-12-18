@@ -75,10 +75,14 @@ class ForecastPreparationConfig(BaseModel):
 
 
 class ForecastSettings(BaseModel):
-    """Forecast history and feature settings."""
+    """Forecast history, features and rolling evaluation settings."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     min_history: PositiveInt
+    season_length: PositiveInt
+    num_validation_windows: PositiveInt = 3
+    step_size: PositiveInt | None = None
+    refit_every: PositiveInt | None = 1
     features: ForecastFeatures
 
     @model_validator(mode="after")

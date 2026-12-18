@@ -51,19 +51,20 @@ the targets into `(zone, date_time, power)` stored in month-partitioned Parquet
 (`data/power_cons/prepared`). `training.start`/`training.end` and
 `prediction.start`/`prediction.end` select the time ranges read for training and
 batch prediction; the prediction range must cover at least 2016 observations
-per zone before the manifest cutoff. It validates each series and rejects
+per zone and end on or after the fitted cutoff. It validates each series and rejects
 duplicates, gaps and irregular timestamps.
 
-The last day is a held-out test; the preceding three days are separate rolling
-validation windows. Every prediction uses only observations available at its
-origin, with a previous-day seasonal-naive baseline. The logged model was fitted
-immediately before the test day; it is not silently refitted on test data. MLflow
-records the configuration, contract, aggregate metrics, per-window/per-zone metrics
-and predictions. The prediction file contains `(zone, date_time, prediction)`.
+The last three days form three rolling validation windows. Every validation
+forecast uses only observations available at its origin, with a previous-day
+seasonal-naive baseline. The logged model is fitted on all training data after
+validation. MLflow records the configuration, contract, aggregate metrics,
+per-window/per-zone metrics and predictions. The prediction file contains
+`(zone, date_time, prediction)`.
 
 The separate forecast manifest identifies the exact MLflow model and, when
-`registration.enabled: true`, its registry version. The batch command uses history
-through the manifest cutoff and never feeds the test day's actuals to the model.
+`registration.enabled: true`, its registry version. The batch command may use
+newer observed history on the fitted frequency grid without retraining the
+estimator.
 Both MLflow tracking metadata and artifacts are needed to load the model. The
 model is serialized with Python object serialization; load only trusted
 artifacts and use a compatible MLkit environment.

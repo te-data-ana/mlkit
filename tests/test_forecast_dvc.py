@@ -105,6 +105,7 @@ def test_dvc_compares_forecast_features_and_metrics(
                 "model": {"model_alias": "linreg"},
                 "forecast": {
                     "min_history": 12,
+                    "season_length": 6,
                     "features": {
                         "lags": [1, 6],
                         "lag_transforms": {
@@ -188,7 +189,7 @@ def test_dvc_compares_forecast_features_and_metrics(
     text = json.dumps(shown)
     assert "lags-6" in text
     assert "lags-12" in text
-    assert "test_prediction_mae" in text
+    assert "validation_prediction_mae" in text
     assert "[1, 6]" in text
     assert "[1, 12]" in text
     assert "[2, 6]" in text

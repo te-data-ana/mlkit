@@ -35,6 +35,7 @@ class ForecastPythonModel(mlflow.pyfunc.PythonModel):
         self.model = result.model
         self.min_history = result.min_history
         self.series_ids = result.series_ids
+        self.fitted_cutoff = result.cutoff
 
     def predict(
         self,
@@ -51,6 +52,7 @@ class ForecastPythonModel(mlflow.pyfunc.PythonModel):
             history_df=model_input,
             min_history=self.min_history,
             series_ids=self.series_ids,
+            fitted_cutoff=self.fitted_cutoff,
         )
 
 

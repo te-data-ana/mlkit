@@ -18,7 +18,7 @@ from mlkit.use_cases.forecasting import ForecastingUseCase
 
 @dataclass
 class ForecastingTrainingResult:
-    """A fitted forecast and its rolling and held-out evaluation."""
+    """A fitted forecast and its rolling evaluation."""
 
     model: MLForecast
     model_config: dict[str, Any]
@@ -39,6 +39,7 @@ def predict_forecast(
     *,
     min_history: int,
     series_ids: tuple[str, ...],
+    fitted_cutoff: pd.Timestamp,
 ) -> pd.DataFrame:
     """Predict the configured horizon from explicit, validated observed history.
 
@@ -48,6 +49,7 @@ def predict_forecast(
         history_df: Observed history DataFrame used for prediction.
         min_history: Required observations per series.
         series_ids: IDs of series to predict.
+        fitted_cutoff: Last timestamp used to fit the model.
 
     Returns:
         Forecast series combined in a DataFrame, indexed by series and time,
@@ -63,6 +65,11 @@ def predict_forecast(
     ends = history_df.groupby(use_case.series_column)[use_case.time_column].max()
     if ends.nunique() != 1:
         raise ValueError("Forecast history series must share a cutoff.")
+    frequency = pd.Timedelta(to_offset(use_case.frequency).nanos, unit="ns")
+    if ends.iloc[0] < fitted_cutoff or (ends.iloc[0] - fitted_cutoff) % frequency:
+        raise ValueError(
+            "Forecast history must end on or after the fitted cutoff grid."
+        )
 
     # MLForecast refits transforms on new_df; keep the fitted model unchanged.
     prediction_model = copy(model)
@@ -78,8 +85,7 @@ def predict_forecast(
         [
             series_ids,
             pd.date_range(
-                start=ends.iloc[0]
-                + pd.Timedelta(to_offset(use_case.frequency).nanos, unit="ns"),
+                start=ends.iloc[0] + frequency,
                 periods=use_case.horizon,
                 freq=use_case.frequency,
             ),
@@ -104,24 +110,30 @@ def train_forecast(
     *,
     model_alias: str,
     min_history: int,
+    season_length: int,
     features: ForecastFeatures,
     model_params: Mapping[str, Any] | None = None,
     random_state: int = 42,
     n_jobs: int = 1,
     num_validation_windows: int = 3,
+    step_size: int | None = None,
+    refit_every: int | None = 1,
 ) -> ForecastingTrainingResult:
-    """Train at rolling origins and evaluate once on an untouched final window.
+    """Evaluate rolling origins and fit a final model on all observations.
 
     Args:
         use_case: Forecasting use case.
         df: DataFrame used to fit and evaluate the forecast model.
         model_alias: Model to use.
         min_history: Required observations per series at prediction time.
+        season_length: Seasonal period for the baseline and MASE.
         features: Feature and target transform configuration.
         model_params: Model parameters.
         random_state: Seed.
         n_jobs: Parallel jobs.
         num_validation_windows: Number of validation windows.
+        step_size: Distance between origins used in validation; defaults to the horizon.
+        refit_every: Refit interval in number of windows, or None to fit only once.
 
     Returns:
         Training result with forecasts and metrics.
@@ -135,11 +147,17 @@ def train_forecast(
         raise ValueError("Validation windows must be a positive integer.")
     if type(min_history) is not int or min_history < 1:
         raise ValueError("Minimum forecast history must be a positive integer.")
+    if type(season_length) is not int or season_length < 1:
+        raise ValueError("Season length must be a positive integer.")
+    if step_size is not None and (type(step_size) is not int or step_size < 1):
+        raise ValueError("Validation step size must be a positive integer.")
+    if refit_every is not None and (type(refit_every) is not int or refit_every < 1):
+        raise ValueError("Refit interval must be a positive integer or None.")
     features.validate_history(min_history)
     _, feature_config = features.compile()
     feature_config["freq"] = use_case.frequency
 
-    required_history = max(min_history + 1, use_case.horizon)
+    required_history = max(min_history + 1, season_length)
     df = use_case.validate(df, min_history=required_history)
     series_col, time_col, target_col = (
         use_case.series_column,
@@ -152,13 +170,12 @@ def train_forecast(
         raise ValueError("Forecast training requires a common series timestamp grid.")
     times = pd.DatetimeIndex(grids[0])
     h = use_case.horizon
-    if len(times) < required_history + (num_validation_windows + 1) * h:
+    step = h if step_size is None else step_size
+    if len(times) < required_history + h + (num_validation_windows - 1) * step:
         raise ValueError(
             "Insufficient history for lag features and evaluation windows."
         )
 
-    predictions = []
-    cutoff = times[0]
     model, config = create_forecast_model(
         use_case,
         model_alias,
@@ -167,77 +184,86 @@ def train_forecast(
         random_state=random_state,
         n_jobs=n_jobs,
     )
-    for window in range(num_validation_windows + 1):
-        start = len(times) - (num_validation_windows + 1 - window) * h
-        cutoff = times[start - 1]
-        history_df = df.loc[df[time_col] <= cutoff]
-        observed_df = df.loc[
-            df[time_col].isin(times[start : start + h]),
-            [series_col, time_col, target_col],
-        ]
-        model.fit(
-            df=history_df,
-            id_col=series_col,
-            time_col=time_col,
-            target_col=target_col,
-            static_features=[],
-        )
-        forecast = predict_forecast(
-            model=model,
-            use_case=use_case,
-            history_df=history_df,
-            min_history=min_history,
-            series_ids=series_ids,
-        )
-        baseline = history_df.groupby(series_col, sort=True).tail(h).copy()
-        baseline[time_col] = baseline[time_col] + h * pd.Timedelta(
-            to_offset(use_case.frequency).nanos, unit="ns"
-        )
-        baseline = baseline.rename(columns={target_col: "baseline"})
-        scored = forecast.merge(
-            observed_df, on=[series_col, time_col], validate="one_to_one"
-        )
-        scored = scored.merge(
-            baseline, on=[series_col, time_col], validate="one_to_one"
-        )
-        if len(scored) != len(series_ids) * h:
-            raise ValueError("Evaluation window is incomplete.")
-        mase_scales = {}
+    scored = model.cross_validation(
+        df=df,
+        n_windows=num_validation_windows,
+        h=h,
+        id_col=series_col,
+        time_col=time_col,
+        target_col=target_col,
+        step_size=step,
+        static_features=[],
+        refit=refit_every if refit_every is not None else False,
+    ).rename(columns={"cutoff": "origin", "forecast": "prediction"})
+    starts = [
+        len(times) - h - (num_validation_windows - 1 - window) * step
+        for window in range(num_validation_windows)
+    ]
+    expected = pd.MultiIndex.from_tuples(
+        [
+            (series, times[start - 1], time)
+            for start in starts
+            for series in series_ids
+            for time in times[start : start + h]
+        ],
+        names=[series_col, "origin", time_col],
+    )
+    actual = pd.MultiIndex.from_frame(scored[[series_col, "origin", time_col]])
+    if (
+        actual.has_duplicates
+        or len(actual) != len(expected)
+        or not actual.difference(expected).empty
+        or not np.isfinite(scored["prediction"]).all()
+    ):
+        raise ValueError("Evaluation returned invalid series or timestamps.")
+
+    predictions = []
+    for origin, window in scored.groupby("origin", sort=True):
+        history_df = df.loc[df[time_col] <= origin]
+        window = window.copy()
+        baselines = []
+        mase_scales: dict[str, float] = {}
         for series, series_history in history_df.groupby(series_col, sort=True):
             targets = series_history[target_col].to_numpy(dtype=float)
+            season = targets[-season_length:]
+            series_window = window.loc[window[series_col] == series].sort_values(
+                time_col
+            )
+            baseline = series_window[[series_col, time_col]].copy()
+            baseline["baseline"] = np.resize(season, h)
+            baselines.append(baseline)
             mase_scales[series] = (
-                float(np.mean(np.abs(targets[h:] - targets[:-h])))
-                if len(targets) > h
+                float(
+                    np.mean(np.abs(targets[season_length:] - targets[:-season_length]))
+                )
+                if len(targets) > season_length
                 else 0.0
             )
-        scored["_mase_scale"] = scored[series_col].map(mase_scales)
-        if scored["_mase_scale"].isna().any():
+        window = window.merge(
+            pd.concat(baselines), on=[series_col, time_col], validate="one_to_one"
+        )
+        window["_mase_scale"] = window[series_col].map(mase_scales)
+        if window["_mase_scale"].isna().any():
             raise ValueError("Could not calculate MASE scales for every series.")
-        scored["origin"] = cutoff
-        scored["split"] = "test" if window == num_validation_windows else "validation"
-        predictions.append(scored)
+        predictions.append(window)
 
     scored = pd.concat(predictions, ignore_index=True)
 
     metrics: dict[str, float | None] = {}
-    for split, group in scored.groupby("split"):
-        for label in ("prediction", "baseline"):
-            evaluation = evaluate_forecast(
-                y_true=group[target_col].to_numpy(dtype=float),
-                predictions=group[label].to_numpy(dtype=float),
-                mase_scale=group["_mase_scale"].to_numpy(dtype=float),
-            )
-            metrics[f"{split}_{label}_mae"] = evaluation.mae
-            metrics[f"{split}_{label}_rmse"] = evaluation.rmse
-            metrics[f"{split}_{label}_mean_error"] = evaluation.mean_error
-            metrics[f"{split}_{label}_mase"] = evaluation.mase
+    for label in ("prediction", "baseline"):
+        evaluation = evaluate_forecast(
+            y_true=scored[target_col].to_numpy(dtype=float),
+            predictions=scored[label].to_numpy(dtype=float),
+            mase_scale=scored["_mase_scale"].to_numpy(dtype=float),
+        )
+        metrics[f"validation_{label}_mae"] = evaluation.mae
+        metrics[f"validation_{label}_rmse"] = evaluation.rmse
+        metrics[f"validation_{label}_mean_error"] = evaluation.mean_error
+        metrics[f"validation_{label}_mase"] = evaluation.mase
 
     window_metrics = []
-    for (split, origin, series), group in scored.groupby(
-        ["split", "origin", series_col]
-    ):
+    for (origin, series), group in scored.groupby(["origin", series_col]):
         row: dict[str, Any] = {
-            "split": split,
             "origin": origin.isoformat(),
             "series_id": series,
         }
@@ -254,6 +280,13 @@ def train_forecast(
         window_metrics.append(row)
 
     scored = scored.drop(columns=["_mase_scale"])
+    model.fit(
+        df=df,
+        id_col=series_col,
+        time_col=time_col,
+        target_col=target_col,
+        static_features=[],
+    )
     return ForecastingTrainingResult(
         model=model,
         model_config=config,
@@ -261,7 +294,7 @@ def train_forecast(
         metrics=metrics,
         window_metrics=window_metrics,
         predictions=scored,
-        cutoff=cutoff,
+        cutoff=times[-1],
         min_history=min_history,
         series_ids=series_ids,
         feature_config=feature_config,

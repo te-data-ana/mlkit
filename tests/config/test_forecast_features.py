@@ -97,9 +97,41 @@ def test_forecast_config_requires_valid_minimum_history() -> None:
             ForecastConfig.model_validate(
                 {
                     **base,
-                    "forecast": {"min_history": history, "features": {"lags": [3]}},
+                    "forecast": {
+                        "min_history": history,
+                        "season_length": 3,
+                        "features": {"lags": [3]},
+                    },
                 }
             )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"season_length": 0},
+        {"season_length": True},
+        {"num_validation_windows": 0},
+        {"step_size": 0},
+        {"step_size": True},
+        {"refit_every": 0},
+        {"refit_every": False},
+    ],
+)
+def test_invalid_forecast_evaluation_settings(settings: dict) -> None:
+    config = {
+        "use_case": "sample",
+        "model": {"model_alias": "linreg"},
+        "forecast": {
+            "min_history": 3,
+            "season_length": 3,
+            "features": {"lags": [3]},
+        }
+        | settings,
+    }
+    with pytest.raises(ValidationError):
+        ForecastConfig.model_validate(config)
 
 
 @pytest.mark.unit
@@ -120,7 +152,7 @@ def test_forecast_config_rejects_invalid_grouped_fields(invalid: dict) -> None:
     config = {
         "use_case": "sample",
         "model": {"model_alias": "linreg"},
-        "forecast": {"min_history": 3, "features": {"lags": [3]}},
+        "forecast": {"min_history": 3, "season_length": 3, "features": {"lags": [3]}},
     }
     with pytest.raises(ValidationError):
         ForecastConfig.model_validate(config | invalid)

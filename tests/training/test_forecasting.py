@@ -3,14 +3,19 @@
 import numpy as np
 import pandas as pd
 import pytest
+from mlforecast import MLForecast
 
 from mlkit.config.forecasting import ForecastFeatures
+from mlkit.models.factory import create_forecast_model
 from mlkit.training.forecasting import predict_forecast, train_forecast
 from mlkit.use_cases import ForecastingUseCase
 
 
 @pytest.mark.integration
-def test_daily_frequency_forecasting(history_df: pd.DataFrame) -> None:
+@pytest.mark.parametrize("season_length", [4, 8])
+def test_daily_frequency_forecasting(
+    history_df: pd.DataFrame, season_length: int
+) -> None:
     case = ForecastingUseCase(
         name="daily",
         description=None,
@@ -28,30 +33,33 @@ def test_daily_frequency_forecasting(history_df: pd.DataFrame) -> None:
         df=history_df,
         model_alias="linreg",
         min_history=7,
+        season_length=season_length,
         features=ForecastFeatures(lags=[1, 7], date_features=["dayofweek"]),
     )
-    test = result.predictions.query("split == 'test'")
-    scales = {}
-    for series, group in history_df.loc[history_df["time"] <= result.cutoff].groupby(
-        "zone"
-    ):
+    errors = []
+    for (origin, series), window in result.predictions.groupby(["origin", "zone"]):
+        group = history_df.loc[
+            (history_df["time"] <= origin) & (history_df["zone"] == series)
+        ]
         targets = group.sort_values("time")["target"].to_numpy(dtype=float)
-        scales[series] = np.mean(
-            np.abs(targets[case.horizon :] - targets[: -case.horizon])
+        scale = np.mean(np.abs(targets[season_length:] - targets[:-season_length]))
+        errors.extend(np.abs(window["prediction"] - window["target"]) / scale)
+        np.testing.assert_array_equal(
+            window.sort_values("time")["baseline"],
+            np.resize(targets[-season_length:], 6),
         )
-    expected_mase = np.mean(
-        np.abs(test["prediction"] - test["target"]) / test["zone"].map(scales)
+    assert result.metrics["validation_prediction_mase"] == pytest.approx(
+        np.mean(errors), abs=5e-6
     )
-    assert result.metrics["test_prediction_mase"] == pytest.approx(
-        expected_mase, abs=5e-6
+    assert result.metrics["validation_prediction_mean_error"] == pytest.approx(
+        (result.predictions["prediction"] - result.predictions["target"]).mean(),
+        abs=5e-6,
     )
-    assert result.metrics["test_prediction_mean_error"] == pytest.approx(
-        (test["prediction"] - test["target"]).mean(), abs=5e-6
-    )
-    assert "test_baseline_mase" in result.metrics
+    assert "validation_baseline_mase" in result.metrics
     assert "prediction_mase" in result.window_metrics[0]
     assert "_mase_scale" not in result.predictions
-    assert test["time"].max() == (result.cutoff + pd.Timedelta(days=6))
+    assert "split" not in result.predictions
+    assert result.predictions["time"].max() == result.cutoff
 
 
 @pytest.mark.integration
@@ -64,6 +72,7 @@ def test_rolling_predictions_do_not_use_future_targets(
         "model_alias": "linreg",
         "num_validation_windows": 3,
         "min_history": 12,
+        "season_length": 6,
         "features": forecast_features,
     }
     original = train_forecast(forecast_case, history_df, **kwargs)
@@ -75,7 +84,8 @@ def test_rolling_predictions_do_not_use_future_targets(
     right = changed.predictions.query("origin == @first_origin")
     np.testing.assert_allclose(left["prediction"], right["prediction"])
     np.testing.assert_allclose(left["baseline"], right["baseline"])
-    assert len(original.predictions.query("split == 'test'")) == 18
+    assert len(original.predictions) == 3 * 18
+    assert original.cutoff == history_df["time"].max()
     test_history_df = history_df.loc[history_df["time"] <= original.cutoff]
     forecast = predict_forecast(
         model=original.model,
@@ -83,6 +93,7 @@ def test_rolling_predictions_do_not_use_future_targets(
         history_df=test_history_df,
         min_history=12,
         series_ids=original.series_ids,
+        fitted_cutoff=original.cutoff,
     )
     assert len(forecast) == 18
     assert forecast["time"].min() == original.cutoff + pd.Timedelta("10min")
@@ -94,6 +105,7 @@ def test_rolling_predictions_do_not_use_future_targets(
             history_df=test_history_df.query("zone != 'c'"),
             min_history=12,
             series_ids=original.series_ids,
+            fitted_cutoff=original.cutoff,
         )
 
 
@@ -106,9 +118,10 @@ def test_training_with_date_features_and_no_lags(
         df=history_df,
         model_alias="linreg",
         min_history=1,
+        season_length=6,
         features=ForecastFeatures(date_features=["hour"]),
     )
-    assert len(result.predictions.query("split == 'test'")) == 18
+    assert len(result.predictions) == 3 * 18
 
 
 @pytest.mark.integration
@@ -123,11 +136,12 @@ def test_constant_series_has_undefined_mase(
         df=history_df,
         model_alias="linreg",
         min_history=12,
+        season_length=6,
         features=forecast_features,
     )
 
-    assert result.metrics["test_prediction_mase"] is None
-    assert result.metrics["test_baseline_mase"] is None
+    assert result.metrics["validation_prediction_mase"] is None
+    assert result.metrics["validation_baseline_mase"] is None
     assert all(window["prediction_mase"] is None for window in result.window_metrics)
     assert all(window["baseline_mase"] is None for window in result.window_metrics)
 
@@ -148,9 +162,10 @@ def test_training_with_lag_transforms_and_no_raw_lags(
         df=history_df,
         model_alias="linreg",
         min_history=4,
+        season_length=6,
         features=features,
     )
-    assert len(result.predictions.query("split == 'test'")) == 18
+    assert len(result.predictions) == 3 * 18
 
 
 @pytest.mark.integration
@@ -172,6 +187,7 @@ def test_differenced_target_accepts_declared_minimum_history(
         df=history_df,
         model_alias="linreg",
         min_history=min_history,
+        season_length=6,
         features=features,
     )
     history = history_df.loc[history_df["time"] <= result.cutoff]
@@ -182,6 +198,145 @@ def test_differenced_target_accepts_declared_minimum_history(
         history_df=minimum,
         min_history=min_history,
         series_ids=result.series_ids,
+        fitted_cutoff=result.cutoff,
     )
     assert len(forecast) == 18
     assert np.isfinite(forecast["prediction"]).all()
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("step_size", [2, 8])
+@pytest.mark.parametrize(("refit_every", "expected_fits"), [(None, 2), (2, 3)])
+def test_validation_spacing_and_refit_cadence(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    forecast_features: ForecastFeatures,
+    monkeypatch: pytest.MonkeyPatch,
+    refit_every: int | None,
+    expected_fits: int,
+    step_size: int,
+) -> None:
+    fits = []
+    original_fit = MLForecast.fit
+
+    def track_fit(self, *args, **kwargs):
+        df = kwargs.get("df", args[0] if args else None)
+        fits.append(df["time"].max())
+        return original_fit(self, *args, **kwargs)
+
+    monkeypatch.setattr(MLForecast, "fit", track_fit)
+    result = train_forecast(
+        use_case=forecast_case,
+        df=history_df,
+        model_alias="linreg",
+        min_history=12,
+        season_length=6,
+        features=forecast_features,
+        num_validation_windows=3,
+        step_size=step_size,
+        refit_every=refit_every,
+    )
+    origins = sorted(result.predictions["origin"].unique())
+    assert origins == [
+        result.cutoff - pd.Timedelta(minutes=10 * (6 + step_size * offset))
+        for offset in (2, 1, 0)
+    ]
+    assert len(result.predictions) == 3 * 3 * 6
+    assert len(fits) == expected_fits
+    assert fits[-1] == result.cutoff
+
+
+@pytest.mark.integration
+def test_cv_matches_explicit_first_origin_with_target_transforms(
+    forecast_case: ForecastingUseCase, history_df: pd.DataFrame
+) -> None:
+    features = ForecastFeatures.model_validate(
+        {
+            "lags": [1, 6],
+            "target_transforms": [
+                {"name": "Differences", "params": {"differences": [2]}},
+                {"name": "LocalStandardScaler"},
+            ],
+        }
+    )
+    result = train_forecast(
+        use_case=forecast_case,
+        df=history_df,
+        model_alias="linreg",
+        min_history=8,
+        season_length=6,
+        features=features,
+    )
+    origin = result.predictions["origin"].min()
+    history = history_df.loc[history_df["time"] <= origin]
+    model, _ = create_forecast_model(forecast_case, "linreg", features=features)
+    model.fit(
+        history, id_col="zone", time_col="time", target_col="target", static_features=[]
+    )
+    expected = predict_forecast(
+        model=model,
+        use_case=forecast_case,
+        history_df=history,
+        min_history=8,
+        series_ids=result.series_ids,
+        fitted_cutoff=origin,
+    )
+    actual = (
+        result.predictions.loc[
+            result.predictions["origin"] == origin, ["zone", "time", "prediction"]
+        ]
+        .sort_values(["zone", "time"])
+        .reset_index(drop=True)
+    )
+    pd.testing.assert_frame_equal(actual, expected, check_exact=False, rtol=1e-10)
+
+
+@pytest.mark.integration
+def test_forecast_rejects_earlier_or_off_grid_history(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    forecast_features: ForecastFeatures,
+) -> None:
+    result = train_forecast(
+        use_case=forecast_case,
+        df=history_df,
+        model_alias="linreg",
+        min_history=12,
+        season_length=6,
+        features=forecast_features,
+    )
+    for history in (
+        history_df.loc[history_df["time"] < result.cutoff],
+        history_df.assign(time=history_df["time"] + pd.Timedelta(minutes=1)),
+    ):
+        with pytest.raises(ValueError, match="fitted cutoff grid"):
+            predict_forecast(
+                model=result.model,
+                use_case=forecast_case,
+                history_df=history,
+                min_history=12,
+                series_ids=result.series_ids,
+                fitted_cutoff=result.cutoff,
+            )
+
+
+@pytest.mark.integration
+def test_insufficient_history_and_unavailable_mase_scale(
+    forecast_case: ForecastingUseCase, history_df: pd.DataFrame
+) -> None:
+    history = history_df.groupby("zone").head(12)
+    kwargs = {
+        "model_alias": "linreg",
+        "min_history": 1,
+        "season_length": 6,
+        "features": ForecastFeatures(lags=[1]),
+        "num_validation_windows": 1,
+    }
+    result = train_forecast(use_case=forecast_case, df=history, **kwargs)
+    assert result.metrics["validation_prediction_mase"] is None
+    with pytest.raises(ValueError, match="Insufficient history"):
+        train_forecast(
+            use_case=forecast_case,
+            df=history.groupby("zone").head(11),
+            **kwargs,
+        )

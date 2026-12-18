@@ -140,6 +140,7 @@ def test_power_forecast_with_transforms() -> None:
         df=history_df,
         model_alias="linreg",
         min_history=config.forecast.min_history,
+        season_length=config.forecast.season_length,
         features=config.forecast.features,
         num_validation_windows=1,
     )
@@ -153,6 +154,7 @@ def test_power_forecast_with_transforms() -> None:
         history_df=minimum_df,
         min_history=config.forecast.min_history,
         series_ids=result.series_ids,
+        fitted_cutoff=result.cutoff,
     )
     assert len(predictions) == 2 * case.horizon
     assert np.isfinite(predictions["prediction"]).all()
@@ -164,6 +166,7 @@ def test_power_forecast_with_transforms() -> None:
             history_df=minimum_df,
             min_history=config.forecast.min_history,
             series_ids=result.series_ids,
+            fitted_cutoff=result.cutoff,
         ),
         predictions,
     )
@@ -176,4 +179,5 @@ def test_power_forecast_with_transforms() -> None:
             ),
             min_history=config.forecast.min_history,
             series_ids=result.series_ids,
+            fitted_cutoff=result.cutoff,
         )

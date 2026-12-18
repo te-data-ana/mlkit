@@ -25,6 +25,10 @@ registration:
 
 forecast:
   min_history: 2016
+  season_length: 144
+  num_validation_windows: 3
+  step_size: 144
+  refit_every: 1
   features:
     lags: [1, 6, 144, 288, 1008]
     date_features: [hour, dayofweek]

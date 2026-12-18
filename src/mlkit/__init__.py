@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["main"]
 
-__version__ = "0.7.2"
+__version__ = "0.7.3"
 
 
 def _parse_boolean(value: str) -> bool:

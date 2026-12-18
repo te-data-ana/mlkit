@@ -65,8 +65,8 @@ Optionally restrict the data read to an inclusive time range (a date-only `end`
 includes the whole day, and both bounds are required together). Training reads
 `training.start` and `training.end` from the YAML configuration; prediction takes
 `--start`/`--end` (or `prediction.start`/`prediction.end` when driven by DVC).
-Prediction always ignores rows after the manifest cutoff, and its range must
-still cover the model's required history.
+Prediction uses the supplied observed history, which must end at or after the
+model's fitted cutoff on the same frequency grid and cover the required history.
 
 Create a strict YAML configuration:
 
@@ -82,6 +82,10 @@ registration:
   enabled: false
 forecast:
   min_history: 29
+  season_length: 24
+  num_validation_windows: 3
+  step_size: 24
+  refit_every: 1
   features:
     lags: [1, 24]
     date_features: [hour, dayofweek]
@@ -140,20 +144,32 @@ uv run mlkit forecast-predict \
   --output predictions.parquet
 ```
 
-Training uses three rolling validation windows and one final held-out window,
-each the length of the configured horizon. Each origin fits only earlier
-observations; a previous-horizon seasonal-naive forecast provides a baseline.
+Training uses rolling validation windows, each the length of the configured
+horizon. `num_validation_windows` defaults to 3; `step_size` defaults to the
+horizon and controls the distance between origins. Smaller steps produce
+overlapping forecasts, each counted separately in aggregate metrics. Larger
+steps leave gaps. `refit_every` defaults to 1 (refit at every origin); set it
+to a positive integer to refit at that interval, or `null` to fit only at the
+first origin. Training and prediction at each origin use only earlier
+observations. Choose origins and refit cadence to match the intended deployment
+and cover representative conditions.
+
+The required `season_length` is measured in observations independently of the
+horizon. The seasonal-naive baseline repeats the latest observed season.
 MAE, RMSE, signed mean error (`prediction - actual`) and MASE are recorded for
 the model and baseline, both in aggregate and per window and series. MASE is
-scaled by the mean absolute error of the horizon-lag naïve forecast computed
+scaled by the mean absolute error of the season-length-lag naïve forecast computed
 from history available at that origin. It is null when that training scale is
 zero or unavailable; window results identify the affected series, and
 aggregate MASE is null if any included series/window value is undefined.
 MAE/RMSE are rounded to two decimals; mean error and MASE are rounded to five.
 Undefined numeric metrics are retained in result files and omitted from MLflow's
-numeric metric log with a warning. The saved model is fitted through the final
-test origin, not refitted on held-out targets. The batch job truncates its input
-history to that manifest cutoff, even if later observations are present.
+numeric metric log with a warning. There is no separate test window; if the
+same validation results are used to select a model, its reported score can be
+optimistic. Use genuinely future data for an independent evaluation when needed.
+After evaluation the saved model is fitted on all available training data.
+Batch prediction may use newer observations without refitting estimator weights;
+MLForecast refits target transforms on the supplied history.
 Pass `--metrics path/to/metrics.json` to also write aggregate metrics for DVC.
 
 ## Tracking and manifests

@@ -496,10 +496,14 @@ def train_forecasting_job(
         df=df,
         model_alias=config.model.model_alias,
         min_history=config.forecast.min_history,
+        season_length=config.forecast.season_length,
         features=config.forecast.features,
         model_params=config.model.model_params,
         random_state=config.random_state,
         n_jobs=config.training.n_jobs,
+        num_validation_windows=config.forecast.num_validation_windows,
+        step_size=config.forecast.step_size,
+        refit_every=config.forecast.refit_every,
     )
 
     history_df = df.loc[df[use_case.time_column] <= result.cutoff]
@@ -515,11 +519,9 @@ def train_forecasting_job(
         "last_timestamp": df[use_case.time_column].max().isoformat(),
         "validation_origins": sorted(
             pd.Timestamp(value).isoformat()
-            for value in result.predictions.loc[
-                result.predictions["split"] == "validation", "origin"
-            ].unique()
+            for value in result.predictions["origin"].unique()
         ),
-        "test_origin": result.cutoff.isoformat(),
+        "fitted_cutoff": result.cutoff.isoformat(),
     }
     audit_path = settings.data_dir / f"{dataset_name}.audit.json"
     if audit_path.exists():

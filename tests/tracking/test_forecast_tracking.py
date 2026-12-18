@@ -41,6 +41,7 @@ def test_mlflow_forecast_roundtrip(
         df=history_df,
         model_alias="linreg",
         min_history=12,
+        season_length=6,
         features=features,
     )
     data = history_df.loc[history_df["time"] <= result.cutoff]
@@ -82,6 +83,7 @@ def test_mlflow_forecast_roundtrip(
         history_df=data,
         min_history=result.min_history,
         series_ids=result.series_ids,
+        fitted_cutoff=result.cutoff,
     )
     pd.testing.assert_frame_equal(loaded_model.predict(data), expected)
     pd.testing.assert_frame_equal(loaded_model.predict(data), expected)
@@ -95,6 +97,7 @@ def test_mlflow_forecast_roundtrip(
             history_df=data,
             min_history=result.min_history,
             series_ids=result.series_ids,
+            fitted_cutoff=result.cutoff,
         ),
         expected,
     )
@@ -122,6 +125,7 @@ def test_log_forecast_rejects_changed_prediction_contract(
         df=history_df,
         model_alias="linreg",
         min_history=12,
+        season_length=6,
         features=forecast_features,
     )
     with pytest.raises(ValueError, match="use case contract"):
@@ -150,9 +154,10 @@ def test_log_forecast_omits_undefined_numeric_metrics(
         df=history_df,
         model_alias="linreg",
         min_history=12,
+        season_length=6,
         features=forecast_features,
     )
-    result.metrics["test_prediction_mase"] = None
+    result.metrics["validation_prediction_mase"] = None
     caplog.set_level(logging.WARNING, logger="mlkit.tracking.forecasting")
     config_path = tmp_path / "config.yaml"
     config_path.write_text("model_alias: linreg\n", encoding="utf-8")
@@ -169,9 +174,9 @@ def test_log_forecast_omits_undefined_numeric_metrics(
         )
 
     logged = log_metrics.call_args.kwargs["metrics"]
-    assert "test_prediction_mase" not in logged
-    assert "test_prediction_mae" in logged
-    assert "test_prediction_mase" in caplog.text
+    assert "validation_prediction_mase" not in logged
+    assert "validation_prediction_mae" in logged
+    assert "validation_prediction_mase" in caplog.text
 
 
 @pytest.mark.integration
@@ -186,6 +191,7 @@ def test_failed_forecast_run_does_not_publish_manifest(
         df=history_df,
         model_alias="linreg",
         min_history=12,
+        season_length=6,
         features=forecast_features,
     )
     config = tmp_path / "config.yaml"

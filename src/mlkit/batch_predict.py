@@ -87,7 +87,7 @@ def predict_forecasting_job(
     start: str | None = None,
     end: str | None = None,
 ) -> None:
-    """Load an exact forecast and predict from data available at its cutoff.
+    """Load an exact forecast and predict from the supplied observed history.
 
     Args:
         use_case_name: Name of the forecasting use case.
@@ -95,8 +95,7 @@ def predict_forecasting_job(
         manifest_path: Path to forecast manifest.
         output_path: Path to save predictions.
         start: Optional inclusive start of the history to read; requires ``end``.
-        end: Optional inclusive end of the history to read. Rows after the
-            manifest cutoff are never used.
+        end: Optional inclusive end of the history to read.
 
     Raises:
         ValueError: If MLflow tracking URI is not configured.
@@ -109,7 +108,6 @@ def predict_forecasting_job(
     use_case = get_forecasting_use_case(name=use_case_name)
     manifest = ForecastingManifest.read(manifest_path)
     model = load_forecast_model(use_case=use_case, manifest=manifest)
-    cutoff = pd.Timestamp(manifest.training.cutoff)
     df = read_forecast_history(
         dataset_name=dataset_name,
         use_case=use_case,
@@ -117,8 +115,6 @@ def predict_forecasting_job(
         end=end,
         settings=settings,
     )
-    history_df = df.loc[df[use_case.time_column] <= cutoff]
-
-    prediction = model.predict(history_df)
+    prediction = model.predict(df)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     prediction.to_parquet(output_path, index=False)

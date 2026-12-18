@@ -7,16 +7,16 @@ stages:
     deps:
     - path: pyproject.toml
       hash: md5
-      md5: 8a6c97aec04403ad1b3a5d7c0b69e6ab
+      md5: 825a43e7491790c956d1a5e15e50290e
       size: 2623
     - path: src/mlkit
       hash: md5
-      md5: eb9b4595065cad9f0797d4b192c5ea24.dir
-      size: 504659
+      md5: 46e925ed2eefcecf11052edb479ab427.dir
+      size: 510757
       nfiles: 67
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: cd5fc86d79371743a5049e9a08f54c50
+      md5: cdefd26eabf353deb5eb7128a7c1a9a0
       size: 1154
     - path: use_cases/src/use_cases/power_cons
       hash: md5
@@ -25,7 +25,7 @@ stages:
       nfiles: 1
     - path: uv.lock
       hash: md5
-      md5: 387233c8cbb050654b65a9d129ad7b48
+      md5: b2034878d9131b8dda9d083d4770eac5
       size: 411126
     params:
       pipeline/power_cons/params.yaml:
@@ -36,7 +36,7 @@ stages:
     outs:
     - path: data/power_cons/prepared
       hash: md5
-      md5: 1af0cb4fbdf2cc1efdd8808c6f401843.dir
+      md5: a358045b5029ea50cad94fadd62df377.dir
       size: 2177544
       nfiles: 12
     - path: data/power_cons/prepared.audit.json
@@ -56,7 +56,7 @@ stages:
     deps:
     - path: data/power_cons/prepared
       hash: md5
-      md5: 1af0cb4fbdf2cc1efdd8808c6f401843.dir
+      md5: a358045b5029ea50cad94fadd62df377.dir
       size: 2177544
       nfiles: 12
     - path: data/power_cons/prepared.audit.json
@@ -65,12 +65,12 @@ stages:
       size: 198
     - path: pyproject.toml
       hash: md5
-      md5: 8a6c97aec04403ad1b3a5d7c0b69e6ab
+      md5: 825a43e7491790c956d1a5e15e50290e
       size: 2623
     - path: src/mlkit
       hash: md5
-      md5: eb9b4595065cad9f0797d4b192c5ea24.dir
-      size: 504659
+      md5: 46e925ed2eefcecf11052edb479ab427.dir
+      size: 510757
       nfiles: 67
     - path: use_cases/src/use_cases/power_cons
       hash: md5
@@ -79,12 +79,16 @@ stages:
       nfiles: 1
     - path: uv.lock
       hash: md5
-      md5: 387233c8cbb050654b65a9d129ad7b48
+      md5: b2034878d9131b8dda9d083d4770eac5
       size: 411126
     params:
       pipeline/power_cons/params.yaml:
         forecast:
           min_history: 2016
+          season_length: 144
+          num_validation_windows: 3
+          step_size: 144
+          refit_every: 1
           features:
             lags:
             - 1
@@ -142,12 +146,12 @@ stages:
     outs:
     - path: data/power_cons/manifests/forecast.json
       hash: md5
-      md5: 83b7e0eb0b5ddcd1546ba0a394bb33f9
+      md5: 0a3ae4ee0ff2cffe2c68389fdd21b108
       size: 585
     - path: data/power_cons/metrics/forecast.json
       hash: md5
-      md5: 689e41ab1039857e6819544390b0b683
-      size: 375
+      md5: da20938205d3f84908eb87859bce085a
+      size: 330
   predict:
     cmd: uv run mlkit forecast-predict --use-case power_cons --dataset-name
       power_cons/prepared --start '2017-12-01' --end '2017-12-30' --manifest
@@ -156,21 +160,21 @@ stages:
     deps:
     - path: data/power_cons/manifests/forecast.json
       hash: md5
-      md5: 83b7e0eb0b5ddcd1546ba0a394bb33f9
+      md5: 0a3ae4ee0ff2cffe2c68389fdd21b108
       size: 585
     - path: data/power_cons/prepared
       hash: md5
-      md5: 1af0cb4fbdf2cc1efdd8808c6f401843.dir
+      md5: a358045b5029ea50cad94fadd62df377.dir
       size: 2177544
       nfiles: 12
     - path: pyproject.toml
       hash: md5
-      md5: 8a6c97aec04403ad1b3a5d7c0b69e6ab
+      md5: 825a43e7491790c956d1a5e15e50290e
       size: 2623
     - path: src/mlkit
       hash: md5
-      md5: eb9b4595065cad9f0797d4b192c5ea24.dir
-      size: 504659
+      md5: 46e925ed2eefcecf11052edb479ab427.dir
+      size: 510757
       nfiles: 67
     - path: use_cases/src/use_cases/power_cons
       hash: md5
@@ -179,7 +183,7 @@ stages:
       nfiles: 1
     - path: uv.lock
       hash: md5
-      md5: 387233c8cbb050654b65a9d129ad7b48
+      md5: b2034878d9131b8dda9d083d4770eac5
       size: 411126
     params:
       pipeline/power_cons/params.yaml:
@@ -190,5 +194,5 @@ stages:
     outs:
     - path: data/power_cons/predictions/forecast.parquet
       hash: md5
-      md5: 42440726214723d7f560d33d80b4e3e7
+      md5: e872f0a0dcd20dbcfbd56ce5c8a5032e
       size: 7550

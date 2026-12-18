@@ -24,7 +24,7 @@ def test_forecast_config_rejects_unknown_fields() -> None:
             {
                 "use_case": "sample",
                 "model": {"model_alias": "linreg"},
-                "forecast": {"min_history": 12, "features": {}},
+                "forecast": {"min_history": 12, "season_length": 6, "features": {}},
                 "unknown": True,
             }
         )
@@ -56,6 +56,7 @@ def test_forecast_training_and_batch_prediction(
                 "model": {"model_alias": "linreg"},
                 "forecast": {
                     "min_history": minimum,
+                    "season_length": 6,
                     "features": {
                         "lags": [1, 6, 12],
                         "date_features": ["hour"],
@@ -91,6 +92,7 @@ def test_forecast_training_and_batch_prediction(
 
     manifest = ForecastingManifest.read(manifest_path)
     assert pd.Timestamp(manifest.training.cutoff) == result.cutoff
+    assert result.cutoff == history_df["time"].max()
     assert manifest.training.min_history == minimum
     assert yaml.safe_load(metrics_path.read_text()) == result.metrics
 
@@ -117,6 +119,11 @@ def test_forecast_training_and_batch_prediction(
             f"runs:/{snapshot.run.run_id}/forecast/features.json"
         )
         assert recorded == expected
+    provenance = mlflow.artifacts.load_dict(
+        f"runs:/{manifest.run.run_id}/forecast/data_provenance.json"
+    )
+    assert provenance["fitted_cutoff"] == result.cutoff.isoformat()
+    assert len(provenance["validation_origins"]) == 3
     client = mlflow.MlflowClient()
     assert (
         client.get_run(manifest.run.run_id).data.params["forecast_features_sha256"]
@@ -140,7 +147,12 @@ def test_forecast_training_and_batch_prediction(
             manifest=other_manifest,
         ).predict(short_history)
 
-    history_df.loc[history_df["time"] > result.cutoff, "target"] += 5000
+    later = history_df.groupby("zone", sort=True).tail(6).copy()
+    later["time"] += pd.Timedelta(minutes=60)
+    later["target"] += 5000
+    history_df = pd.concat([history_df, later], ignore_index=True).sort_values(
+        ["zone", "time"]
+    )
     write_parquet_dataset(
         df=history_df,
         dataset_name=dataset,
@@ -156,9 +168,8 @@ def test_forecast_training_and_batch_prediction(
     )
 
     actual = pd.read_parquet(output)
-    expected = (
-        result.predictions.query("split == 'test'")[["zone", "time", "prediction"]]
-        .sort_values(["zone", "time"])
-        .reset_index(drop=True)
+    expected = load_forecast_model(use_case=forecast_case, manifest=manifest).predict(
+        history_df
     )
     pd.testing.assert_frame_equal(actual, expected)
+    assert actual["time"].min() == later["time"].max() + pd.Timedelta(minutes=10)
