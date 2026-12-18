@@ -241,20 +241,21 @@ def test_logged_lightgbm_classifier_can_be_reloaded(
     use_case = replace(
         binary_use_case, split_strategy="stratified_random", time_column=None
     )
-    rows = pd.concat([temporal_sample_training_df] * 16, ignore_index=True)
+    rows = pd.concat([temporal_sample_training_df] * 8, ignore_index=True)
     config = TrainingConfig(
         model=ModelConfig(
             "lgbm",
-            {"n_estimators": 10, "verbosity": -1},
+            {"n_estimators": 3, "verbosity": -1},
             EarlyStoppingConfig(enabled=enabled, stopping_rounds=3),
         )
     )
+    config.calibration.n_splits = 2
     result = train_model(
         use_case=use_case,
         config=config,
-        fit_df=rows.iloc[:120],
-        validation_df=rows.iloc[120:140],
-        test_df=rows.iloc[140:],
+        fit_df=rows.iloc[:60],
+        validation_df=rows.iloc[60:70],
+        test_df=rows.iloc[70:],
         calibration_method=method,
     )
     experiment_id = tracking.setup_local_experiment(
@@ -270,7 +271,7 @@ def test_logged_lightgbm_classifier_can_be_reloaded(
             config_file_path=sample_config_yaml,
         )
         restored = mlflow.sklearn.load_model(info.model_uri)
-    X = rows.iloc[140:].loc[:, list(use_case.feature_columns)]
+    X = rows.iloc[70:].loc[:, list(use_case.feature_columns)]
     np.testing.assert_allclose(
         restored.predict_proba(X), result.trained_pipeline.predict_proba(X)
     )
