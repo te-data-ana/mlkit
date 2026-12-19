@@ -183,14 +183,11 @@ def test_training_cli_requires_config(capsys: pytest.CaptureFixture[str]) -> Non
     ],
 )
 def test_run_training_job_rejects_invalid_run_time_options(
-    monkeypatch: pytest.MonkeyPatch,
     sample_config_yaml: Path,
     options: dict[str, bool | int | str],
     error: type[Exception],
     message: str,
 ) -> None:
-    monkeypatch.setattr(train, "configure_logging", MagicMock())
-
     with pytest.raises(error, match=message):
         train.run_training_job(
             config_file=sample_config_yaml,
@@ -216,7 +213,6 @@ def test_training_requires_valid_selection_and_shap_holdout(
 ) -> None:
     write_temporal_metadata(tmp_path / "splits")
     config = config_factory()
-    monkeypatch.setattr(train, "configure_logging", MagicMock())
     monkeypatch.setattr(train, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
     monkeypatch.setattr(
         train,
@@ -250,7 +246,6 @@ def test_run_training_job_resolves_required_use_case_before_training(
         mlflow_experiment_name="test",
     )
     registry_lookup = MagicMock(side_effect=ValueError("stop after use_case lookup"))
-    monkeypatch.setattr(train, "configure_logging", MagicMock())
     monkeypatch.setattr(train, "RuntimeSettings", lambda: settings)
     monkeypatch.setattr(
         train,
@@ -304,7 +299,6 @@ def test_run_training_job_derives_experiment_from_use_case_and_split(
     run.return_value.__enter__.return_value = tracker
 
     monkeypatch.setattr(train, "RuntimeSettings", lambda: settings)
-    monkeypatch.setattr(train, "configure_logging", lambda: None)
     monkeypatch.setattr(train, "load_config", lambda **_: (config, Path(config_file)))
     monkeypatch.setattr(train, "load_and_validate_training_splits", load_splits)
     monkeypatch.setattr(train, "train_model", train_model_mock)
@@ -445,10 +439,11 @@ def test_run_training_job_uses_run_time_options_and_writes_unregistered_manifest
         == expected_split_metadata
     )
     documentation = tracker.log_documentation.call_args.kwargs
-    assert documentation["manifest_path"] == tmp_path / f"manifests/{run_name}.json"
     assert documentation["config"] == effective
     assert documentation["model_version"] is None
     assert documentation["model_info"] is model_info
+    manifest = tracker.stage_manifest.call_args.kwargs
+    assert manifest["path"] == tmp_path / f"manifests/{run_name}.json"
     model_registry.assert_not_called()
 
 
@@ -555,7 +550,7 @@ def test_run_training_job_logs_tuning_result_and_fits_final_model(
         n_jobs=1,
     )
     tracker.log_tuning.assert_called_once_with(result=optimizer.return_value, n_jobs=1)
-    assert tracker.log_documentation.call_args.kwargs["manifest_path"] is None
+    tracker.stage_manifest.assert_not_called()
 
 
 @pytest.mark.unit
@@ -756,7 +751,6 @@ def test_registration_uses_derived_name_and_only_promotion_aliases(
     classifier_alias = config.model.model_alias
     run_name = f"{use_case}-{classifier_alias}-{split_name}"
     model_name = f"{use_case}-model"
-    manifest_file = settings.data_dir / f"manifests/{run_name}.json"
 
     monkeypatch.setattr(train, "RuntimeSettings", lambda: settings)
     monkeypatch.setattr(
@@ -818,7 +812,6 @@ def test_registration_uses_derived_name_and_only_promotion_aliases(
         registry.set_alias.assert_not_called()
         registry.get_champion_version.assert_not_called()
     documentation = tracker.log_documentation.call_args.kwargs
-    assert documentation["manifest_path"] == manifest_file
     assert documentation["model_name"] == model_name
     assert documentation["model_version"] == 7
     registry.update_model_description.assert_called_once_with(
@@ -870,7 +863,6 @@ def test_training_compares_existing_champion_for_every_task(
     registry.get_comparable_metrics.return_value = candidate_metrics.copy()
     result = MagicMock()
     result.metrics = candidate_metrics
-    monkeypatch.setattr(train, "configure_logging", MagicMock())
     monkeypatch.setattr(train, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
     monkeypatch.setattr(train, "get_use_case", lambda _: use_case)
     monkeypatch.setattr(
@@ -883,6 +875,9 @@ def test_training_compares_existing_champion_for_every_task(
     monkeypatch.setattr(train, "log_shap_plots", MagicMock())
     monkeypatch.setattr(train, "log_experiment_result", MagicMock())
     monkeypatch.setattr(train, "ModelRegistry", lambda: registry)
+    manifest = MagicMock()
+    manifest.serialize.return_value = "{}"
+    monkeypatch.setattr(train, "TrainingManifest", lambda **_: manifest)
     settings = SimpleNamespace(
         data_dir=tmp_path, artifact_dir=tmp_path, mlflow_tracking_uri="sqlite:///unused"
     )
@@ -921,7 +916,6 @@ def test_incompatible_champion_does_not_change_alias(
         "brier_score": 0.2,
         "calibration_error": 0.1,
     }
-    monkeypatch.setattr(train, "configure_logging", MagicMock())
     monkeypatch.setattr(train, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
     monkeypatch.setattr(
         train,
@@ -967,7 +961,6 @@ def test_failure_after_promotion_reports_registry_side_effects(
         "brier_score": 0.2,
         "calibration_error": 0.1,
     }
-    monkeypatch.setattr(train, "configure_logging", MagicMock())
     monkeypatch.setattr(train, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
     monkeypatch.setattr(
         train,

@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["main"]
 
-__version__ = "0.6.0"
+__version__ = "0.7.3"
 
 
 def _parse_boolean(value: str) -> bool:
@@ -230,7 +230,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     train_parser.add_argument(
         "--model_random_state",
         type=lambda value: "inherit" if value == "inherit" else parse_seed(value),
-        help="Classifier seed override, or 'inherit'.",
+        help="Estimator seed override, or 'inherit'.",
     )
     train_parser.add_argument(
         "--calibration_method",
@@ -574,6 +574,89 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="Directory for monitoring reports.",
     )
 
+    forecast_prepare = subparsers.add_parser(
+        "forecast-prepare", help="Fetch and prepare forecast data."
+    )
+    forecast_prepare.add_argument(
+        "--use-case", required=True, help="Name of the forecasting use case."
+    )
+    forecast_prepare.add_argument(
+        "--dataset-id", type=int, required=True, help="UCI dataset ID."
+    )
+    forecast_prepare.add_argument(
+        "--time-format", required=True, help="Format of the source timestamps."
+    )
+    forecast_prepare.add_argument(
+        "--snapshot-dir",
+        type=Path,
+        required=True,
+        help="Directory for the UCI snapshot.",
+    )
+    forecast_prepare.add_argument(
+        "--dataset-name",
+        required=True,
+        help="Name of the month-partitioned prepared dataset under the data directory.",
+    )
+
+    forecast_train = subparsers.add_parser(
+        "forecast-train", help="Train and log a forecasting model."
+    )
+    forecast_train.add_argument(
+        "--config", type=Path, required=True, help="Path to forecast training YAML."
+    )
+    forecast_train.add_argument(
+        "--dataset-name",
+        required=True,
+        help="Name of the prepared dataset; training.start/end in the config "
+        "select the time range.",
+    )
+    forecast_train.add_argument(
+        "--manifest",
+        type=Path,
+        required=True,
+        help="Output path for the model manifest.",
+    )
+    forecast_train.add_argument(
+        "--metrics", type=Path, help="Optional output path for aggregate metrics JSON."
+    )
+    forecast_train.add_argument(
+        "--random_state",
+        type=parse_seed,
+        help="Root random seed overriding the config.",
+    )
+    forecast_train.add_argument(
+        "--training_random_state",
+        type=lambda value: "inherit" if value == "inherit" else parse_seed(value),
+        help="Tuning and SHAP seed override, or 'inherit'.",
+    )
+    forecast_train.add_argument(
+        "--model_random_state",
+        type=lambda value: "inherit" if value == "inherit" else parse_seed(value),
+        help="Estimator seed override, or 'inherit'.",
+    )
+
+    forecast_predict = subparsers.add_parser(
+        "forecast-predict", help="Predict using an exact logged forecast model."
+    )
+    forecast_predict.add_argument(
+        "--use-case", required=True, help="Name of the forecasting use case."
+    )
+    forecast_predict.add_argument(
+        "--dataset-name", required=True, help="Name of the prepared dataset."
+    )
+    forecast_predict.add_argument(
+        "--start", help="Inclusive start of the history to read; requires --end."
+    )
+    forecast_predict.add_argument(
+        "--end", help="Inclusive end of the history to read; requires --start."
+    )
+    forecast_predict.add_argument(
+        "--manifest", type=Path, required=True, help="Path to the model manifest."
+    )
+    forecast_predict.add_argument(
+        "--output", type=Path, required=True, help="Output Parquet path for forecasts."
+    )
+
     args = parser.parse_args(argv)
 
     if args.command is None:
@@ -589,6 +672,52 @@ def main(argv: Sequence[str] | None = None) -> None:
         )
     else:
         settings = RuntimeSettings()
+
+    if args.command == "forecast-prepare":
+        from .data.uci import fetch_uci_snapshot, prepare_uci_forecasting_snapshot
+        from .use_cases import get_forecasting_use_case
+
+        if args.dataset_id < 1:
+            forecast_prepare.error("--dataset-id must be a positive integer.")
+        if not args.time_format.strip():
+            forecast_prepare.error("--time-format must be nonempty.")
+        use_case = get_forecasting_use_case(args.use_case)
+
+        fetch_uci_snapshot(dataset_id=args.dataset_id, snapshot_dir=args.snapshot_dir)
+        prepare_uci_forecasting_snapshot(
+            snapshot_dir=args.snapshot_dir,
+            dataset_name=args.dataset_name,
+            use_case=use_case,
+            time_format=args.time_format,
+        )
+        return
+
+    if args.command == "forecast-train":
+        from .train import train_forecasting_job
+
+        train_forecasting_job(
+            config_path=args.config,
+            dataset_name=args.dataset_name,
+            manifest_path=args.manifest,
+            metrics_path=args.metrics,
+            random_state=args.random_state,
+            training_random_state=args.training_random_state,
+            model_random_state=args.model_random_state,
+        )
+        return
+
+    if args.command == "forecast-predict":
+        from .batch_predict import predict_forecasting_job
+
+        predict_forecasting_job(
+            use_case_name=args.use_case,
+            dataset_name=args.dataset_name,
+            manifest_path=args.manifest,
+            output_path=args.output,
+            start=args.start,
+            end=args.end,
+        )
+        return
 
     if args.command == "fetch-and-prepare-uci":
         from .data.uci import (

@@ -1,0 +1,296 @@
+# Forecasting
+
+[MLkit](../README.md) | [Use cases](../use_cases/README.md) |
+[Training](../src/mlkit/training/README.md) |
+[Tracking](../src/mlkit/tracking/README.md)
+
+Forecasting predicts future values of one or more regularly sampled series
+from their observed target histories. It is separate from row-based
+classification and regression: it uses MLForecast with a regression
+estimator, a historical input contract and a dedicated batch workflow.
+The [power consumption example](../pipeline/power_cons/README.md) supplies a
+complete dataset-specific pipeline.
+
+## Define a forecasting use case
+
+Create a `ForecastingUseCase` from `mlkit.use_cases` with a name, description,
+series, timestamp and target columns, sampling frequency and forecast horizon:
+
+```python
+from mlkit.use_cases import ForecastingUseCase
+
+DEMAND = ForecastingUseCase(
+    name="demand",
+    description="Hourly demand",
+    series_column="series",
+    time_column="time",
+    target_column="demand",
+    frequency="h",
+    horizon=24,
+)
+```
+
+Frequency must be a positive fixed pandas frequency and is used to validate
+the input grid.
+
+Register the instance in the separate `mlkit.forecasting_use_cases` entry-point
+group, or call `register_forecasting_use_case()` in the current process:
+
+```toml
+[project.entry-points."mlkit.forecasting_use_cases"]
+demand = "my_package.demand:DEMAND"
+```
+
+- Training and prediction require the input history to be a long-format DataFrame
+with **exactly** the configured series, time and target columns. IDs must be
+nonempty strings, values finite, timestamps timezone-naive, and each series
+strictly increasing on a regular grid without duplicates or gaps.
+- Training requires all series to share the same timestamp grid.
+- Prediction requires exactly the fitted series and a common final timestamp.
+- Forecasts contain the series and timestamp columns plus `prediction`.
+
+## Training and batch prediction
+
+Prepare a month-partitioned Parquet dataset (see `write_parquet_dataset`)
+satisfying the contract. The `forecast-prepare` command
+fetches a UCI snapshot with timestamp features and wide target columns, audits
+the shared regular grid, and reshapes targets into numbered series. Supply the
+dataset ID, timestamp format, and registered forecasting use case explicitly;
+other source layouts may need their own preparation. The dataset lives under
+`DATA_DIR/<dataset-name>` with `year=/month=` partitions, and the timestamp audit
+is written to `DATA_DIR/<dataset-name>.audit.json`; pass `--dataset-name` to
+`forecast-prepare`, `forecast-train` and `forecast-predict`.
+
+Optionally restrict the data read to an inclusive time range (a date-only `end`
+includes the whole day, and both bounds are required together). Training reads
+`training.start` and `training.end` from the YAML configuration; prediction takes
+`--start`/`--end` (or `prediction.start`/`prediction.end` when driven by DVC).
+Prediction uses the supplied observed history, which must end at or after the
+model's fitted cutoff on the same frequency grid and cover the required history.
+
+Create a strict YAML configuration:
+
+```yaml
+use_case: demand
+random_state: 42
+
+seeds:
+  training: inherit
+  model: inherit
+
+model:
+  model_alias: linreg
+  model_params: {}
+
+training:
+  n_jobs: 1
+
+registration:
+  enabled: false
+
+forecast:
+  min_history: 29
+  season_length: 24
+  num_validation_windows: 3
+  step_size: 24
+  refit_every: 1
+  features:
+    lags: [1, 24]
+    date_features: [hour, dayofweek]
+    lag_transforms:
+      RollingMean:
+        - lags: [1, 24]
+          grid:
+            window_size: [3, 6]
+    target_transforms:
+      - name: LocalStandardScaler
+```
+
+For a UCI-backed pipeline, `dataset_id` and `preparation.time_format` may also
+be included for DVC; forecast training does not require either.
+
+For each lag-transform type, each group expands the Cartesian product of its
+`lags` and `grid` values. Use `params` for fixed constructor arguments;
+without `grid` a group creates one parameter set. Multiple groups express
+non-rectangular combinations. Literal lists in `params` are not expanded.
+Target transforms are an ordered list, and each entry accepts `name` and
+optional `params`.
+
+The power-consumption [configuration](../pipeline/power_cons/params.yaml)
+shows multiple groups and a differencing transform.
+
+Supported lag transforms are `RollingMean`, `RollingStd`, `RollingMin`,
+`RollingMax`, `RollingQuantile`, their `SeasonalRolling` and `Expanding`
+counterparts, as well as `ExponentiallyWeightedMean`. Supported target
+transforms are `Differences`, `LocalStandardScaler`, `LocalMinMaxScaler`,
+`LocalRobustScaler`, and `LocalBoxCox`. Unknown names and arguments are
+rejected; arbitrary Python imports and custom callables are not supported in
+YAML. The estimator and feature-computation thread count are supplied by MLkit.
+
+Set `forecast.min_history` to the required number of observations per series for this
+experiment. It must cover every raw lag and lag-transform key. Rolling windows
+and target transforms can require more: the author must account for their
+combined requirements. Training additionally needs a usable training row,
+baseline history and all evaluation windows. MLForecast fits target
+transforms on the supplied prediction history.
+
+Select an estimator that supports regression in the
+[model catalog](../src/mlkit/models/README.md#model-catalog). Run:
+
+```bash
+uv run mlkit forecast-train \
+  --config forecast.yaml \
+  --dataset-name demand/prepared \
+  --manifest forecast.json
+```
+
+`random_state` is the root seed. `seeds.training` controls the Optuna sampler
+and SHAP sampling; `seeds.model` controls estimators that support
+`random_state`. Each defaults to `inherit`, or accepts an integer from 0 to
+4294967295. Set model randomness with `seeds.model`, not
+`model.model_params.random_state`. The optional `--random_state`,
+`--training_random_state`, and `--model_random_state` flags override YAML.
+For component flags, `inherit` clears a YAML override and follows the effective
+root.
+
+```bash
+uv run mlkit forecast-predict \
+  --use-case demand \
+  --dataset-name demand/prepared \
+  --manifest forecast.json \
+  --output predictions.parquet
+```
+
+Training uses rolling validation windows, each the length of the configured
+horizon. `num_validation_windows` defaults to 3; `step_size` defaults to the
+horizon and controls the distance between origins. Smaller steps produce
+overlapping forecasts, each counted separately in aggregate metrics. Larger
+steps leave gaps. `refit_every` defaults to 1 (refit at every origin); set it
+to a positive integer to refit at that interval, or `null` to fit only at the
+first origin. Training and prediction at each origin use only earlier
+observations. Choose origins and refit cadence to match the intended deployment
+and cover representative conditions.
+
+### Optional hyperparameter tuning
+
+To tune a regression estimator with a catalog search space, such as `ridge` or
+`lgbm`, add:
+
+```yaml
+tuning:
+  enabled: true
+  n_trials: 32
+  n_splits: 4
+  metric: mae
+```
+
+Tuning is disabled by default; `mae` is the only supported forecasting tuning
+metric. `n_trials` defaults to 50 and `n_splits` to 4. Each trial uses the
+catalog's regression search space and the configured forecast features. Sampled
+parameters override `model.model_params` for searched keys; other model
+parameters remain fixed. A model without a catalog search space cannot be tuned.
+The training seed controls the Optuna sampler and the model seed controls the
+trial estimator. `training.n_jobs` is the total CPU job budget. During tuning,
+trials use the budget for Optuna-level parallelism; each trial keeps estimator
+and feature computation threads at one to avoid nested oversubscription.
+Parallel trials may be nondeterministic even with fixed seeds, and results can
+also differ across environments.
+
+Tuning uses rolling windows entirely before the first evaluation window, with
+the configured horizon, step size and refit cadence. It minimizes unrounded MAE
+on the original target scale, averaged across tuning windows. Selected
+parameters are frozen during the subsequent rolling evaluation and reused to
+fit the final model on all training data. The tuning score is a selection
+score, not an evaluation metric. More history is required for the inner windows
+in addition to the feature history and outer evaluation windows; insufficient
+history or an unsuccessful fit raises an error.
+
+During rolling validation, windows remain sequential and the CPU job budget is
+used by the estimator when supported and by MLForecast feature computation.
+Native thread pools are limited to avoid nested parallelism. The same allocation
+is used for the final fit. Set `training.n_jobs` to a positive integer or `-1`
+to use all CPUs available to the process.
+
+The required `season_length` is measured in observations independently of the
+horizon. The seasonal-naive baseline repeats the latest observed season.
+MAE, RMSE, signed mean error (`prediction - actual`) and MASE are recorded for
+the model and baseline, both in aggregate and per window and series. MASE is
+scaled by the mean absolute error of the season-length-lag naïve forecast computed
+from history available at that origin. It is null when that training scale is
+zero or unavailable; window results identify the affected series, and
+aggregate MASE is null if any included series/window value is undefined.
+MAE/RMSE are rounded to two decimals; mean error and MASE are rounded to five.
+Undefined numeric metrics are retained in result files and omitted from MLflow's
+numeric metric log with a warning. There is no separate test window; if the
+same validation results are used to select a model, its reported score can be
+optimistic. Use genuinely future data for an independent evaluation when needed.
+After evaluation the saved model is fitted on all available training data.
+Batch prediction may use newer observations without refitting estimator weights;
+MLForecast refits target transforms on the supplied history.
+Pass `--metrics path/to/metrics.json` to also write aggregate metrics for DVC.
+
+## Tracking and manifests
+
+MLflow stores the pyfunc forecast, prediction contract, configuration and
+rolling metrics. It also logs a PNG under `forecast/validation/` for every
+series, with a separate panel for each validation origin. Each panel shows up
+to two seasonal cycles of history, the observed validation horizon, the model
+forecast and the seasonal-naive baseline. The dashed line marks the origin;
+overlapping windows remain separate. Figure failures are logged as warnings and
+do not prevent the remaining figures or model from being logged. Raw evaluation
+predictions remain available in the training result but are not logged as a CSV.
+MLflow also records both effective seeds, prepared-data provenance and an
+optional preparation audit. A recorded model seed is only applied when the
+estimator supports `random_state`.
+When tuning is enabled, `forecast/tuning.json` records its selected parameters,
+best MAE, trial and window counts, sampler and model seeds, and final tuning
+timestamp.
+
+The run also logs `forecast/shap/one_step_estimator.png`, a bounded SHAP
+beeswarm for the final fitted one-step regressor using MLForecast-generated
+lag and date features. It explains the estimator's output, not the recursive
+multi-step forecast or the rolling validation predictions. When target
+transforms are configured, SHAP values are on the transformed estimator-output
+scale; `forecast/shap/metadata.json` records that scale and the feature names.
+The `forecast_shap_status` tag and `forecast/shap/failures.json` report
+explanation or logging failures without preventing the forecast model from
+being logged.
+
+The forecast manifest selects the exact
+logged model by run, URI and ID. Its `training` Python attribute is a
+`ManifestForecast` snapshot, serialized under the `prediction` JSON key:
+it records the forecasting task, series/time/target columns, frequency,
+horizon, minimum history, fitted series IDs and cutoff.
+
+Loading checks the name, columns, frequency and horizon against the selected
+use case, and the complete snapshot against the logged model. Frequency
+spelling must match exactly. Minimum history is recorded per fitted model.
+MLflow stores the original configuration and expanded feature specification as
+artifacts; the run also records minimum history and a feature-configuration
+fingerprint.
+
+The model name is `{use_case}-forecast-model` even without registration; the
+version is null unless registered. A registered forecast model has a positive
+integer version. Manifest publication occurs only after the run succeeds.
+Preserve both the MLflow tracking database and artifact store for loading.
+Load only trusted model artifacts: MLflow models use Python serialization.
+
+Forecast training does not automatically provide tabular tuning, promotion,
+HTTP serving or monitoring. Those workflows use different contracts.
+Forecast input does not include future covariates, and timezone or daylight
+saving interpretation must be established by the data owner before use.
+
+## Code organization
+
+The corresponding code is organized as follows:
+- use case contracts: `mlkit.use_cases.forecasting`
+- use case discovery: `mlkit.use_cases.registry`
+- use case configuration: `mlkit.config.schemas`
+- model construction: `mlkit.models.factory`
+- rolling evaluation and its shared history-based prediction primitive: `mlkit.training.forecasting`
+- forecast-specific MLflow logging: `mlkit.tracking.forecasting`
+- model loading: `mlkit.serving.model_loader`
+- typed manifest contracts: `mlkit.tracking.manifest`
+- separate job entry points:
+    - `mlkit.train.train_forecasting_job`
+    - `mlkit.batch_predict.predict_forecasting_job`

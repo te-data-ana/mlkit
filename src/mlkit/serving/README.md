@@ -5,6 +5,9 @@
 
 ## Batch prediction
 
+Forecasting uses a separate history-based batch workflow and model loader;
+see the [forecasting guide](../../../docs/forecasting.md).
+
 Batch prediction validates input and loads a model selected by
 * a training manifest,
 * an explicit registered name and version,

@@ -9,6 +9,9 @@ supply their own transformer or use the identity feature builder. Numeric
 and categorical preprocessing is configured in the *experiment YAML*; the
 use case schema defines the input contract.
 
+Forecast models reuse regression estimators from this catalog through a
+separate MLForecast factory. See the [forecasting guide](../../../docs/forecasting.md).
+
 ## Model catalog
 
 The [catalog](catalog.py) defines estimators, defaults and `Optuna` search

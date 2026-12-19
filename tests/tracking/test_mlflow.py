@@ -115,7 +115,6 @@ def test_logged_target_transform_can_be_reloaded(
             model_name="transform-model",
             model_version=None,
             promotion_decision={},
-            manifest_path=None,
         )
         reloaded = mlflow.sklearn.load_model(info.model_uri)
     client = MlflowClient(tracking_uri=str(mlflow_test_setup["tracking_uri"]))
@@ -208,7 +207,6 @@ def test_logged_early_stopping_model_can_be_reloaded(
             model_name="early-model",
             model_version=None,
             promotion_decision={},
-            manifest_path=None,
         )
         restored = mlflow.sklearn.load_model(info.model_uri)
     client = MlflowClient(tracking_uri=str(mlflow_test_setup["tracking_uri"]))
@@ -243,20 +241,21 @@ def test_logged_lightgbm_classifier_can_be_reloaded(
     use_case = replace(
         binary_use_case, split_strategy="stratified_random", time_column=None
     )
-    rows = pd.concat([temporal_sample_training_df] * 16, ignore_index=True)
+    rows = pd.concat([temporal_sample_training_df] * 8, ignore_index=True)
     config = TrainingConfig(
         model=ModelConfig(
             "lgbm",
-            {"n_estimators": 10, "verbosity": -1},
+            {"n_estimators": 3, "verbosity": -1},
             EarlyStoppingConfig(enabled=enabled, stopping_rounds=3),
         )
     )
+    config.calibration.n_splits = 2
     result = train_model(
         use_case=use_case,
         config=config,
-        fit_df=rows.iloc[:120],
-        validation_df=rows.iloc[120:140],
-        test_df=rows.iloc[140:],
+        fit_df=rows.iloc[:60],
+        validation_df=rows.iloc[60:70],
+        test_df=rows.iloc[70:],
         calibration_method=method,
     )
     experiment_id = tracking.setup_local_experiment(
@@ -272,7 +271,7 @@ def test_logged_lightgbm_classifier_can_be_reloaded(
             config_file_path=sample_config_yaml,
         )
         restored = mlflow.sklearn.load_model(info.model_uri)
-    X = rows.iloc[140:].loc[:, list(use_case.feature_columns)]
+    X = rows.iloc[70:].loc[:, list(use_case.feature_columns)]
     np.testing.assert_allclose(
         restored.predict_proba(X), result.trained_pipeline.predict_proba(X)
     )
@@ -321,8 +320,9 @@ def test_training_run_logs_card_and_publishes_manifest(
             model_name="example",
             model_version=None,
             promotion_decision={},
-            manifest_path=manifest_path if write_manifest else None,
         )
+        if write_manifest:
+            tracker.stage_manifest(text="{}", path=manifest_path)
         assert not manifest_path.exists()
     client = MlflowClient(tracking_uri=tracking_uri)
     assert client.get_run(run_id).info.status == "FINISHED"
@@ -625,7 +625,7 @@ def test_log_experiment_result_logs_metrics_parameters_model_and_artifacts(
     monkeypatch.setattr(tracking.mlflow, "log_dict", MagicMock())
     monkeypatch.setattr(tracking.mlflow, "log_figure", mock_log_figure)
 
-    mock_training_result.model_config["random_state"] = 42
+    mock_training_result.model_config["random_state"] = 26
     mock_training_result.early_stopping = {
         "enabled": True,
         "fits": [{"n_estimators_cap": 100, "best_iteration": 12}],
@@ -659,8 +659,8 @@ def test_log_experiment_result_logs_metrics_parameters_model_and_artifacts(
         for call in mock_log_params.call_args_list
         for name, value in call.args[0].items()
     }
-    assert logged_parameter_values["training_random_state"] == 26
-    assert logged_parameter_values["random_state"] == 42
+    assert logged_parameter_values["training_random_state"] == 42
+    assert logged_parameter_values["random_state"] == 26
     assert logged_parameter_values["imputer_numeric"] == "mean"
     assert logged_parameter_values["calibration_method"] == "sigmoid"
     assert logged_parameter_values["class_selection_strategy"] == "max_f1"

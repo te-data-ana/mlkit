@@ -10,6 +10,12 @@ feature builders. The reusable `mlkit` package owns the
 registers bundled use cases in [pyproject.toml](pyproject.toml); external packages
 can expose the same `mlkit.use_cases` entry-point group.
 
+Forecasting uses the separate `ForecastingUseCase` contract and
+`mlkit.forecasting_use_cases` entry-point group. See the
+[forecasting guide](../docs/forecasting.md) for its input contract and workflow.
+
+## Tabular contracts for classification and regression tasks
+
 Every use case has a `name` and `description` and declares the type of `task`
 ("classification" or "regression"). Further, it defines
 * `target_column`,

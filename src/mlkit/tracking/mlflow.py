@@ -26,11 +26,11 @@ from mlkit.config.settings import RuntimeSettings
 from mlkit.evaluation import shap_beeswarm
 from mlkit.models.catalog import MODEL_CATALOG
 from mlkit.tracking.manifest import (
-    LoggedModelReference,
-    ManifestModel,
-    ManifestRun,
-    ManifestTraining,
-    TrainingManifest,
+    # LoggedModelReference,
+    # ManifestModel,
+    # ManifestRun,
+    # ManifestTraining,
+    # TrainingManifest,
     target_values_snapshot,
 )
 from mlkit.tracking.model_card import ModelCardBuilder, ModelCardContext
@@ -190,7 +190,7 @@ class TrainingTracker:
         model_name: str,
         model_version: int | None,
         promotion_decision: dict[str, Any],
-        manifest_path: Path | None,
+        # manifest_path: Path | None,
     ) -> str:
         """Log the model card, its source facts, and optional scoring manifest."""
         context = ModelCardContext(
@@ -266,24 +266,24 @@ class TrainingTracker:
         )
         model_card = ModelCardBuilder().build(config=config, context=context)
         mlflow.log_text(text=model_card, artifact_file="documentation/model_card.md")
-        if manifest_path is not None:
-            manifest = TrainingManifest(
-                run=ManifestRun(run_id=self.run_id),
-                model=ManifestModel(
-                    use_case=use_case.name,
-                    model_name=model_name,
-                    model_version=model_version,
-                    model_reference=LoggedModelReference.from_model_info(model_info),
-                ),
-                training=ManifestTraining.from_use_case(
-                    use_case=use_case,
-                    threshold=result.threshold,
-                ),
-            )
-            text = manifest.serialize()
-            mlflow.log_text(text=text, artifact_file=f"manifest/{manifest_path.name}")
-            self._manifest_path = manifest_path
-            self._manifest_text = text
+        # if manifest_path is not None:
+        #     manifest = TrainingManifest(
+        #         run=ManifestRun(run_id=self.run_id),
+        #         model=ManifestModel(
+        #             use_case=use_case.name,
+        #             model_name=model_name,
+        #             model_version=model_version,
+        #             model_reference=LoggedModelReference.from_model_info(model_info),
+        #         ),
+        #         training=ManifestTraining.from_use_case(
+        #             use_case=use_case,
+        #             threshold=result.threshold,
+        #         ),
+        #     )
+        #     text = manifest.serialize()
+        #     mlflow.log_text(text=text, artifact_file=f"manifest/{manifest_path.name}")
+        #     self._manifest_path = manifest_path
+        #     self._manifest_text = text
         return model_card
 
     def publish_manifest(self) -> None:
@@ -302,6 +302,12 @@ class TrainingTracker:
         finally:
             if temporary_path is not None:
                 temporary_path.unlink(missing_ok=True)
+
+    def stage_manifest(self, text: str, path: Path) -> None:
+        """Log a manifest and publish it locally only after the run succeeds."""
+        mlflow.log_text(text, artifact_file=f"manifest/{path.name}")
+        self._manifest_path = path
+        self._manifest_text = text
 
 
 @contextmanager

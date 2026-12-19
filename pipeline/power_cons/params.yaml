@@ -1,0 +1,65 @@
+use_case: power_cons
+dataset_id: 849
+random_state: 42
+
+seeds:
+  training: inherit
+  model: inherit
+
+preparation:
+  time_format: "%m/%d/%Y %H:%M"
+
+model:
+  model_alias: lgbm
+  model_params:
+    n_estimators: 100
+    verbosity: -1
+
+training:
+  n_jobs: 8
+  start: "2017-01-01"
+  end: "2017-12-30"
+
+tuning:
+  enabled: true
+  n_trials: 64
+  n_splits: 4
+  metric: mae
+
+prediction:
+  start: "2017-12-01"
+  end: "2017-12-30"
+
+registration:
+  enabled: false
+
+forecast:
+  min_history: 2016
+  season_length: 144
+  num_validation_windows: 3
+  step_size: 144
+  refit_every: 1
+  features:
+    lags: [1, 6, 144, 288, 1008]
+    date_features: [hour, dayofweek]
+    lag_transforms:
+      RollingMean:
+        - lags: [1, 144]
+          grid:
+            window_size: [6, 144]
+        - lags: [1]
+          grid:
+            window_size: [1008]
+        - lags: [288]
+          grid:
+            window_size: [144]
+      SeasonalRollingMean:
+        - lags: [1]
+          params:
+            season_length: 144
+            window_size: 6
+    target_transforms:
+      - name: Differences
+        params:
+          differences: [1008]
+      - name: LocalStandardScaler

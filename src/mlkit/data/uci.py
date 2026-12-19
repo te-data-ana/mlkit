@@ -9,9 +9,11 @@ from typing import TypeGuard
 
 import pandas as pd
 
+from mlkit.config.settings import RuntimeSettings
 from mlkit.data.deduplication import deduplicate_prepared_data
 from mlkit.data.ingestion import normalize_strings
-from mlkit.use_cases import UseCase
+from mlkit.data.storage import write_parquet_dataset
+from mlkit.use_cases import ForecastingUseCase, UseCase
 
 logger = logging.getLogger(__name__)
 
@@ -247,3 +249,99 @@ def parse_target_mappings(
             raise ValueError(f"Duplicate source value for target '{column}'.")
         mapping[source] = result
     return mappings
+
+
+def prepare_uci_forecasting_snapshot(
+    snapshot_dir: Path,
+    dataset_name: str,
+    *,
+    use_case: ForecastingUseCase,
+    time_format: str,
+    settings: RuntimeSettings | None = None,
+) -> None:
+    """Audit and reshape an aligned UCI snapshot into a long format DataFrame containing
+    (multiple) target series with timestamps, ready for forecasting.
+
+    Args:
+        snapshot_dir: Directory with raw snapshot files.
+        dataset_name: Name of the month-partitioned Parquet dataset under the
+            data directory; the audit file is written beside it as
+            ``<dataset_name>.audit.json``.
+        use_case: Forecasting contract for validation.
+        time_format: Explicit format of the source timestamps.
+        settings: Runtime snapshot used to locate the dataset.
+
+    Side effects:
+        Writes processed data and audit file.
+    """
+    if not isinstance(time_format, str) or not time_format.strip():
+        raise ValueError("Timestamp format must be nonempty.")
+    features = pd.read_parquet(snapshot_dir / "features.parquet")
+    targets = pd.read_parquet(snapshot_dir / "targets.parquet")
+    if features.empty or len(features) != len(targets):
+        raise ValueError("Features and targets must be nonempty and aligned.")
+    features.columns = normalize_strings(features.columns)
+    targets.columns = normalize_strings(targets.columns)
+    series_column = use_case.series_column
+    time_column = use_case.time_column
+    target_column = use_case.target_column
+    if (
+        not features.columns.is_unique
+        or not targets.columns.is_unique
+        or time_column not in features
+    ):
+        raise ValueError("Snapshot has unexpected feature or target columns.")
+    times = pd.to_datetime(features[time_column], format=time_format, errors="raise")
+    if times.isna().any():
+        raise ValueError("Timestamps contain null values.")
+    grid = pd.date_range(times.min(), times.max(), freq=use_case.frequency)
+    audit = {
+        "source_rows": len(features),
+        "start": times.min().isoformat(),
+        "end": times.max().isoformat(),
+        "duplicate_timestamps": int(times.duplicated().sum()),
+        "missing_timestamps": len(grid.difference(pd.DatetimeIndex(times))),
+        "off_grid_timestamps": len(pd.DatetimeIndex(times).difference(grid)),
+        "out_of_order": int((times.diff().dropna() < pd.Timedelta(0)).sum()),
+    }
+    logger.info("Timestamp audit: %s", audit)
+    if any(
+        audit[key]
+        for key in (
+            "duplicate_timestamps",
+            "missing_timestamps",
+            "off_grid_timestamps",
+            "out_of_order",
+        )
+    ):
+        raise ValueError(f"Timestamps are irregular: {audit}")
+    wide = targets.loc[:, targets.columns].copy()
+    wide.insert(0, time_column, times.reset_index(drop=True))
+    result = wide.melt(
+        id_vars=time_column,
+        var_name=series_column,
+        value_name=target_column,
+    )
+    result[series_column] = result[series_column].map(
+        {
+            name: f"{series_column}_{number}"
+            for number, name in enumerate(targets.columns, 1)
+        }
+    )
+    result = use_case.validate(result)
+    settings = settings or RuntimeSettings()
+    write_parquet_dataset(
+        df=result,
+        dataset_name=dataset_name,
+        timestamp_column=time_column,
+        overwrite_partitions=True,
+        settings=settings,
+    )
+    audit_path = settings.data_dir / f"{dataset_name}.audit.json"
+    audit_path.write_text(json.dumps(audit, indent=2) + "\n", encoding="utf-8")
+
+    logger.info(
+        "Prepared UCI snapshot as dataset '%s' with %s rows.",
+        dataset_name,
+        len(result),
+    )

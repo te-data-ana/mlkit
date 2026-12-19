@@ -71,6 +71,170 @@ def test_package_main_dispatches_train_command(monkeypatch) -> None:
     }
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("command", "module", "function", "arguments", "expected"),
+    [
+        (
+            "forecast-train",
+            "mlkit.train",
+            "train_forecasting_job",
+            [
+                "--config",
+                "config.yaml",
+                "--dataset-name",
+                "prepared",
+                "--manifest",
+                "manifest.json",
+                "--metrics",
+                "metrics.json",
+                "--random_state",
+                "19",
+                "--training_random_state",
+                "inherit",
+                "--model_random_state",
+                "0",
+            ],
+            {
+                "config_path": Path("config.yaml"),
+                "dataset_name": "prepared",
+                "manifest_path": Path("manifest.json"),
+                "random_state": 19,
+                "training_random_state": "inherit",
+                "model_random_state": 0,
+            },
+        ),
+        (
+            "forecast-predict",
+            "mlkit.batch_predict",
+            "predict_forecasting_job",
+            [
+                "--use-case",
+                "sample",
+                "--dataset-name",
+                "prepared",
+                "--manifest",
+                "manifest.json",
+                "--output",
+                "out.parquet",
+            ],
+            {
+                "use_case_name": "sample",
+                "dataset_name": "prepared",
+                "manifest_path": Path("manifest.json"),
+                "output_path": Path("out.parquet"),
+            },
+        ),
+    ],
+)
+def test_forecast_cli_dispatch(
+    monkeypatch,
+    command: str,
+    module: str,
+    function: str,
+    arguments: list[str],
+    expected: tuple,
+) -> None:
+    import mlkit
+
+    callback = Mock()
+    monkeypatch.setattr(importlib.import_module(module), function, callback)
+    mlkit.main([command, *arguments])
+    if command == "forecast-train":
+        callback.assert_called_once_with(**expected, metrics_path=Path("metrics.json"))
+    else:
+        callback.assert_called_once_with(**expected, start=None, end=None)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "flag", ["--random_state", "--training_random_state", "--model_random_state"]
+)
+def test_forecast_cli_rejects_invalid_seeds(flag: str) -> None:
+    import mlkit
+
+    with pytest.raises(SystemExit) as exc:
+        mlkit.main(
+            [
+                "forecast-train",
+                "--config",
+                "config.yaml",
+                "--dataset-name",
+                "prepared",
+                "--manifest",
+                "manifest.json",
+                flag,
+                "-1",
+            ]
+        )
+    assert exc.value.code == 2
+
+
+@pytest.mark.unit
+def test_forecast_prepare_cli_dispatch(monkeypatch, forecast_case) -> None:
+    import mlkit
+    import mlkit.data.uci
+    import mlkit.use_cases
+
+    fetch = Mock()
+    prepare = Mock()
+    monkeypatch.setattr(mlkit.data.uci, "fetch_uci_snapshot", fetch)
+    monkeypatch.setattr(mlkit.data.uci, "prepare_uci_forecasting_snapshot", prepare)
+    monkeypatch.setattr(
+        mlkit.use_cases, "get_forecasting_use_case", lambda name: forecast_case
+    )
+    mlkit.main(
+        [
+            "forecast-prepare",
+            "--use-case",
+            "sample",
+            "--dataset-id",
+            "123",
+            "--time-format",
+            "%Y-%m-%d %H:%M",
+            "--snapshot-dir",
+            "raw",
+            "--dataset-name",
+            "prepared",
+        ]
+    )
+    fetch.assert_called_once_with(dataset_id=123, snapshot_dir=Path("raw"))
+    prepare.assert_called_once_with(
+        snapshot_dir=Path("raw"),
+        dataset_name="prepared",
+        use_case=forecast_case,
+        time_format="%Y-%m-%d %H:%M",
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["--use-case", "sample", "--time-format", "%Y"],
+        ["--dataset-id", "123", "--time-format", "%Y"],
+        ["--use-case", "sample", "--dataset-id", "123"],
+        ["--use-case", "sample", "--dataset-id", "0", "--time-format", "%Y"],
+        ["--use-case", "sample", "--dataset-id", "123", "--time-format", " "],
+    ],
+)
+def test_forecast_prepare_rejects_invalid_arguments(arguments: list[str]) -> None:
+    import mlkit
+
+    with pytest.raises(SystemExit) as exc:
+        mlkit.main(
+            [
+                "forecast-prepare",
+                *arguments,
+                "--snapshot-dir",
+                "raw",
+                "--dataset-name",
+                "prepared",
+            ]
+        )
+    assert exc.value.code == 2
+
+
 @pytest.mark.smoke
 @pytest.mark.unit
 def test_package_main_prints_help_for_empty_args(capsys) -> None:

@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 import yaml
 
+from mlkit.config.forecasting import ForecastFeatures
 from mlkit.config.schemas import (
     CalibrationConfig,
     ModelConfig,
@@ -25,8 +26,46 @@ from mlkit.tracking.manifest import (
     ManifestTraining,
     TrainingManifest,
 )
-from mlkit.use_cases import ClassTargetValues, ContinuousTargetValues, UseCase, registry
+from mlkit.use_cases import (
+    ClassTargetValues,
+    ContinuousTargetValues,
+    ForecastingUseCase,
+    UseCase,
+    registry,
+)
 from tests.sample_cases import RegressionFeatures, SampleFeatureBuilder, SampleFeatures
+
+
+@pytest.fixture
+def forecast_case() -> ForecastingUseCase:
+    return ForecastingUseCase(
+        name="sample",
+        description=None,
+        series_column="zone",
+        time_column="time",
+        target_column="target",
+        frequency="10min",
+        horizon=6,
+    )
+
+
+@pytest.fixture
+def forecast_features() -> ForecastFeatures:
+    return ForecastFeatures(lags=[1, 6, 12], date_features=["hour"])
+
+
+@pytest.fixture
+def history_df() -> pd.DataFrame:
+    times = pd.date_range("2020-01-01", periods=100, freq="10min")
+    return pd.concat(
+        [
+            pd.DataFrame(
+                {"zone": zone, "time": times, "target": np.arange(100, dtype=float) + i}
+            )
+            for i, zone in enumerate(("a", "b", "c"))
+        ],
+        ignore_index=True,
+    )
 
 
 @pytest.fixture

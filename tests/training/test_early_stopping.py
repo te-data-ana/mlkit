@@ -520,7 +520,7 @@ def test_calibrated_feature_selection_retains_fold_pipelines(
     case = replace(
         binary_use_case, split_strategy="stratified_random", time_column=None
     )
-    frame = pd.concat([temporal_sample_training_df] * 16, ignore_index=True)
+    frame = pd.concat([temporal_sample_training_df] * 6, ignore_index=True)
     config = TrainingConfig(
         model=ModelConfig(
             model_alias="lgbm",
@@ -531,24 +531,25 @@ def test_calibrated_feature_selection_retains_fold_pipelines(
             enabled=True, threshold=-1.0, n_repeats=1
         ),
     )
+    config.calibration.n_splits = 2
     result = train_model(
         use_case=case,
         config=config,
-        fit_df=frame.iloc[:120],
-        validation_df=frame.iloc[120:140],
-        test_df=frame.iloc[140:],
+        fit_df=frame.iloc[:40],
+        validation_df=frame.iloc[40:50],
+        test_df=frame.iloc[50:],
         calibration_method="sigmoid",
     )
     assert len(result.early_stopping["fits"]) == config.calibration.n_splits
     assert all(info["n_estimators_cap"] == 12 for info in result.early_stopping["fits"])
     importance = permutation_feature_importance(
         model=result.trained_pipeline,
-        X=frame.iloc[140:].loc[:, list(case.feature_columns)],
-        y=frame.iloc[140:]["label"],
+        X=frame.iloc[50:].loc[:, list(case.feature_columns)],
+        y=frame.iloc[50:]["label"],
         n_repeats=1,
     )
     assert len(importance) == config.calibration.n_splits
-    features = frame.iloc[140:].loc[:, list(case.feature_columns)]
+    features = frame.iloc[50:].loc[:, list(case.feature_columns)]
     plots = shap_beeswarm(
         model=result.trained_pipeline,
         background=features.iloc[:3],

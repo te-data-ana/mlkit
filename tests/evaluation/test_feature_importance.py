@@ -5,11 +5,15 @@ import pandas as pd
 import pytest
 from matplotlib import pyplot as plt
 from sklearn.calibration import CalibratedClassifierCV
-from sklearn.linear_model import LogisticRegression
+from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.svm import LinearSVC
 from sklearn.tree import DecisionTreeClassifier
 
-from mlkit.evaluation import permutation_feature_importance, shap_beeswarm
+from mlkit.evaluation import (
+    permutation_feature_importance,
+    shap_beeswarm,
+    shap_beeswarm_regressor,
+)
 from mlkit.evaluation.feature_importance import _folds, _transformed
 from mlkit.models import IdentityFeatureBuilder, build_model_pipeline
 from tests.sample_cases import SampleFeatureBuilder
@@ -101,6 +105,30 @@ def test_calibrated_binary_shap_for_classifier_without_predict_proba(
     assert all(item.class_label == 1 for item in plots)
     for item in plots:
         plt.close(item.figure)
+
+
+@pytest.mark.integration
+def test_shap_beeswarm_for_fitted_regressor() -> None:
+    rng = np.random.default_rng(12)
+    X = pd.DataFrame(
+        {"lag1": rng.normal(size=40), "dayofweek": rng.integers(0, 7, size=40)}
+    )
+    y = 2 * X["lag1"] + 0.1 * X["dayofweek"]
+    model = LinearRegression().fit(X.iloc[:30], y.iloc[:30])
+
+    plot = shap_beeswarm_regressor(
+        model=model,
+        background=X.iloc[:20],
+        X=X.iloc[20:],
+        max_background=5,
+        max_samples=4,
+        max_display=2,
+    )
+
+    assert plot.fold is None
+    assert plot.class_label is None
+    assert plot.figure.axes
+    plt.close(plot.figure)
 
 
 @pytest.mark.integration

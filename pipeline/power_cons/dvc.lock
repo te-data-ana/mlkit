@@ -1,0 +1,203 @@
+schema: '2.0'
+stages:
+  prepare:
+    cmd: uv run --extra datasets mlkit forecast-prepare --use-case power_cons
+      --dataset-id 849 --time-format '%m/%d/%Y %H:%M' --snapshot-dir
+      data/power_cons/raw/uci --dataset-name power_cons/prepared
+    deps:
+    - path: pyproject.toml
+      hash: md5
+      md5: e981ae2d6cf8410da4b350d9d2f0329c
+      size: 2657
+    - path: src/mlkit
+      hash: md5
+      md5: 918b7595e3a44214495e3dde8cabc357.dir
+      size: 532460
+      nfiles: 68
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: cdefd26eabf353deb5eb7128a7c1a9a0
+      size: 1154
+    - path: use_cases/src/use_cases/power_cons
+      hash: md5
+      md5: f111a1d87d14b5b6423f18ffb7a056e5.dir
+      size: 414
+      nfiles: 1
+    - path: uv.lock
+      hash: md5
+      md5: 75bbeb085b7495e2821443475af5b18c
+      size: 411219
+    params:
+      pipeline/power_cons/params.yaml:
+        dataset_id: 849
+        preparation:
+          time_format: '%m/%d/%Y %H:%M'
+        use_case: power_cons
+    outs:
+    - path: data/power_cons/prepared
+      hash: md5
+      md5: 4895df871f806da6f536fabd14cc47e5.dir
+      size: 2177544
+      nfiles: 12
+    - path: data/power_cons/prepared.audit.json
+      hash: md5
+      md5: f2bd52f12dbcfa38a93b169df5f094c4
+      size: 198
+    - path: data/power_cons/raw/uci
+      hash: md5
+      md5: b73b80554445086312a45450b9406671.dir
+      size: 1675923
+      nfiles: 4
+  train:
+    cmd: uv run mlkit forecast-train --config pipeline/power_cons/params.yaml
+      --dataset-name power_cons/prepared --manifest
+      data/power_cons/manifests/forecast.json --metrics
+      data/power_cons/metrics/forecast.json
+    deps:
+    - path: data/power_cons/prepared
+      hash: md5
+      md5: 4895df871f806da6f536fabd14cc47e5.dir
+      size: 2177544
+      nfiles: 12
+    - path: data/power_cons/prepared.audit.json
+      hash: md5
+      md5: f2bd52f12dbcfa38a93b169df5f094c4
+      size: 198
+    - path: pyproject.toml
+      hash: md5
+      md5: e981ae2d6cf8410da4b350d9d2f0329c
+      size: 2657
+    - path: src/mlkit
+      hash: md5
+      md5: 918b7595e3a44214495e3dde8cabc357.dir
+      size: 532460
+      nfiles: 68
+    - path: use_cases/src/use_cases/power_cons
+      hash: md5
+      md5: f111a1d87d14b5b6423f18ffb7a056e5.dir
+      size: 414
+      nfiles: 1
+    - path: uv.lock
+      hash: md5
+      md5: 75bbeb085b7495e2821443475af5b18c
+      size: 411219
+    params:
+      pipeline/power_cons/params.yaml:
+        forecast:
+          min_history: 2016
+          season_length: 144
+          num_validation_windows: 3
+          step_size: 144
+          refit_every: 1
+          features:
+            lags:
+            - 1
+            - 6
+            - 144
+            - 288
+            - 1008
+            date_features:
+            - hour
+            - dayofweek
+            lag_transforms:
+              RollingMean:
+              - lags:
+                - 1
+                - 144
+                grid:
+                  window_size:
+                  - 6
+                  - 144
+              - lags:
+                - 1
+                grid:
+                  window_size:
+                  - 1008
+              - lags:
+                - 288
+                grid:
+                  window_size:
+                  - 144
+              SeasonalRollingMean:
+              - lags:
+                - 1
+                params:
+                  season_length: 144
+                  window_size: 6
+            target_transforms:
+            - name: Differences
+              params:
+                differences:
+                - 1008
+            - name: LocalStandardScaler
+        model:
+          model_alias: lgbm
+          model_params:
+            n_estimators: 100
+            verbosity: -1
+        random_state: 42
+        registration:
+          enabled: false
+        training:
+          n_jobs: 8
+          start: '2017-01-01'
+          end: '2017-12-30'
+        tuning:
+          enabled: true
+          n_trials: 64
+          n_splits: 4
+          metric: mae
+        use_case: power_cons
+    outs:
+    - path: data/power_cons/manifests/forecast.json
+      hash: md5
+      md5: c5d25343a1eb9d4af0d8718a41741915
+      size: 585
+    - path: data/power_cons/metrics/forecast.json
+      hash: md5
+      md5: 90f0aa13b23074edcbcf6c1b25a522e1
+      size: 329
+  predict:
+    cmd: uv run mlkit forecast-predict --use-case power_cons --dataset-name
+      power_cons/prepared --start '2017-12-01' --end '2017-12-30' --manifest
+      data/power_cons/manifests/forecast.json --output
+      data/power_cons/predictions/forecast.parquet
+    deps:
+    - path: data/power_cons/manifests/forecast.json
+      hash: md5
+      md5: c5d25343a1eb9d4af0d8718a41741915
+      size: 585
+    - path: data/power_cons/prepared
+      hash: md5
+      md5: 4895df871f806da6f536fabd14cc47e5.dir
+      size: 2177544
+      nfiles: 12
+    - path: pyproject.toml
+      hash: md5
+      md5: e981ae2d6cf8410da4b350d9d2f0329c
+      size: 2657
+    - path: src/mlkit
+      hash: md5
+      md5: 918b7595e3a44214495e3dde8cabc357.dir
+      size: 532460
+      nfiles: 68
+    - path: use_cases/src/use_cases/power_cons
+      hash: md5
+      md5: f111a1d87d14b5b6423f18ffb7a056e5.dir
+      size: 414
+      nfiles: 1
+    - path: uv.lock
+      hash: md5
+      md5: 75bbeb085b7495e2821443475af5b18c
+      size: 411219
+    params:
+      pipeline/power_cons/params.yaml:
+        prediction:
+          start: '2017-12-01'
+          end: '2017-12-30'
+        use_case: power_cons
+    outs:
+    - path: data/power_cons/predictions/forecast.parquet
+      hash: md5
+      md5: 000a52b41bd44b9137fb82d6500074ff
+      size: 7542

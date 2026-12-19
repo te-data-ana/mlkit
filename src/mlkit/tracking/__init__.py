@@ -1,4 +1,4 @@
-from .manifest import LoggedModelReference, TrainingManifest
+from .manifest import ForecastingManifest, LoggedModelReference, TrainingManifest
 from .mlflow import (
     log_experiment_result,
     log_shap_plots,
@@ -10,6 +10,7 @@ from .promotion import PromotionService
 from .registry import ModelRegistry
 
 __all__ = [
+    "ForecastingManifest",
     "LoggedModelReference",
     "ModelCardBuilder",
     "ModelRegistry",

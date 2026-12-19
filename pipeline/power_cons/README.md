@@ -1,0 +1,86 @@
+# Power consumption day-ahead forecasting
+
+For the reusable contract, configuration and tracking workflow, see the
+[forecasting guide](../../docs/forecasting.md).
+
+This example forecasts power consumption in three distribution zones for the
+next 144 ten-minute steps. It uses a single recursive MLForecast model backed
+by an estimator from the regression catalog. The MLForecast configuration uses:
+
+- Target lags 1, 6, 144, 288 and 1008 (ten minutes, one hour, one day,
+  two days and one week).
+- Hour and day of week calendar features.
+- At lag 1, rolling means over 6, 144 and 1008 steps and a seasonal rolling
+  mean over 6 daily samples.
+- At lag 144, rolling means over 6 and 144 steps; at lag 288, a rolling mean
+  over 144 steps.
+
+The target is differenced at 1008 steps, then standardized per series using
+`LocalStandardScaler`. All lag features are calculated on the transformed
+target. Prediction requires at least 2016 observations per series: 1008 for
+weekly differencing and another 1008 for the longest lag or rolling window.
+Transforms are fitted on the supplied history at prediction time.
+The feature and transform choices and the minimum history are defined in
+[`params.yaml`](params.yaml); the sampling frequency and horizon belong to
+the registered use case.
+
+Zone IDs identify series but are not model features. Weather, wind and diffuse
+flows are observed at the time and are not assumed available in the future; they
+are excluded.
+
+```bash
+uv sync --extra datasets
+uv run dvc repro pipeline/power_cons/dvc.yaml
+```
+
+Change the parameters or use DVC overrides to run experiments. For example:
+
+```bash
+uv run dvc exp run pipeline/power_cons/dvc.yaml --name shorter-windows \
+  -S 'pipeline/power_cons/params.yaml:forecast.features.lag_transforms.RollingMean.0.grid.window_size=[6,72]'
+uv run dvc exp show
+```
+
+`RollingMean.0` identifies the first transform group. DVC tracks the training
+parameters and aggregate metrics; MLflow records the full configuration,
+expanded features and detailed evaluation for comparing runs.
+`seeds.training` and `seeds.model` inherit the root `random_state` by default;
+set either independently to vary tuning and SHAP sampling or estimator
+randomness.
+Optional estimator tuning is configured under `tuning` in `params.yaml`. It is
+disabled by default; when enabled, it uses earlier rolling windows and freezes
+the selected parameters before the final validation windows. See the
+[forecasting guide](../../docs/forecasting.md#optional-hyperparameter-tuning)
+for the additional history requirements and parameter precedence.
+
+The pipeline uses `dataset_id` and `preparation.time_format` from its parameters
+to fetch the UCI snapshot, records a timestamp audit and reshapes
+the targets into `(zone, date_time, power)` stored in month-partitioned Parquet
+(`data/power_cons/prepared`). `training.start`/`training.end` and
+`prediction.start`/`prediction.end` select the time ranges read for training and
+batch prediction; the prediction range must cover at least 2016 observations
+per zone and end on or after the fitted cutoff. It validates each series and rejects
+duplicates, gaps and irregular timestamps.
+
+The last three days form three rolling validation windows. Every validation
+forecast uses only observations available at its origin, with a previous-day
+seasonal-naive baseline. The logged model is fitted on all training data after
+validation. MLflow records the configuration, contract, aggregate metrics,
+per-window/per-zone metrics and predictions. The prediction file contains
+`(zone, date_time, prediction)`.
+
+The separate forecast manifest identifies the exact MLflow model and, when
+`registration.enabled: true`, its registry version. The batch command may use
+newer observed history on the fitted frequency grid without retraining the
+estimator.
+Both MLflow tracking metadata and artifacts are needed to load the model. The
+model is serialized with Python object serialization; load only trusted
+artifacts and use a compatible MLkit environment.
+
+The source does not identify its timestamp timezone. Values are retained as
+timezone-naive, not interpreted as UTC or Morocco local time. Deployment requires
+a verified timezone and an explicit DST and data-availability policy.
+
+Source: Salam, A. and El Hibaoui, A. (2018), *Power Consumption of Tetouan
+City*, UCI Machine Learning Repository,
+[doi:10.24432/C5B034](https://doi.org/10.24432/C5B034), CC BY 4.0.
