@@ -1,5 +1,6 @@
 """Offline forecasting training and batch prediction integration."""
 
+from dataclasses import asdict
 from pathlib import Path
 
 import mlflow
@@ -28,6 +29,67 @@ def test_forecast_config_rejects_unknown_fields() -> None:
                 "unknown": True,
             }
         )
+
+
+@pytest.mark.integration
+def test_tuned_forecast_job_tracks_and_loads_final_model(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+) -> None:
+    monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
+    monkeypatch.setattr(
+        "mlkit.train.get_forecasting_use_case", lambda name: forecast_case
+    )
+    monkeypatch.setattr(
+        "mlkit.tracking.forecasting._log_forecast_shap", lambda *args: None
+    )
+    monkeypatch.setattr(
+        "mlkit.tracking.forecasting._log_forecast_figures", lambda *args: None
+    )
+    config = tmp_path / "config.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "use_case": "sample",
+                "model": {"model_alias": "ridge", "model_params": {"alpha": 999}},
+                "tuning": {"enabled": True, "n_trials": 1, "n_splits": 2},
+                "forecast": {
+                    "min_history": 12,
+                    "season_length": 6,
+                    "features": {"lags": [1, 6]},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    write_parquet_dataset(
+        df=history_df,
+        dataset_name="history",
+        timestamp_column="time",
+        overwrite_partitions=True,
+    )
+    manifest_path = tmp_path / "manifest.json"
+    result = train_forecasting_job(
+        config_path=config,
+        dataset_name="history",
+        manifest_path=manifest_path,
+    )
+    assert result.tuning is not None
+    manifest = ForecastingManifest.read(manifest_path)
+    recorded = mlflow.artifacts.load_dict(
+        f"runs:/{manifest.run.run_id}/forecast/tuning.json"
+    )
+    assert recorded == asdict(result.tuning)
+    assert recorded["best_params"]["alpha"] == result.model_config["alpha"]
+    assert "validation_prediction_mae" in result.metrics
+    assert (
+        not load_forecast_model(use_case=forecast_case, manifest=manifest)
+        .predict(history_df)
+        .empty
+    )
 
 
 @pytest.mark.integration

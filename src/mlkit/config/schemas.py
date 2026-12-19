@@ -4,10 +4,28 @@ from math import isfinite
 from typing import Any
 
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from mlkit.config.forecasting import ForecastFeatures, PositiveInt
 from mlkit.config.seeds import resolve_seed, validate_seed
+
+
+@dataclass(frozen=True)
+class TuningConfig:
+    enabled: bool = False
+    n_trials: int = 50
+    n_splits: int = 4
+    metric: str = "roc_auc"
+
+    def __post_init__(self) -> None:
+        if type(self.enabled) is not bool:
+            raise TypeError("tuning.enabled must be a boolean.")
+        if type(self.n_trials) is not int or self.n_trials < 1:
+            raise ValueError("tuning.n_trials must be a positive integer.")
+        if type(self.n_splits) is not int or self.n_splits < 2:
+            raise ValueError("tuning.n_splits must be at least 2.")
+        if self.metric not in {"roc_auc", "pr_auc", "mae"}:
+            raise ValueError("tuning.metric must be roc_auc, pr_auc or mae.")
 
 
 class ForecastModelConfig(BaseModel):
@@ -107,6 +125,28 @@ class ForecastConfig(BaseModel):
         default_factory=ForecastRegistrationConfig
     )
     forecast: ForecastSettings
+    tuning: TuningConfig = Field(default_factory=lambda: TuningConfig(metric="mae"))
+
+    @field_validator("tuning", mode="before")
+    @classmethod
+    def parse_forecast_tuning(cls, value: Any) -> Any:
+        """Apply forecasting defaults without coercing tuning fields."""
+        if isinstance(value, dict):
+            try:
+                return TuningConfig(**({"metric": "mae"} | value))
+            except TypeError as exc:
+                raise ValueError(
+                    f"Invalid forecast tuning configuration: {exc}"
+                ) from exc
+        return value
+
+    @field_validator("tuning")
+    @classmethod
+    def validate_forecast_tuning(cls, value: TuningConfig) -> TuningConfig:
+        """Restrict forecasting to supported objectives."""
+        if value.metric != "mae":
+            raise ValueError("Forecast tuning metric must be mae.")
+        return value
 
 
 @dataclass(frozen=True)
@@ -201,24 +241,6 @@ class TargetTransformConfig:
             raise ValueError(
                 "Forward and inverse paths require a custom target transform."
             )
-
-
-@dataclass(frozen=True)
-class TuningConfig:
-    enabled: bool = False
-    n_trials: int = 50
-    n_splits: int = 4
-    metric: str = "roc_auc"
-
-    def __post_init__(self) -> None:
-        if type(self.enabled) is not bool:
-            raise TypeError("tuning.enabled must be a boolean.")
-        if type(self.n_trials) is not int or self.n_trials < 1:
-            raise ValueError("tuning.n_trials must be a positive integer.")
-        if type(self.n_splits) is not int or self.n_splits < 2:
-            raise ValueError("tuning.n_splits must be at least 2.")
-        if self.metric not in {"roc_auc", "pr_auc", "mae"}:
-            raise ValueError("tuning.metric must be roc_auc, pr_auc or mae.")
 
 
 @dataclass(frozen=True)

@@ -107,6 +107,30 @@ def test_forecast_config_requires_valid_minimum_history() -> None:
 
 
 @pytest.mark.unit
+def test_forecast_tuning_defaults_and_validation() -> None:
+    config = {
+        "use_case": "sample",
+        "model": {"model_alias": "ridge"},
+        "forecast": {"min_history": 3, "season_length": 3, "features": {"lags": [3]}},
+    }
+    default = ForecastConfig.model_validate(config)
+    assert not default.tuning.enabled
+    assert default.tuning.metric == "mae"
+    enabled = ForecastConfig.model_validate({**config, "tuning": {"enabled": True}})
+    assert enabled.tuning.enabled
+    assert enabled.tuning.metric == "mae"
+    for tuning in (
+        {"metric": "roc_auc"},
+        {"n_splits": 1},
+        {"n_trials": True},
+        {"enabled": "true"},
+        {"unknown": 1},
+    ):
+        with pytest.raises(ValidationError):
+            ForecastConfig.model_validate({**config, "tuning": tuning})
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(
     "settings",
     [

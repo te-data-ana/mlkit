@@ -154,6 +154,36 @@ first origin. Training and prediction at each origin use only earlier
 observations. Choose origins and refit cadence to match the intended deployment
 and cover representative conditions.
 
+### Optional hyperparameter tuning
+
+To tune a regression estimator with a catalog search space, such as `ridge` or
+`lgbm`, add:
+
+```yaml
+tuning:
+  enabled: true
+  n_trials: 32
+  n_splits: 4
+  metric: mae
+```
+
+Tuning is disabled by default; `mae` is the only supported forecasting tuning
+metric. `n_trials` defaults to 50 and `n_splits` to 4. Each trial uses the
+catalog's regression search space and the configured forecast features. Sampled
+parameters override `model.model_params` for searched keys; other model
+parameters remain fixed. A model without a catalog search space cannot be tuned.
+The configured random state seeds both the estimator and Optuna sampler, and
+`training.n_jobs` controls estimator parallelism.
+
+Tuning uses rolling windows entirely before the first evaluation window, with
+the configured horizon, step size and refit cadence. It minimizes unrounded MAE
+on the original target scale, averaged across tuning windows. Selected
+parameters are frozen during the subsequent rolling evaluation and reused to
+fit the final model on all training data. The tuning score is a selection
+score, not an evaluation metric. More history is required for the inner windows
+in addition to the feature history and outer evaluation windows; insufficient
+history or an unsuccessful fit raises an error.
+
 The required `season_length` is measured in observations independently of the
 horizon. The seasonal-naive baseline repeats the latest observed season.
 MAE, RMSE, signed mean error (`prediction - actual`) and MASE are recorded for
@@ -183,6 +213,8 @@ overlapping windows remain separate. Figure failures are logged as warnings and
 do not prevent the remaining figures or model from being logged. Raw evaluation
 predictions remain available in the training result but are not logged as a CSV.
 MLflow also records prepared-data provenance and an optional preparation audit.
+When tuning is enabled, `forecast/tuning.json` records its selected parameters,
+best MAE, trial and window counts, seed and final tuning timestamp.
 
 The run also logs `forecast/shap/one_step_estimator.png`, a bounded SHAP
 beeswarm for the final fitted one-step regressor using MLForecast-generated

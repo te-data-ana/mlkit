@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 from copy import copy, deepcopy
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -398,6 +399,10 @@ def log_forecast(
         mlflow.log_dict(
             dictionary=result.feature_config, artifact_file="forecast/features.json"
         )
+        if result.tuning is not None:
+            mlflow.log_dict(
+                dictionary=asdict(result.tuning), artifact_file="forecast/tuning.json"
+            )
         if provenance is not None:
             mlflow.log_dict(
                 dictionary=provenance,

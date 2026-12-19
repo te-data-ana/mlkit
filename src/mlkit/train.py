@@ -504,6 +504,7 @@ def train_forecasting_job(
         num_validation_windows=config.forecast.num_validation_windows,
         step_size=config.forecast.step_size,
         refit_every=config.forecast.refit_every,
+        tuning=config.tuning,
     )
 
     history_df = df.loc[df[use_case.time_column] <= result.cutoff]

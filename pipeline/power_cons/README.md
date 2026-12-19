@@ -44,6 +44,11 @@ uv run dvc exp show
 `RollingMean.0` identifies the first transform group. DVC tracks the training
 parameters and aggregate metrics; MLflow records the full configuration,
 expanded features and detailed evaluation for comparing runs.
+Optional estimator tuning is configured under `tuning` in `params.yaml`. It is
+disabled by default; when enabled, it uses earlier rolling windows and freezes
+the selected parameters before the final validation windows. See the
+[forecasting guide](../../docs/forecasting.md#optional-hyperparameter-tuning)
+for the additional history requirements and parameter precedence.
 
 The pipeline uses `dataset_id` and `preparation.time_format` from its parameters
 to fetch the UCI snapshot, records a timestamp audit and reshapes

@@ -11,8 +11,10 @@ from mlforecast import MLForecast
 from pandas.tseries.frequencies import to_offset
 
 from mlkit.config.forecasting import ForecastFeatures
+from mlkit.config.schemas import TuningConfig
 from mlkit.evaluation import evaluate_forecast
 from mlkit.models.factory import create_forecast_model
+from mlkit.training.forecast_tuning import ForecastTuningResult, tune_forecast
 from mlkit.use_cases.forecasting import ForecastingUseCase
 
 
@@ -31,6 +33,7 @@ class ForecastingTrainingResult:
     season_length: int
     series_ids: tuple[str, ...]
     feature_config: dict[str, Any]
+    tuning: ForecastTuningResult | None = None
 
 
 def predict_forecast(
@@ -119,6 +122,7 @@ def train_forecast(
     num_validation_windows: int = 3,
     step_size: int | None = None,
     refit_every: int | None = 1,
+    tuning: TuningConfig | None = None,
 ) -> ForecastingTrainingResult:
     """Evaluate rolling origins and fit a final model on all observations.
 
@@ -135,6 +139,7 @@ def train_forecast(
         num_validation_windows: Number of validation windows.
         step_size: Distance between origins used in validation; defaults to the horizon.
         refit_every: Refit interval in number of windows, or None to fit only once.
+        tuning: Optional forecast hyperparameter optimization settings.
 
     Returns:
         Training result with forecasts and metrics.
@@ -177,11 +182,34 @@ def train_forecast(
             "Insufficient history for lag features and evaluation windows."
         )
 
+    tuning_result = None
+    effective_params = dict(model_params or {})
+    if tuning is not None and tuning.enabled:
+        if tuning.metric != "mae":
+            raise ValueError("Forecast tuning metric must be mae.")
+        first_outer_start = len(times) - h - (num_validation_windows - 1) * step
+        if first_outer_start < required_history + h + (tuning.n_splits - 1) * step:
+            raise ValueError("Insufficient history for forecast tuning windows.")
+        tuning_df = df.loc[df[time_col] <= times[first_outer_start - 1]]
+        tuning_result = tune_forecast(
+            use_case=use_case,
+            df=tuning_df,
+            model_alias=model_alias,
+            model_params=effective_params,
+            features=features,
+            tuning=tuning,
+            random_state=random_state,
+            n_jobs=n_jobs,
+            step_size=step,
+            refit_every=refit_every,
+        )
+        effective_params.update(tuning_result.best_params)
+
     model, config = create_forecast_model(
         use_case,
         model_alias,
         features=features,
-        model_params=model_params,
+        model_params=effective_params,
         random_state=random_state,
         n_jobs=n_jobs,
     )
@@ -300,4 +328,5 @@ def train_forecast(
         season_length=season_length,
         series_ids=series_ids,
         feature_config=feature_config,
+        tuning=tuning_result,
     )

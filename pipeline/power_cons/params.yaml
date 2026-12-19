@@ -16,6 +16,12 @@ training:
   start: "2017-01-01"
   end: "2017-12-30"
 
+tuning:
+  enabled: true
+  n_trials: 32
+  n_splits: 4
+  metric: mae
+
 prediction:
   start: "2017-12-01"
   end: "2017-12-30"

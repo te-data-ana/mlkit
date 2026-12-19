@@ -11,7 +11,7 @@ import yaml
 from dvc.repo import Repo
 from use_cases.power_cons import POWER_CONS_USE_CASE
 
-from mlkit.config.schemas import ForecastConfig
+from mlkit.config.schemas import ForecastConfig, TuningConfig
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data.uci import prepare_uci_forecasting_snapshot
 from mlkit.training.forecasting import predict_forecast, train_forecast
@@ -80,6 +80,7 @@ def test_pipeline_tracks_experiment_settings_and_metrics() -> None:
                     "model",
                     "random_state",
                     "training",
+                    "tuning",
                     "registration",
                     "forecast",
                 },
@@ -91,6 +92,54 @@ def test_pipeline_tracks_experiment_settings_and_metrics() -> None:
             )
             assert expected <= set(dep.params)
         assert "data/power_cons/metrics/forecast.json" in train.cmd
+    config = ForecastConfig.model_validate(params)
+    assert config.tuning.metric == "mae"
+
+
+@pytest.mark.usecase
+@pytest.mark.integration
+def test_tuning_power_forecast_with_configured_transforms() -> None:
+    case = POWER_CONS_USE_CASE
+    config_path = (
+        Path(__file__).resolve().parents[3] / "pipeline/power_cons/params.yaml"
+    )
+    config = ForecastConfig.model_validate(yaml.safe_load(config_path.read_text()))
+    count = config.forecast.min_history + 1 + 4 * case.horizon
+    times = pd.date_range("2020-01-01", periods=count, freq=case.frequency)
+    history = pd.concat(
+        [
+            pd.DataFrame(
+                {
+                    case.series_column: zone,
+                    case.time_column: times,
+                    case.target_column: 100 + i + np.sin(np.arange(count) / 20),
+                }
+            )
+            for i, zone in enumerate(("zone_1", "zone_2"))
+        ],
+        ignore_index=True,
+    )
+    result = train_forecast(
+        use_case=case,
+        df=history,
+        model_alias=config.model.model_alias,
+        model_params=config.model.model_params,
+        n_jobs=config.training.n_jobs,
+        min_history=config.forecast.min_history,
+        season_length=config.forecast.season_length,
+        features=config.forecast.features,
+        num_validation_windows=2,
+        step_size=case.horizon,
+        tuning=TuningConfig(enabled=True, n_trials=1, n_splits=2, metric="mae"),
+    )
+    assert result.tuning is not None
+    assert pd.Timestamp(result.tuning.cutoff) == result.predictions["origin"].min()
+    assert np.isfinite(result.predictions["prediction"]).all()
+    assert result.feature_config["target_transforms"][0]["name"] == "Differences"
+    assert (
+        result.model_config["learning_rate"]
+        == result.tuning.best_params["learning_rate"]
+    )
 
 
 @pytest.mark.usecase

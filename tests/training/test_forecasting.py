@@ -1,14 +1,178 @@
 """Focused tests for forecasting validation, evaluation and persistence."""
 
+from typing import Any
+
 import numpy as np
+import optuna
 import pandas as pd
 import pytest
 from mlforecast import MLForecast
+from mlforecast.auto import AutoMLForecast
 
 from mlkit.config.forecasting import ForecastFeatures
+from mlkit.config.schemas import TuningConfig
 from mlkit.models.factory import create_forecast_model
 from mlkit.training.forecasting import predict_forecast, train_forecast
 from mlkit.use_cases import ForecastingUseCase
+
+
+@pytest.mark.integration
+def test_tuning_configures_rolling_windows_and_mae(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    features = ForecastFeatures.model_validate(
+        {"lags": [1], "target_transforms": [{"name": "LocalStandardScaler"}]}
+    )
+    original_fit = AutoMLForecast.fit
+    captured: dict[str, Any] = {}
+
+    def inspect_fit(self: AutoMLForecast, **kwargs: Any) -> AutoMLForecast:
+        trial = optuna.trial.FixedTrial({})
+        first = self.init_config(trial)
+        second = self.init_config(trial)
+        assert first["target_transforms"][0] is not second["target_transforms"][0]
+        assert first["lags"] == [1]
+        assert self.fit_config(trial) == {"static_features": []}
+        assert self.models["forecast"].model.get_params()["alpha"] == 10
+        captured.update(kwargs)
+        assert kwargs["loss"](
+            pd.DataFrame({"target": [1.0, 3.0], "model": [1.123, 3.456]}),
+            train_df=kwargs["df"],
+        ) == pytest.approx((0.123 + 0.456) / 2)
+        with pytest.raises(ValueError, match="invalid predictions"):
+            kwargs["loss"](
+                pd.DataFrame({"target": [1.0], "model": [np.nan]}),
+                train_df=kwargs["df"],
+            )
+        return original_fit(self, **kwargs)
+
+    monkeypatch.setattr(AutoMLForecast, "fit", inspect_fit)
+    result = train_forecast(
+        use_case=forecast_case,
+        df=history_df,
+        model_alias="ridge",
+        model_params={"alpha": 10},
+        min_history=12,
+        season_length=6,
+        features=features,
+        step_size=2,
+        refit_every=None,
+        random_state=7,
+        tuning=TuningConfig(enabled=True, n_trials=1, n_splits=2, metric="mae"),
+    )
+    assert captured["df"]["time"].max() == result.predictions["origin"].min()
+    assert captured["n_windows"] == 2
+    assert captured["h"] == 6
+    assert captured["num_samples"] == 1
+    assert captured["step_size"] == 2
+    assert captured["refit"] is False
+    assert (captured["id_col"], captured["time_col"], captured["target_col"]) == (
+        "zone",
+        "time",
+        "target",
+    )
+
+
+@pytest.mark.integration
+def test_disabled_tuning_preserves_forecasting_behavior(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    forecast_features: ForecastFeatures,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unexpected_tuning(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("Tuning should not run when disabled.")
+
+    monkeypatch.setattr("mlkit.training.forecasting.tune_forecast", unexpected_tuning)
+    result = train_forecast(
+        use_case=forecast_case,
+        df=history_df,
+        model_alias="linreg",
+        min_history=12,
+        season_length=6,
+        features=forecast_features,
+        tuning=TuningConfig(metric="mae"),
+    )
+    assert result.tuning is None
+    assert len(result.predictions) == 3 * 18
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("step_size", [2, 8])
+def test_tuning_excludes_outer_windows_and_freezes_parameters(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    step_size: int,
+) -> None:
+    features = ForecastFeatures.model_validate(
+        {
+            "lags": [1, 6],
+            "date_features": ["hour"],
+            "target_transforms": [{"name": "LocalStandardScaler"}],
+        }
+    )
+    kwargs = {
+        "model_alias": "ridge",
+        "model_params": {"alpha": 10000.0},
+        "min_history": 12,
+        "season_length": 6,
+        "features": features,
+        "num_validation_windows": 3,
+        "step_size": step_size,
+        "random_state": 7,
+        "tuning": TuningConfig(enabled=True, n_trials=2, n_splits=2, metric="mae"),
+    }
+    result = train_forecast(use_case=forecast_case, df=history_df, **kwargs)
+    first_origin = result.predictions["origin"].min()
+    assert result.tuning is not None
+    assert pd.Timestamp(result.tuning.cutoff) == first_origin
+    assert result.tuning.metric == "mae"
+    assert np.isfinite(result.tuning.best_score)
+    assert result.model_config["alpha"] == result.tuning.best_params["alpha"]
+    assert result.model_config["alpha"] != 10000.0
+    assert (
+        result.model.models_["forecast"].get_params()["alpha"]
+        == result.model_config["alpha"]
+    )
+    assert result.cutoff == history_df["time"].max()
+    assert (
+        result.feature_config["target_transforms"][0]["name"] == "LocalStandardScaler"
+    )
+
+    changed = history_df.copy()
+    changed.loc[changed["time"] > first_origin, "target"] += 5000
+    other = train_forecast(use_case=forecast_case, df=changed, **kwargs)
+    assert other.tuning == result.tuning
+    left = result.predictions.query("origin == @first_origin")
+    right = other.predictions.query("origin == @first_origin")
+    np.testing.assert_allclose(left["prediction"], right["prediction"])
+    np.testing.assert_allclose(left["baseline"], right["baseline"])
+
+
+@pytest.mark.integration
+def test_tuning_rejects_missing_space_and_insufficient_history(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    forecast_features: ForecastFeatures,
+) -> None:
+    kwargs = {
+        "min_history": 12,
+        "season_length": 6,
+        "features": forecast_features,
+        "tuning": TuningConfig(enabled=True, n_trials=1, n_splits=2, metric="mae"),
+    }
+    with pytest.raises(ValueError, match="does not define an Optuna search space"):
+        train_forecast(
+            use_case=forecast_case,
+            df=history_df,
+            model_alias="linreg",
+            **kwargs,
+        )
+    short = history_df.groupby("zone").head(35)
+    with pytest.raises(ValueError, match="Insufficient history for forecast tuning"):
+        train_forecast(use_case=forecast_case, df=short, model_alias="ridge", **kwargs)
 
 
 @pytest.mark.integration

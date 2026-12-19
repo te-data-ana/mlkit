@@ -47,6 +47,7 @@ stages:
           - model
           - random_state
           - training
+          - tuning
           - registration
           - forecast
     outs:

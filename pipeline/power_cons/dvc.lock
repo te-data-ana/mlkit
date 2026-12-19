@@ -11,9 +11,9 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 244e645cf283ec2d9d618c5780387d8e.dir
-      size: 514656
-      nfiles: 67
+      md5: c80e1042761b8ad9b5a28961e6985e73.dir
+      size: 530543
+      nfiles: 68
     - path: use_cases/pyproject.toml
       hash: md5
       md5: cdefd26eabf353deb5eb7128a7c1a9a0
@@ -36,7 +36,7 @@ stages:
     outs:
     - path: data/power_cons/prepared
       hash: md5
-      md5: 9702167c945e0e14af1b280f810b7a19.dir
+      md5: f6f9bf6ec217df5a0d080cb8316d4a8c.dir
       size: 2177544
       nfiles: 12
     - path: data/power_cons/prepared.audit.json
@@ -56,7 +56,7 @@ stages:
     deps:
     - path: data/power_cons/prepared
       hash: md5
-      md5: 9702167c945e0e14af1b280f810b7a19.dir
+      md5: f6f9bf6ec217df5a0d080cb8316d4a8c.dir
       size: 2177544
       nfiles: 12
     - path: data/power_cons/prepared.audit.json
@@ -69,9 +69,9 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 244e645cf283ec2d9d618c5780387d8e.dir
-      size: 514656
-      nfiles: 67
+      md5: c80e1042761b8ad9b5a28961e6985e73.dir
+      size: 530543
+      nfiles: 68
     - path: use_cases/src/use_cases/power_cons
       hash: md5
       md5: f111a1d87d14b5b6423f18ffb7a056e5.dir
@@ -142,16 +142,21 @@ stages:
           n_jobs: 1
           start: '2017-01-01'
           end: '2017-12-30'
+        tuning:
+          enabled: true
+          n_trials: 32
+          n_splits: 4
+          metric: mae
         use_case: power_cons
     outs:
     - path: data/power_cons/manifests/forecast.json
       hash: md5
-      md5: c0de0fc4656fa71ef8113df33e90a936
+      md5: e7460a3c781e27776bd65e1f5851cfbe
       size: 585
     - path: data/power_cons/metrics/forecast.json
       hash: md5
-      md5: da20938205d3f84908eb87859bce085a
-      size: 330
+      md5: cd7a4ea28e5b119750697bb85803e111
+      size: 329
   predict:
     cmd: uv run mlkit forecast-predict --use-case power_cons --dataset-name
       power_cons/prepared --start '2017-12-01' --end '2017-12-30' --manifest
@@ -160,11 +165,11 @@ stages:
     deps:
     - path: data/power_cons/manifests/forecast.json
       hash: md5
-      md5: c0de0fc4656fa71ef8113df33e90a936
+      md5: e7460a3c781e27776bd65e1f5851cfbe
       size: 585
     - path: data/power_cons/prepared
       hash: md5
-      md5: 9702167c945e0e14af1b280f810b7a19.dir
+      md5: f6f9bf6ec217df5a0d080cb8316d4a8c.dir
       size: 2177544
       nfiles: 12
     - path: pyproject.toml
@@ -173,9 +178,9 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 244e645cf283ec2d9d618c5780387d8e.dir
-      size: 514656
-      nfiles: 67
+      md5: c80e1042761b8ad9b5a28961e6985e73.dir
+      size: 530543
+      nfiles: 68
     - path: use_cases/src/use_cases/power_cons
       hash: md5
       md5: f111a1d87d14b5b6423f18ffb7a056e5.dir
@@ -194,5 +199,5 @@ stages:
     outs:
     - path: data/power_cons/predictions/forecast.parquet
       hash: md5
-      md5: e872f0a0dcd20dbcfbd56ce5c8a5032e
-      size: 7550
+      md5: 070a11778712f34e7c4f961924003b39
+      size: 7526
