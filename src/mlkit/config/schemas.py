@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from datetime import date
 from math import isfinite
-from typing import Any
+from typing import Any, Literal
 
 import pandas as pd
 from pydantic import (
@@ -41,6 +41,32 @@ class ForecastModelConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     model_alias: str = Field(min_length=1)
     model_params: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("model_params")
+    @classmethod
+    def validate_model_seed(cls, value: dict[str, Any]) -> dict[str, Any]:
+        """Require model randomness to be configured through seeds.model."""
+        if "random_state" in value:
+            raise ValueError(
+                "Set model randomness using seeds.model, not model_params.random_state."
+            )
+        return value
+
+
+class ForecastSeedOverrides(BaseModel):
+    """Optional independent forecast training and model seeds."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    training: StrictInt | Literal["inherit"] = "inherit"
+    model: StrictInt | Literal["inherit"] = "inherit"
+
+    @field_validator("training", "model")
+    @classmethod
+    def validate_component_seed(
+        cls, value: int | Literal["inherit"]
+    ) -> int | Literal["inherit"]:
+        """Validate explicit component seeds."""
+        return value if value == "inherit" else validate_seed(value)
 
 
 class ForecastWindowConfig(BaseModel):
@@ -132,7 +158,8 @@ class ForecastConfig(BaseModel):
     use_case: str = Field(min_length=1)
     dataset_id: PositiveInt | None = None
     preparation: ForecastPreparationConfig | None = None
-    random_state: int = 42
+    random_state: StrictInt = 42
+    seeds: ForecastSeedOverrides = Field(default_factory=ForecastSeedOverrides)
     model: ForecastModelConfig
     training: ForecastTrainingConfig = Field(default_factory=ForecastTrainingConfig)
     prediction: ForecastWindowConfig = Field(default_factory=ForecastWindowConfig)
@@ -141,6 +168,12 @@ class ForecastConfig(BaseModel):
     )
     forecast: ForecastSettings
     tuning: TuningConfig = Field(default_factory=lambda: TuningConfig(metric="mae"))
+
+    @field_validator("random_state")
+    @classmethod
+    def validate_random_state(cls, value: int) -> int:
+        """Validate the root random seed."""
+        return validate_seed(value)
 
     @field_validator("tuning", mode="before")
     @classmethod

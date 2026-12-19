@@ -71,6 +71,9 @@ uses the root seed. Temporal splits and temporal cross-validation do not use
 a split seed. See [training](../src/mlkit/training/README.md#seeds-and-parallelism)
 for precedence and reproducibility limits.
 
+Forecasting supports `seeds.training` and `seeds.model`. See the
+[forecasting guide](../docs/forecasting.md).
+
 Pipeline and parameter files are added to Git so DVC can include them in
 its experiment workspace. To run another named **DVC experiment**, for
 instance to tune another model with enabled registration, execute:

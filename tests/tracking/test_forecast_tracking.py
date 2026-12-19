@@ -49,6 +49,8 @@ def test_mlflow_forecast_roundtrip(
         min_history=12,
         season_length=6,
         features=features,
+        training_random_state=11,
+        model_random_state=31,
     )
     data = history_df.loc[history_df["time"] <= result.cutoff]
     config = tmp_path / "config.yaml"
@@ -68,6 +70,10 @@ def test_mlflow_forecast_roundtrip(
     mlflow.set_tracking_uri(tracking_uri)
     manifest = ForecastingManifest.read(path)
     client = mlflow.MlflowClient()
+    params = client.get_run(manifest.run.run_id).data.params
+    assert params["training_random_state"] == "11"
+    assert params["model_random_state"] == "31"
+    assert "random_state" not in result.model_config
     forecast_artifacts = client.list_artifacts(manifest.run.run_id, "forecast")
     forecast_paths = {artifact.path for artifact in forecast_artifacts}
     assert "forecast/window_metrics.json" in forecast_paths
@@ -383,13 +389,14 @@ def test_log_forecast_shap_records_failure_without_raising(
         min_history=12,
         season_length=6,
         features=forecast_features,
+        training_random_state=17,
     )
     caplog.set_level(logging.ERROR, logger="mlkit.tracking.forecasting")
     with (
         patch(
             "mlkit.tracking.forecasting.shap_beeswarm_regressor",
             side_effect=ValueError("cannot explain estimator"),
-        ),
+        ) as explain,
         patch("mlkit.tracking.forecasting.mlflow.set_tag") as set_tag,
         patch("mlkit.tracking.forecasting.mlflow.log_dict") as log_dict,
     ):
@@ -399,6 +406,7 @@ def test_log_forecast_shap_records_failure_without_raising(
             use_case=forecast_case,
         )
 
+    assert explain.call_args.kwargs["random_state"] == 17
     set_tag.assert_called_once_with("forecast_shap_status", "failed")
     log_dict.assert_called_once_with(
         {"failed": ["one-step estimator"]},

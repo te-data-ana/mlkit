@@ -230,7 +230,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     train_parser.add_argument(
         "--model_random_state",
         type=lambda value: "inherit" if value == "inherit" else parse_seed(value),
-        help="Classifier seed override, or 'inherit'.",
+        help="Estimator seed override, or 'inherit'.",
     )
     train_parser.add_argument(
         "--calibration_method",
@@ -619,6 +619,21 @@ def main(argv: Sequence[str] | None = None) -> None:
     forecast_train.add_argument(
         "--metrics", type=Path, help="Optional output path for aggregate metrics JSON."
     )
+    forecast_train.add_argument(
+        "--random_state",
+        type=parse_seed,
+        help="Root random seed overriding the config.",
+    )
+    forecast_train.add_argument(
+        "--training_random_state",
+        type=lambda value: "inherit" if value == "inherit" else parse_seed(value),
+        help="Tuning and SHAP seed override, or 'inherit'.",
+    )
+    forecast_train.add_argument(
+        "--model_random_state",
+        type=lambda value: "inherit" if value == "inherit" else parse_seed(value),
+        help="Estimator seed override, or 'inherit'.",
+    )
 
     forecast_predict = subparsers.add_parser(
         "forecast-predict", help="Predict using an exact logged forecast model."
@@ -685,6 +700,9 @@ def main(argv: Sequence[str] | None = None) -> None:
             dataset_name=args.dataset_name,
             manifest_path=args.manifest,
             metrics_path=args.metrics,
+            random_state=args.random_state,
+            training_random_state=args.training_random_state,
+            model_random_state=args.model_random_state,
         )
         return
 

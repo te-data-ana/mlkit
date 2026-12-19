@@ -31,6 +31,67 @@ def test_forecast_config_rejects_unknown_fields() -> None:
         )
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("seeds", "overrides", "expected"),
+    [
+        ({}, {}, (42, 42)),
+        ({"training": 11, "model": 12}, {"random_state": 13}, (11, 12)),
+        (
+            {"training": 11, "model": 12},
+            {
+                "random_state": 13,
+                "training_random_state": "inherit",
+                "model_random_state": "inherit",
+            },
+            (13, 13),
+        ),
+        ({"model": 12}, {"training_random_state": 0}, (0, 12)),
+    ],
+)
+def test_forecast_job_seed_precedence(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    seeds: dict,
+    overrides: dict,
+    expected: tuple[int, int],
+) -> None:
+    monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
+    monkeypatch.setattr(
+        "mlkit.train.get_forecasting_use_case", lambda name: forecast_case
+    )
+    monkeypatch.setattr(
+        "mlkit.train.read_forecast_history", lambda **kwargs: history_df
+    )
+    monkeypatch.setattr("mlkit.train.log_forecast", lambda **kwargs: None)
+    config = tmp_path / "config.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "use_case": "sample",
+                "seeds": seeds,
+                "model": {"model_alias": "linreg"},
+                "forecast": {
+                    "min_history": 12,
+                    "season_length": 6,
+                    "features": {"lags": [1]},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    result = train_forecasting_job(
+        config_path=config,
+        dataset_name="history",
+        manifest_path=tmp_path / "manifest.json",
+        **overrides,
+    )
+    assert (result.training_seed, result.model_seed) == expected
+
+
 @pytest.mark.integration
 def test_tuned_forecast_job_tracks_and_loads_final_model(
     tmp_path: Path,
@@ -54,6 +115,8 @@ def test_tuned_forecast_job_tracks_and_loads_final_model(
         yaml.safe_dump(
             {
                 "use_case": "sample",
+                "random_state": 10,
+                "seeds": {"training": 11, "model": 12},
                 "model": {"model_alias": "ridge", "model_params": {"alpha": 999}},
                 "tuning": {"enabled": True, "n_trials": 1, "n_splits": 2},
                 "forecast": {
@@ -76,14 +139,22 @@ def test_tuned_forecast_job_tracks_and_loads_final_model(
         config_path=config,
         dataset_name="history",
         manifest_path=manifest_path,
+        random_state=13,
+        training_random_state="inherit",
+        model_random_state=0,
     )
     assert result.tuning is not None
+    assert (result.training_seed, result.model_seed) == (13, 0)
     manifest = ForecastingManifest.read(manifest_path)
     recorded = mlflow.artifacts.load_dict(
         f"runs:/{manifest.run.run_id}/forecast/tuning.json"
     )
     assert recorded == asdict(result.tuning)
     assert recorded["best_params"]["alpha"] == result.model_config["alpha"]
+    assert (recorded["random_state"], recorded["model_random_state"]) == (13, 0)
+    params = mlflow.MlflowClient().get_run(manifest.run.run_id).data.params
+    assert params["training_random_state"] == "13"
+    assert params["model_random_state"] == "0"
     assert "validation_prediction_mae" in result.metrics
     assert (
         not load_forecast_model(use_case=forecast_case, manifest=manifest)

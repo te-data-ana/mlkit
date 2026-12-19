@@ -14,6 +14,7 @@ from threadpoolctl import threadpool_limits
 
 from mlkit.config.forecasting import ForecastFeatures
 from mlkit.config.schemas import TuningConfig
+from mlkit.config.seeds import resolve_seed
 from mlkit.evaluation import evaluate_forecast
 from mlkit.models.catalog import MODEL_CATALOG
 from mlkit.models.factory import create_forecast_model
@@ -36,6 +37,8 @@ class ForecastingTrainingResult:
     season_length: int
     series_ids: tuple[str, ...]
     feature_config: dict[str, Any]
+    training_seed: int
+    model_seed: int
     tuning: ForecastTuningResult | None = None
 
 
@@ -121,6 +124,8 @@ def train_forecast(
     features: ForecastFeatures,
     model_params: Mapping[str, Any] | None = None,
     random_state: int = 42,
+    training_random_state: int | None = None,
+    model_random_state: int | None = None,
     n_jobs: int = 1,
     num_validation_windows: int = 3,
     step_size: int | None = None,
@@ -137,7 +142,9 @@ def train_forecast(
         season_length: Seasonal period for the baseline and MASE.
         features: Feature and target transform configuration.
         model_params: Model parameters.
-        random_state: Seed.
+        random_state: Root seed inherited by unspecified component seeds.
+        training_random_state: Optional tuning and SHAP seed.
+        model_random_state: Optional estimator seed.
         n_jobs: Total CPU job budget for tuning, estimators and feature computation.
         num_validation_windows: Number of validation windows.
         step_size: Distance between origins used in validation; defaults to the horizon.
@@ -153,6 +160,12 @@ def train_forecast(
         ValueError: If ``n_jobs`` is not a positive integer or -1.
         ValueError: If forecast fails or returns invalid series or timestamps.
     """
+    training_seed = resolve_seed(random_state, training_random_state)
+    model_seed = resolve_seed(random_state, model_random_state)
+    if model_params is not None and "random_state" in model_params:
+        raise ValueError(
+            "Set model randomness using seeds.model, not model_params.random_state."
+        )
     if type(n_jobs) is not int or n_jobs == 0 or n_jobs < -1:
         raise ValueError("n_jobs must be a positive integer or -1.")
     effective_jobs = effective_n_jobs(n_jobs)
@@ -205,7 +218,8 @@ def train_forecast(
             model_params=effective_params,
             features=features,
             tuning=tuning,
-            random_state=random_state,
+            random_state=training_seed,
+            model_random_state=model_seed,
             n_jobs=n_jobs,
             step_size=step,
             refit_every=refit_every,
@@ -217,7 +231,7 @@ def train_forecast(
         model_alias,
         features=features,
         model_params=effective_params,
-        random_state=random_state,
+        random_state=model_seed,
         n_jobs=n_jobs,
         num_threads=effective_jobs,
     )
@@ -344,5 +358,7 @@ def train_forecast(
         season_length=season_length,
         series_ids=series_ids,
         feature_config=feature_config,
+        training_seed=training_seed,
+        model_seed=model_seed,
         tuning=tuning_result,
     )

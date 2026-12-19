@@ -29,11 +29,18 @@ def test_tuning_configures_rolling_windows_and_mae(
     original_fit = AutoMLForecast.fit
     captured: dict[str, Any] = {}
     created_model_jobs: list[int] = []
+    created_model_seeds: list[int] = []
     original_create_model = forecast_tuning.create_model
+    original_sampler = optuna.samplers.TPESampler
 
     def inspect_create_model(**kwargs: Any) -> Any:
         created_model_jobs.append(kwargs["n_jobs"])
+        created_model_seeds.append(kwargs["random_state"])
         return original_create_model(**kwargs)
+
+    def inspect_sampler(**kwargs: Any) -> optuna.samplers.TPESampler:
+        captured["sampler_seed"] = kwargs["seed"]
+        return original_sampler(**kwargs)
 
     def inspect_fit(self: AutoMLForecast, **kwargs: Any) -> AutoMLForecast:
         trial = optuna.trial.FixedTrial({})
@@ -58,6 +65,7 @@ def test_tuning_configures_rolling_windows_and_mae(
 
     monkeypatch.setattr(AutoMLForecast, "fit", inspect_fit)
     monkeypatch.setattr(forecast_tuning, "create_model", inspect_create_model)
+    monkeypatch.setattr(optuna.samplers, "TPESampler", inspect_sampler)
     result = train_forecast(
         use_case=forecast_case,
         df=history_df,
@@ -69,6 +77,8 @@ def test_tuning_configures_rolling_windows_and_mae(
         step_size=2,
         refit_every=None,
         random_state=7,
+        training_random_state=13,
+        model_random_state=31,
         n_jobs=2,
         tuning=TuningConfig(enabled=True, n_trials=1, n_splits=2, metric="mae"),
     )
@@ -79,6 +89,11 @@ def test_tuning_configures_rolling_windows_and_mae(
     assert captured["optimize_kwargs"] == {"n_jobs": 2}
     assert captured["feature_threads"] == 1
     assert created_model_jobs == [1]
+    assert created_model_seeds == [31]
+    assert captured["sampler_seed"] == 13
+    assert result.model.models_["forecast"].get_params()["random_state"] == 31
+    assert result.tuning is not None
+    assert (result.tuning.random_state, result.tuning.model_random_state) == (13, 31)
     assert captured["step_size"] == 2
     assert captured["refit"] is False
     assert (captured["id_col"], captured["time_col"], captured["target_col"]) == (
@@ -105,6 +120,34 @@ def test_train_forecast_rejects_invalid_job_budgets(
             season_length=6,
             features=forecast_features,
             n_jobs=n_jobs,
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"random_state": True},
+        {"training_random_state": -1},
+        {"model_random_state": 2**32},
+        {"model_params": {"random_state": 7}},
+    ],
+)
+def test_train_forecast_rejects_invalid_seeds(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    forecast_features: ForecastFeatures,
+    options: dict,
+) -> None:
+    with pytest.raises(ValueError):
+        train_forecast(
+            use_case=forecast_case,
+            df=history_df,
+            model_alias="ridge",
+            min_history=12,
+            season_length=6,
+            features=forecast_features,
+            **options,
         )
 
 

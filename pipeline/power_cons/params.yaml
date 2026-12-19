@@ -2,6 +2,10 @@ use_case: power_cons
 dataset_id: 849
 random_state: 42
 
+seeds:
+  training: inherit
+  model: inherit
+
 preparation:
   time_format: "%m/%d/%Y %H:%M"
 

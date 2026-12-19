@@ -73,13 +73,21 @@ Create a strict YAML configuration:
 ```yaml
 use_case: demand
 random_state: 42
+
+seeds:
+  training: inherit
+  model: inherit
+
 model:
   model_alias: linreg
   model_params: {}
+
 training:
   n_jobs: 1
+
 registration:
   enabled: false
+
 forecast:
   min_history: 29
   season_length: 24
@@ -136,6 +144,15 @@ uv run mlkit forecast-train \
   --manifest forecast.json
 ```
 
+`random_state` is the root seed. `seeds.training` controls the Optuna sampler
+and SHAP sampling; `seeds.model` controls estimators that support
+`random_state`. Each defaults to `inherit`, or accepts an integer from 0 to
+4294967295. Set model randomness with `seeds.model`, not
+`model.model_params.random_state`. The optional `--random_state`,
+`--training_random_state`, and `--model_random_state` flags override YAML.
+For component flags, `inherit` clears a YAML override and follows the effective
+root.
+
 ```bash
 uv run mlkit forecast-predict \
   --use-case demand \
@@ -172,10 +189,12 @@ metric. `n_trials` defaults to 50 and `n_splits` to 4. Each trial uses the
 catalog's regression search space and the configured forecast features. Sampled
 parameters override `model.model_params` for searched keys; other model
 parameters remain fixed. A model without a catalog search space cannot be tuned.
-The configured random state seeds both the estimator and Optuna sampler, and
-`training.n_jobs` is the total CPU job budget. During tuning, trials use the
-budget for Optuna-level parallelism; each trial keeps estimator and feature
-computation threads at one to avoid nested oversubscription.
+The training seed controls the Optuna sampler and the model seed controls the
+trial estimator. `training.n_jobs` is the total CPU job budget. During tuning,
+trials use the budget for Optuna-level parallelism; each trial keeps estimator
+and feature computation threads at one to avoid nested oversubscription.
+Parallel trials may be nondeterministic even with fixed seeds, and results can
+also differ across environments.
 
 Tuning uses rolling windows entirely before the first evaluation window, with
 the configured horizon, step size and refit cadence. It minimizes unrounded MAE
@@ -220,9 +239,12 @@ forecast and the seasonal-naive baseline. The dashed line marks the origin;
 overlapping windows remain separate. Figure failures are logged as warnings and
 do not prevent the remaining figures or model from being logged. Raw evaluation
 predictions remain available in the training result but are not logged as a CSV.
-MLflow also records prepared-data provenance and an optional preparation audit.
+MLflow also records both effective seeds, prepared-data provenance and an
+optional preparation audit. A recorded model seed is only applied when the
+estimator supports `random_state`.
 When tuning is enabled, `forecast/tuning.json` records its selected parameters,
-best MAE, trial and window counts, seed and final tuning timestamp.
+best MAE, trial and window counts, sampler and model seeds, and final tuning
+timestamp.
 
 The run also logs `forecast/shap/one_step_estimator.png`, a bounded SHAP
 beeswarm for the final fitted one-step regressor using MLForecast-generated

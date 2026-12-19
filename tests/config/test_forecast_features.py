@@ -131,6 +131,53 @@ def test_forecast_tuning_defaults_and_validation() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    ("seeds", "expected"),
+    [
+        ({}, ("inherit", "inherit")),
+        ({"training": 0, "model": 2**32 - 1}, (0, 2**32 - 1)),
+        ({"training": "inherit", "model": 7}, ("inherit", 7)),
+    ],
+)
+def test_forecast_seed_overrides(seeds: dict, expected: tuple) -> None:
+    config = ForecastConfig.model_validate(
+        {
+            "use_case": "sample",
+            "model": {"model_alias": "ridge"},
+            "forecast": {"min_history": 3, "season_length": 3, "features": {}},
+            "seeds": seeds,
+        }
+    )
+    assert (config.seeds.training, config.seeds.model) == expected
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        {"random_state": True},
+        {"random_state": -1},
+        {"random_state": 2**32},
+        {"seeds": {"training": True}},
+        {"seeds": {"training": -1}},
+        {"seeds": {"model": 2**32}},
+        {"seeds": {"model": "42"}},
+        {"seeds": {"model": None}},
+        {"seeds": {"split": "inherit"}},
+        {"model": {"model_alias": "ridge", "model_params": {"random_state": 1}}},
+    ],
+)
+def test_forecast_seed_validation(invalid: dict) -> None:
+    config = {
+        "use_case": "sample",
+        "model": {"model_alias": "ridge"},
+        "forecast": {"min_history": 3, "season_length": 3, "features": {}},
+    }
+    with pytest.raises(ValidationError):
+        ForecastConfig.model_validate(config | invalid)
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("n_jobs", [0, -2, True, 1.5])
 def test_forecast_training_rejects_invalid_job_budgets(n_jobs: object) -> None:
     config = {

@@ -163,6 +163,9 @@ precedence. `inherit` clears a component override. Seeds are integers from
 records effective *training* and applicable *model* seeds. Identical
 seeds do not guarantee identical results across environments, and *parallel
 `Optuna` trials may be nondeterministic*.
+Forecasting uses the training seed for Optuna and SHAP sampling and the model
+seed for estimators that support `random_state`.. See the
+[forecasting guide](../../../docs/forecasting.md) for its configuration and CLI.
 
 `training.n_jobs` or `--n_jobs` controls the *CPU job budget*: positive integers
 or `-1` for all available CPUs; the library default is `1`. **Parallelism is

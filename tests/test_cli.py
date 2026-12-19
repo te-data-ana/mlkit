@@ -88,11 +88,20 @@ def test_package_main_dispatches_train_command(monkeypatch) -> None:
                 "manifest.json",
                 "--metrics",
                 "metrics.json",
+                "--random_state",
+                "19",
+                "--training_random_state",
+                "inherit",
+                "--model_random_state",
+                "0",
             ],
             {
                 "config_path": Path("config.yaml"),
                 "dataset_name": "prepared",
                 "manifest_path": Path("manifest.json"),
+                "random_state": 19,
+                "training_random_state": "inherit",
+                "model_random_state": 0,
             },
         ),
         (
@@ -135,6 +144,30 @@ def test_forecast_cli_dispatch(
         callback.assert_called_once_with(**expected, metrics_path=Path("metrics.json"))
     else:
         callback.assert_called_once_with(**expected, start=None, end=None)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "flag", ["--random_state", "--training_random_state", "--model_random_state"]
+)
+def test_forecast_cli_rejects_invalid_seeds(flag: str) -> None:
+    import mlkit
+
+    with pytest.raises(SystemExit) as exc:
+        mlkit.main(
+            [
+                "forecast-train",
+                "--config",
+                "config.yaml",
+                "--dataset-name",
+                "prepared",
+                "--manifest",
+                "manifest.json",
+                flag,
+                "-1",
+            ]
+        )
+    assert exc.value.code == 2
 
 
 @pytest.mark.unit

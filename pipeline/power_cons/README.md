@@ -44,6 +44,9 @@ uv run dvc exp show
 `RollingMean.0` identifies the first transform group. DVC tracks the training
 parameters and aggregate metrics; MLflow records the full configuration,
 expanded features and detailed evaluation for comparing runs.
+`seeds.training` and `seeds.model` inherit the root `random_state` by default;
+set either independently to vary tuning and SHAP sampling or estimator
+randomness.
 Optional estimator tuning is configured under `tuning` in `params.yaml`. It is
 disabled by default; when enabled, it uses earlier rolling windows and freezes
 the selected parameters before the final validation windows. See the

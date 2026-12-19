@@ -231,7 +231,7 @@ def _log_forecast_shap(
             max_background=25,
             max_samples=25,
             max_display=10,
-            random_state=42,
+            random_state=result.training_seed,
         )
         plots.append(plot)
         mlflow.log_figure(
@@ -369,6 +369,12 @@ def log_forecast(
         )
         mlflow.set_tags(tags={"task": "forecasting", "use_case_name": use_case.name})
         mlflow.log_params(params=result.model_config)
+        mlflow.log_params(
+            {
+                "training_random_state": result.training_seed,
+                "model_random_state": result.model_seed,
+            }
+        )
         feature_json = json.dumps(
             result.feature_config,
             sort_keys=True,

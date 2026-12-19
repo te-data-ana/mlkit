@@ -16,6 +16,42 @@ from mlkit.data.storage import write_parquet_dataset
 
 @pytest.mark.dvc
 @pytest.mark.integration
+def test_dvc_tracks_forecast_seed_overrides(tmp_path: Path) -> None:
+    def run(*args: str) -> str:
+        return subprocess.run(
+            args, cwd=tmp_path, check=True, capture_output=True, text=True
+        ).stdout
+
+    run("dvc", "init", "--no-scm", "-q")
+    params = {
+        "random_state": 42,
+        "seeds": {"training": "inherit", "model": "inherit"},
+    }
+    params_path = tmp_path / "params.yaml"
+    params_path.write_text(yaml.safe_dump(params), encoding="utf-8")
+    (tmp_path / "dvc.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "stages": {
+                    "train": {
+                        "cmd": f"{sys.executable} -c \"print('trained')\"",
+                        "params": ["random_state", "seeds.training", "seeds.model"],
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    run("dvc", "repro", "train")
+    for key in ("training", "model"):
+        params["seeds"][key] = 17
+        params_path.write_text(yaml.safe_dump(params), encoding="utf-8")
+        assert "train" in json.loads(run("dvc", "status", "--json"))
+        run("dvc", "repro", "train")
+
+
+@pytest.mark.dvc
+@pytest.mark.integration
 def test_dvc_tracks_forecast_preparation_parameters(tmp_path: Path) -> None:
     def run(*args: str) -> str:
         return subprocess.run(

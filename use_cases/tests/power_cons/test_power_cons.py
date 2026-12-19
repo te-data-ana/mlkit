@@ -79,6 +79,8 @@ def test_pipeline_tracks_experiment_settings_and_metrics() -> None:
                     "use_case",
                     "model",
                     "random_state",
+                    "seeds.training",
+                    "seeds.model",
                     "training",
                     "tuning",
                     "registration",

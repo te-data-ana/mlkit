@@ -460,6 +460,9 @@ def train_forecasting_job(
     manifest_path: Path,
     *,
     metrics_path: Path | None = None,
+    random_state: int | None = None,
+    training_random_state: int | Literal["inherit"] | None = None,
+    model_random_state: int | Literal["inherit"] | None = None,
 ) -> ForecastingTrainingResult:
     """Train and log a forecast using a strict dedicated YAML configuration.
 
@@ -469,6 +472,9 @@ def train_forecasting_job(
         dataset_name: Name of the month-partitioned prepared dataset.
         manifest_path: Path to manifest file.
         metrics_path: Optional output path for aggregate evaluation metrics.
+        random_state: Optional root seed overriding the configuration.
+        training_random_state: Tuning and SHAP seed override or ``inherit``.
+        model_random_state: Estimator seed override or ``inherit``.
 
     Returns:
         Fitted forecast and evaluation result.
@@ -482,6 +488,15 @@ def train_forecasting_job(
 
     config = ForecastConfig.model_validate(
         yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    )
+    root_seed = config.random_state if random_state is None else random_state
+    training_seed = (
+        config.seeds.training
+        if training_random_state is None
+        else training_random_state
+    )
+    model_seed = (
+        config.seeds.model if model_random_state is None else model_random_state
     )
     use_case = get_forecasting_use_case(name=config.use_case)
     df = read_forecast_history(
@@ -499,7 +514,9 @@ def train_forecasting_job(
         season_length=config.forecast.season_length,
         features=config.forecast.features,
         model_params=config.model.model_params,
-        random_state=config.random_state,
+        random_state=root_seed,
+        training_random_state=None if training_seed == "inherit" else training_seed,
+        model_random_state=None if model_seed == "inherit" else model_seed,
         n_jobs=config.training.n_jobs,
         num_validation_windows=config.forecast.num_validation_windows,
         step_size=config.forecast.step_size,

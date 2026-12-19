@@ -14,6 +14,7 @@ from threadpoolctl import threadpool_limits
 
 from mlkit.config.forecasting import ForecastFeatures
 from mlkit.config.schemas import TuningConfig
+from mlkit.config.seeds import resolve_seed
 from mlkit.models.catalog import MODEL_CATALOG
 from mlkit.models.factory import create_model
 from mlkit.training.tuning import _suggest_parameters
@@ -32,6 +33,7 @@ class ForecastTuningResult:
     n_trials: int
     n_splits: int
     random_state: int
+    model_random_state: int
     cutoff: str
 
 
@@ -47,6 +49,7 @@ def tune_forecast(
     n_jobs: int,
     step_size: int,
     refit_every: int | None,
+    model_random_state: int | None = None,
 ) -> ForecastTuningResult:
     """Select regression parameters using rolling windows on earlier history.
 
@@ -57,10 +60,11 @@ def tune_forecast(
         model_params: Fixed estimator parameters.
         features: Forecast feature configuration.
         tuning: Tuning settings.
-        random_state: Estimator and sampler seed.
+        random_state: Sampler seed and default estimator seed.
         n_jobs: Total CPU job budget for parallel trials.
         step_size: Distance between tuning origins.
         refit_every: Refit interval, or None to fit only at the first origin.
+        model_random_state: Optional independent estimator seed.
 
     Returns:
         Selected parameters and optimization metadata.
@@ -68,6 +72,7 @@ def tune_forecast(
     Raises:
         ValueError: If the model or objective is unsupported or scores are invalid.
     """
+    model_seed = resolve_seed(random_state, model_random_state)
     if type(n_jobs) is not int or n_jobs == 0 or n_jobs < -1:
         raise ValueError("n_jobs must be a positive integer or -1.")
     effective_jobs = effective_n_jobs(n_jobs)
@@ -86,7 +91,7 @@ def tune_forecast(
         task="regression",
         model_alias=model_alias,
         model_params=model_params,
-        random_state=random_state,
+        random_state=model_seed,
         n_jobs=1,
     )
 
@@ -154,6 +159,7 @@ def tune_forecast(
         n_trials=tuning.n_trials,
         n_splits=tuning.n_splits,
         random_state=random_state,
+        model_random_state=model_seed,
         cutoff=pd.Timestamp(df[use_case.time_column].max()).isoformat(),
     )
     logger.info(
