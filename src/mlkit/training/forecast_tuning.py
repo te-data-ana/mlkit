@@ -8,7 +8,9 @@ from typing import Any
 import numpy as np
 import optuna
 import pandas as pd
+from joblib import effective_n_jobs
 from mlforecast.auto import AutoMLForecast, AutoModel
+from threadpoolctl import threadpool_limits
 
 from mlkit.config.forecasting import ForecastFeatures
 from mlkit.config.schemas import TuningConfig
@@ -56,7 +58,7 @@ def tune_forecast(
         features: Forecast feature configuration.
         tuning: Tuning settings.
         random_state: Estimator and sampler seed.
-        n_jobs: Estimator job count.
+        n_jobs: Total CPU job budget for parallel trials.
         step_size: Distance between tuning origins.
         refit_every: Refit interval, or None to fit only at the first origin.
 
@@ -66,6 +68,9 @@ def tune_forecast(
     Raises:
         ValueError: If the model or objective is unsupported or scores are invalid.
     """
+    if type(n_jobs) is not int or n_jobs == 0 or n_jobs < -1:
+        raise ValueError("n_jobs must be a positive integer or -1.")
+    effective_jobs = effective_n_jobs(n_jobs)
     if tuning.metric != "mae":
         raise ValueError("Forecast tuning metric must be mae.")
     entry = MODEL_CATALOG.get(model_alias, {}).get("regression")
@@ -82,7 +87,7 @@ def tune_forecast(
         model_alias=model_alias,
         model_params=model_params,
         random_state=random_state,
-        n_jobs=n_jobs,
+        n_jobs=1,
     )
 
     def loss(validation: pd.DataFrame, train_df: pd.DataFrame) -> float:
@@ -123,19 +128,21 @@ def tune_forecast(
         tuning.n_splits,
         tuning.metric,
     )
-    auto.fit(
-        df=df,
-        n_windows=tuning.n_splits,
-        h=use_case.horizon,
-        num_samples=tuning.n_trials,
-        step_size=step_size,
-        refit=refit_every if refit_every is not None else False,
-        loss=loss,
-        id_col=use_case.series_column,
-        time_col=use_case.time_column,
-        target_col=use_case.target_column,
-        study_kwargs={"sampler": optuna.samplers.TPESampler(seed=random_state)},
-    )
+    with threadpool_limits(limits=1):
+        auto.fit(
+            df=df,
+            n_windows=tuning.n_splits,
+            h=use_case.horizon,
+            num_samples=tuning.n_trials,
+            step_size=step_size,
+            refit=refit_every if refit_every is not None else False,
+            loss=loss,
+            id_col=use_case.series_column,
+            time_col=use_case.time_column,
+            target_col=use_case.target_column,
+            study_kwargs={"sampler": optuna.samplers.TPESampler(seed=random_state)},
+            optimize_kwargs={"n_jobs": effective_jobs},
+        )
     study = auto.results_["forecast"]
     score = float(study.best_value)
     if not np.isfinite(score):

@@ -88,6 +88,7 @@ def create_forecast_model(
     model_params: Mapping[str, Any] | None = None,
     random_state: int | None = None,
     n_jobs: int | None = None,
+    num_threads: int = 1,
 ) -> tuple[MLForecast, dict[str, Any]]:
     """Create an unfitted forecast model and its effective estimator settings.
 
@@ -98,10 +99,16 @@ def create_forecast_model(
         model_params: Parameter overrides applied on top of catalog defaults.
         random_state: Optional seed for estimators that support it.
         n_jobs: Optional job-count override for estimators that support it.
+        num_threads: Thread count for MLForecast feature computation.
 
     Returns:
         Configured MLForecast instance and effective estimator settings.
+
+    Raises:
+        ValueError: If ``num_threads`` is not a positive integer.
     """
+    if type(num_threads) is not int or num_threads < 1:
+        raise ValueError("num_threads must be a positive integer.")
     model, config = create_model(
         task="regression",
         model_alias=model_alias,
@@ -114,7 +121,7 @@ def create_forecast_model(
         MLForecast(
             models={"forecast": model},
             freq=use_case.frequency,
-            num_threads=1,
+            num_threads=num_threads,
             **params,
         ),
         config,

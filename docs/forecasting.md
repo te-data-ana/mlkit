@@ -173,7 +173,9 @@ catalog's regression search space and the configured forecast features. Sampled
 parameters override `model.model_params` for searched keys; other model
 parameters remain fixed. A model without a catalog search space cannot be tuned.
 The configured random state seeds both the estimator and Optuna sampler, and
-`training.n_jobs` controls estimator parallelism.
+`training.n_jobs` is the total CPU job budget. During tuning, trials use the
+budget for Optuna-level parallelism; each trial keeps estimator and feature
+computation threads at one to avoid nested oversubscription.
 
 Tuning uses rolling windows entirely before the first evaluation window, with
 the configured horizon, step size and refit cadence. It minimizes unrounded MAE
@@ -183,6 +185,12 @@ fit the final model on all training data. The tuning score is a selection
 score, not an evaluation metric. More history is required for the inner windows
 in addition to the feature history and outer evaluation windows; insufficient
 history or an unsuccessful fit raises an error.
+
+During rolling validation, windows remain sequential and the CPU job budget is
+used by the estimator when supported and by MLForecast feature computation.
+Native thread pools are limited to avoid nested parallelism. The same allocation
+is used for the final fit. Set `training.n_jobs` to a positive integer or `-1`
+to use all CPUs available to the process.
 
 The required `season_length` is measured in observations independently of the
 horizon. The seasonal-naive baseline repeats the latest observed season.

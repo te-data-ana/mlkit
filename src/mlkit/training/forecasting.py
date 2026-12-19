@@ -7,12 +7,15 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from joblib import effective_n_jobs
 from mlforecast import MLForecast
 from pandas.tseries.frequencies import to_offset
+from threadpoolctl import threadpool_limits
 
 from mlkit.config.forecasting import ForecastFeatures
 from mlkit.config.schemas import TuningConfig
 from mlkit.evaluation import evaluate_forecast
+from mlkit.models.catalog import MODEL_CATALOG
 from mlkit.models.factory import create_forecast_model
 from mlkit.training.forecast_tuning import ForecastTuningResult, tune_forecast
 from mlkit.use_cases.forecasting import ForecastingUseCase
@@ -135,7 +138,7 @@ def train_forecast(
         features: Feature and target transform configuration.
         model_params: Model parameters.
         random_state: Seed.
-        n_jobs: Parallel jobs.
+        n_jobs: Total CPU job budget for tuning, estimators and feature computation.
         num_validation_windows: Number of validation windows.
         step_size: Distance between origins used in validation; defaults to the horizon.
         refit_every: Refit interval in number of windows, or None to fit only once.
@@ -147,8 +150,12 @@ def train_forecast(
     Raises:
         ValueError: If training DataFrame is invalid, e.g. too short, missing series, or inconsistent grid.
         ValueError: If model creation or fitting fails.
+        ValueError: If ``n_jobs`` is not a positive integer or -1.
         ValueError: If forecast fails or returns invalid series or timestamps.
     """
+    if type(n_jobs) is not int or n_jobs == 0 or n_jobs < -1:
+        raise ValueError("n_jobs must be a positive integer or -1.")
+    effective_jobs = effective_n_jobs(n_jobs)
     if type(num_validation_windows) is not int or num_validation_windows < 1:
         raise ValueError("Validation windows must be a positive integer.")
     if type(min_history) is not int or min_history < 1:
@@ -212,18 +219,26 @@ def train_forecast(
         model_params=effective_params,
         random_state=random_state,
         n_jobs=n_jobs,
+        num_threads=effective_jobs,
     )
-    scored = model.cross_validation(
-        df=df,
-        n_windows=num_validation_windows,
-        h=h,
-        id_col=series_col,
-        time_col=time_col,
-        target_col=target_col,
-        step_size=step,
-        static_features=[],
-        refit=refit_every if refit_every is not None else False,
-    ).rename(columns={"cutoff": "origin", "forecast": "prediction"})
+    supports_n_jobs = (
+        MODEL_CATALOG.get(model_alias, {})
+        .get("regression", {})
+        .get("supports_n_jobs", False)
+    )
+    thread_limit = 1 if supports_n_jobs else effective_jobs
+    with threadpool_limits(limits=thread_limit):
+        scored = model.cross_validation(
+            df=df,
+            n_windows=num_validation_windows,
+            h=h,
+            id_col=series_col,
+            time_col=time_col,
+            target_col=target_col,
+            step_size=step,
+            static_features=[],
+            refit=refit_every if refit_every is not None else False,
+        ).rename(columns={"cutoff": "origin", "forecast": "prediction"})
     starts = [
         len(times) - h - (num_validation_windows - 1 - window) * step
         for window in range(num_validation_windows)
@@ -309,13 +324,14 @@ def train_forecast(
         window_metrics.append(row)
 
     scored = scored.drop(columns=["_mase_scale"])
-    model.fit(
-        df=df,
-        id_col=series_col,
-        time_col=time_col,
-        target_col=target_col,
-        static_features=[],
-    )
+    with threadpool_limits(limits=thread_limit):
+        model.fit(
+            df=df,
+            id_col=series_col,
+            time_col=time_col,
+            target_col=target_col,
+            static_features=[],
+        )
     return ForecastingTrainingResult(
         model=model,
         model_config=config,

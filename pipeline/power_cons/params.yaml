@@ -12,13 +12,13 @@ model:
     verbosity: -1
 
 training:
-  n_jobs: 1
+  n_jobs: 8
   start: "2017-01-01"
   end: "2017-12-30"
 
 tuning:
   enabled: true
-  n_trials: 32
+  n_trials: 64
   n_splits: 4
   metric: mae
 

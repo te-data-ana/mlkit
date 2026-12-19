@@ -4,7 +4,14 @@ from math import isfinite
 from typing import Any
 
 import pandas as pd
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    field_validator,
+    model_validator,
+)
 
 from mlkit.config.forecasting import ForecastFeatures, PositiveInt
 from mlkit.config.seeds import resolve_seed, validate_seed
@@ -75,7 +82,15 @@ class ForecastWindowConfig(BaseModel):
 class ForecastTrainingConfig(ForecastWindowConfig):
     """Forecast training execution settings and data window."""
 
-    n_jobs: int = 1
+    n_jobs: StrictInt = 1
+
+    @field_validator("n_jobs")
+    @classmethod
+    def validate_n_jobs(cls, value: int) -> int:
+        """Accept positive job counts or -1 for all available CPUs."""
+        if value == 0 or value < -1:
+            raise ValueError("training.n_jobs must be a positive integer or -1.")
+        return value
 
 
 class ForecastRegistrationConfig(BaseModel):

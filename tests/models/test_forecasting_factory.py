@@ -60,6 +60,23 @@ def test_forecast_factory_forwards_and_isolates_transforms(
 
 
 @pytest.mark.unit
+def test_forecast_factory_applies_estimator_and_feature_thread_budgets(
+    forecast_case: ForecastingUseCase,
+    forecast_features: ForecastFeatures,
+) -> None:
+    model, _ = create_forecast_model(
+        use_case=forecast_case,
+        model_alias="linreg",
+        features=forecast_features,
+        n_jobs=2,
+        num_threads=3,
+    )
+
+    assert model.models["forecast"].n_jobs == 2
+    assert model.ts.num_threads == 3
+
+
+@pytest.mark.unit
 def test_forecast_factory_accepts_absent_optional_features(
     forecast_case: ForecastingUseCase,
 ) -> None:
@@ -70,3 +87,18 @@ def test_forecast_factory_accepts_absent_optional_features(
     )
     assert model.ts.lags == []
     assert model.ts.date_features == []
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("num_threads", [0, -1, True])
+def test_forecast_factory_rejects_invalid_feature_thread_counts(
+    forecast_case: ForecastingUseCase,
+    num_threads: int,
+) -> None:
+    with pytest.raises(ValueError, match="num_threads"):
+        create_forecast_model(
+            use_case=forecast_case,
+            model_alias="linreg",
+            features=ForecastFeatures(),
+            num_threads=num_threads,
+        )

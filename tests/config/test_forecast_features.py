@@ -131,6 +131,32 @@ def test_forecast_tuning_defaults_and_validation() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("n_jobs", [0, -2, True, 1.5])
+def test_forecast_training_rejects_invalid_job_budgets(n_jobs: object) -> None:
+    config = {
+        "use_case": "sample",
+        "model": {"model_alias": "linreg"},
+        "training": {"n_jobs": n_jobs},
+        "forecast": {"min_history": 3, "season_length": 3, "features": {"lags": [3]}},
+    }
+    with pytest.raises(ValidationError, match="training.n_jobs"):
+        ForecastConfig.model_validate(config)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("n_jobs", [1, 4, -1])
+def test_forecast_training_accepts_valid_job_budgets(n_jobs: int) -> None:
+    config = {
+        "use_case": "sample",
+        "model": {"model_alias": "linreg"},
+        "training": {"n_jobs": n_jobs},
+        "forecast": {"min_history": 3, "season_length": 3, "features": {"lags": [3]}},
+    }
+    validated = ForecastConfig.model_validate(config)
+    assert validated.training.n_jobs == n_jobs
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(
     "settings",
     [

@@ -12,6 +12,7 @@ from mlforecast.auto import AutoMLForecast
 from mlkit.config.forecasting import ForecastFeatures
 from mlkit.config.schemas import TuningConfig
 from mlkit.models.factory import create_forecast_model
+from mlkit.training import forecast_tuning
 from mlkit.training.forecasting import predict_forecast, train_forecast
 from mlkit.use_cases import ForecastingUseCase
 
@@ -27,6 +28,12 @@ def test_tuning_configures_rolling_windows_and_mae(
     )
     original_fit = AutoMLForecast.fit
     captured: dict[str, Any] = {}
+    created_model_jobs: list[int] = []
+    original_create_model = forecast_tuning.create_model
+
+    def inspect_create_model(**kwargs: Any) -> Any:
+        created_model_jobs.append(kwargs["n_jobs"])
+        return original_create_model(**kwargs)
 
     def inspect_fit(self: AutoMLForecast, **kwargs: Any) -> AutoMLForecast:
         trial = optuna.trial.FixedTrial({})
@@ -36,6 +43,7 @@ def test_tuning_configures_rolling_windows_and_mae(
         assert first["lags"] == [1]
         assert self.fit_config(trial) == {"static_features": []}
         assert self.models["forecast"].model.get_params()["alpha"] == 10
+        captured["feature_threads"] = self.num_threads
         captured.update(kwargs)
         assert kwargs["loss"](
             pd.DataFrame({"target": [1.0, 3.0], "model": [1.123, 3.456]}),
@@ -49,6 +57,7 @@ def test_tuning_configures_rolling_windows_and_mae(
         return original_fit(self, **kwargs)
 
     monkeypatch.setattr(AutoMLForecast, "fit", inspect_fit)
+    monkeypatch.setattr(forecast_tuning, "create_model", inspect_create_model)
     result = train_forecast(
         use_case=forecast_case,
         df=history_df,
@@ -60,12 +69,16 @@ def test_tuning_configures_rolling_windows_and_mae(
         step_size=2,
         refit_every=None,
         random_state=7,
+        n_jobs=2,
         tuning=TuningConfig(enabled=True, n_trials=1, n_splits=2, metric="mae"),
     )
     assert captured["df"]["time"].max() == result.predictions["origin"].min()
     assert captured["n_windows"] == 2
     assert captured["h"] == 6
     assert captured["num_samples"] == 1
+    assert captured["optimize_kwargs"] == {"n_jobs": 2}
+    assert captured["feature_threads"] == 1
+    assert created_model_jobs == [1]
     assert captured["step_size"] == 2
     assert captured["refit"] is False
     assert (captured["id_col"], captured["time_col"], captured["target_col"]) == (
@@ -73,6 +86,48 @@ def test_tuning_configures_rolling_windows_and_mae(
         "time",
         "target",
     )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("n_jobs", [0, -2, True])
+def test_train_forecast_rejects_invalid_job_budgets(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    forecast_features: ForecastFeatures,
+    n_jobs: int,
+) -> None:
+    with pytest.raises(ValueError, match="n_jobs"):
+        train_forecast(
+            use_case=forecast_case,
+            df=history_df,
+            model_alias="linreg",
+            min_history=12,
+            season_length=6,
+            features=forecast_features,
+            n_jobs=n_jobs,
+        )
+
+
+@pytest.mark.integration
+def test_train_forecast_normalizes_all_cpu_budget_for_features(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    forecast_features: ForecastFeatures,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("mlkit.training.forecasting.effective_n_jobs", lambda _: 3)
+    result = train_forecast(
+        use_case=forecast_case,
+        df=history_df,
+        model_alias="linreg",
+        min_history=12,
+        season_length=6,
+        features=forecast_features,
+        n_jobs=-1,
+    )
+
+    assert result.model.ts.num_threads == 3
+    assert result.model.models["forecast"].n_jobs == -1
 
 
 @pytest.mark.integration
