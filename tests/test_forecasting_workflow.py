@@ -1,5 +1,6 @@
 """Offline forecasting training and batch prediction integration."""
 
+import logging
 from dataclasses import asdict
 from pathlib import Path
 
@@ -93,6 +94,65 @@ def test_forecast_job_seed_precedence(
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("failure_stage", ["read", "metrics"])
+def test_forecast_job_logs_failure_and_preserves_exception(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    caplog: pytest.LogCaptureFixture,
+    failure_stage: str,
+) -> None:
+    caplog.set_level(logging.INFO)
+    monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
+    monkeypatch.setattr(
+        "mlkit.train.get_forecasting_use_case", lambda name: forecast_case
+    )
+    failure = ValueError("history unavailable")
+
+    def read_history(**kwargs: object) -> pd.DataFrame:
+        if failure_stage == "read":
+            raise failure
+        return history_df
+
+    monkeypatch.setattr("mlkit.train.read_forecast_history", read_history)
+    monkeypatch.setattr("mlkit.train.log_forecast", lambda **kwargs: None)
+    config = tmp_path / "config.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "use_case": "sample",
+                "model": {"model_alias": "linreg"},
+                "forecast": {
+                    "min_history": 12,
+                    "season_length": 6,
+                    "features": {"lags": [1]},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(
+        ValueError if failure_stage == "read" else IsADirectoryError
+    ) as exc:
+        train_forecasting_job(
+            config_path=config,
+            dataset_name="history",
+            manifest_path=tmp_path / "manifest.json",
+            metrics_path=tmp_path,
+        )
+
+    if failure_stage == "read":
+        assert exc.value is failure
+    assert "Forecast training job failed for config" in caplog.text
+    assert "Forecast training job completed" not in caplog.text
+    assert "Forecast metrics written" not in caplog.text
+    assert caplog.handler in logging.getLogger().handlers
+
+
+@pytest.mark.integration
 def test_tuned_forecast_job_tracks_and_loads_final_model(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -169,7 +229,9 @@ def test_forecast_training_and_batch_prediction(
     monkeypatch: pytest.MonkeyPatch,
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.INFO)
     minimum = 12
     window = 4
     monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
@@ -228,6 +290,20 @@ def test_forecast_training_and_batch_prediction(
     assert result.cutoff == history_df["time"].max()
     assert manifest.training.min_history == minimum
     assert yaml.safe_load(metrics_path.read_text()) == result.metrics
+    messages = [
+        "Loaded forecast configuration",
+        f"Loaded {len(history_df)} forecast history rows.",
+        "Validated forecast history:",
+        "Rolling forecast cross-validation completed",
+        "Aggregate forecast and seasonal-naive baseline metrics:",
+        "Final forecast fit completed",
+        f"Forecast logged to MLflow and manifest published to '{manifest_path}'.",
+        f"Forecast metrics written to '{metrics_path}'.",
+        "Forecast training job completed",
+    ]
+    positions = [caplog.text.index(message) for message in messages]
+    assert positions == sorted(positions)
+    assert caplog.handler in logging.getLogger().handlers
 
     other_config = yaml.safe_load(config.read_text())
     other_config["forecast"]["min_history"] = 15

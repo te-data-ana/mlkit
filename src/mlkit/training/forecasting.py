@@ -1,5 +1,6 @@
 """Leakage-free rolling training and evaluation of forecast models."""
 
+import logging
 from collections.abc import Mapping
 from copy import copy, deepcopy
 from dataclasses import dataclass
@@ -15,11 +16,13 @@ from threadpoolctl import threadpool_limits
 from mlkit.config.forecasting import ForecastFeatures
 from mlkit.config.schemas import TuningConfig
 from mlkit.config.seeds import resolve_seed
-from mlkit.evaluation import evaluate_forecast
+from mlkit.evaluation import Timer, evaluate_forecast
 from mlkit.models.catalog import MODEL_CATALOG
 from mlkit.models.factory import create_forecast_model
 from mlkit.training.forecast_tuning import ForecastTuningResult, tune_forecast
 from mlkit.use_cases.forecasting import ForecastingUseCase
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -202,6 +205,19 @@ def train_forecast(
             "Insufficient history for lag features and evaluation windows."
         )
 
+    logger.info(
+        "Validated forecast history: %d rows, %d series, from %s to %s; "
+        "frequency=%s, horizon=%d, validation windows=%d, step=%d, refit=%s.",
+        len(df),
+        len(series_ids),
+        times[0],
+        times[-1],
+        use_case.frequency,
+        h,
+        num_validation_windows,
+        step,
+        refit_every,
+    )
     tuning_result = None
     effective_params = dict(model_params or {})
     if tuning is not None and tuning.enabled:
@@ -225,6 +241,8 @@ def train_forecast(
             refit_every=refit_every,
         )
         effective_params.update(tuning_result.best_params)
+    else:
+        logger.info("Forecast hyperparameter tuning is disabled.")
 
     model, config = create_forecast_model(
         use_case,
@@ -241,7 +259,8 @@ def train_forecast(
         .get("supports_n_jobs", False)
     )
     thread_limit = 1 if supports_n_jobs else effective_jobs
-    with threadpool_limits(limits=thread_limit):
+    logger.info("Starting rolling forecast cross-validation.")
+    with threadpool_limits(limits=thread_limit), Timer() as validation_timer:
         scored = model.cross_validation(
             df=df,
             n_windows=num_validation_windows,
@@ -275,6 +294,10 @@ def train_forecast(
     ):
         raise ValueError("Evaluation returned invalid series or timestamps.")
 
+    logger.info(
+        "Rolling forecast cross-validation completed in %.3f seconds.",
+        validation_timer.duration,
+    )
     predictions = []
     for origin, window in scored.groupby("origin", sort=True):
         history_df = df.loc[df[time_col] <= origin]
@@ -319,6 +342,7 @@ def train_forecast(
         metrics[f"validation_{label}_mean_error"] = evaluation.mean_error
         metrics[f"validation_{label}_mase"] = evaluation.mase
 
+    logger.info("Aggregate forecast and seasonal-naive baseline metrics: %s.", metrics)
     window_metrics = []
     for (origin, series), group in scored.groupby(["origin", series_col]):
         row: dict[str, Any] = {
@@ -338,7 +362,8 @@ def train_forecast(
         window_metrics.append(row)
 
     scored = scored.drop(columns=["_mase_scale"])
-    with threadpool_limits(limits=thread_limit):
+    logger.info("Starting final forecast fit on all history.")
+    with threadpool_limits(limits=thread_limit), Timer() as fit_timer:
         model.fit(
             df=df,
             id_col=series_col,
@@ -346,6 +371,7 @@ def train_forecast(
             target_col=target_col,
             static_features=[],
         )
+    logger.info("Final forecast fit completed in %.3f seconds.", fit_timer.duration)
     return ForecastingTrainingResult(
         model=model,
         model_config=config,

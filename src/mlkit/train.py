@@ -9,10 +9,7 @@ from typing import Literal
 import pandas as pd
 import yaml
 
-from mlkit.config import (
-    configure_logging,
-    load_config,
-)
+from mlkit.config import load_config
 from mlkit.config.schemas import ForecastConfig
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data.forecasting import read_forecast_history
@@ -39,6 +36,8 @@ from mlkit.training import (
 )
 from mlkit.training.forecasting import ForecastingTrainingResult, train_forecast
 from mlkit.use_cases import get_forecasting_use_case, get_use_case
+
+logger = logging.getLogger(__name__)
 
 
 def run_training_job(
@@ -96,10 +95,6 @@ def run_training_job(
         Logs an MLflow run and, when enabled, registers an immutable model
         version. The ``champion`` alias changes only after successful promotion.
     """
-
-    # Load and establish all required configurations
-    configure_logging()
-    logger = logging.getLogger(__name__)
 
     warnings.filterwarnings(
         "ignore",
@@ -482,84 +477,110 @@ def train_forecasting_job(
     Raises:
         ValueError: If MLflow tracking URI is not configured.
     """
-    settings = RuntimeSettings()
-    if settings.mlflow_tracking_uri is None:
-        raise ValueError("MLflow tracking URI is not configured.")
+    try:
+        settings = RuntimeSettings()
+        if settings.mlflow_tracking_uri is None:
+            raise ValueError("MLflow tracking URI is not configured.")
 
-    config = ForecastConfig.model_validate(
-        yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    )
-    root_seed = config.random_state if random_state is None else random_state
-    training_seed = (
-        config.seeds.training
-        if training_random_state is None
-        else training_random_state
-    )
-    model_seed = (
-        config.seeds.model if model_random_state is None else model_random_state
-    )
-    use_case = get_forecasting_use_case(name=config.use_case)
-    df = read_forecast_history(
-        dataset_name=dataset_name,
-        use_case=use_case,
-        start=config.training.start,
-        end=config.training.end,
-        settings=settings,
-    )
-    result = train_forecast(
-        use_case=use_case,
-        df=df,
-        model_alias=config.model.model_alias,
-        min_history=config.forecast.min_history,
-        season_length=config.forecast.season_length,
-        features=config.forecast.features,
-        model_params=config.model.model_params,
-        random_state=root_seed,
-        training_random_state=None if training_seed == "inherit" else training_seed,
-        model_random_state=None if model_seed == "inherit" else model_seed,
-        n_jobs=config.training.n_jobs,
-        num_validation_windows=config.forecast.num_validation_windows,
-        step_size=config.forecast.step_size,
-        refit_every=config.forecast.refit_every,
-        tuning=config.tuning,
-    )
-
-    history_df = df.loc[df[use_case.time_column] <= result.cutoff]
-    digest = hashlib.sha256(
-        pd.util.hash_pandas_object(df, index=False).to_numpy().tobytes()
-    ).hexdigest()
-    provenance = {
-        "dataset_name": dataset_name,
-        "data_window": config.training.model_dump(include={"start", "end"}),
-        "data_sha256": digest,
-        "rows": len(df),
-        "first_timestamp": df[use_case.time_column].min().isoformat(),
-        "last_timestamp": df[use_case.time_column].max().isoformat(),
-        "validation_origins": sorted(
-            pd.Timestamp(value).isoformat()
-            for value in result.predictions["origin"].unique()
-        ),
-        "fitted_cutoff": result.cutoff.isoformat(),
-    }
-    audit_path = settings.data_dir / f"{dataset_name}.audit.json"
-    if audit_path.exists():
-        provenance["source_audit"] = json.loads(audit_path.read_text(encoding="utf-8"))
-
-    log_forecast(
-        use_case=use_case,
-        result=result,
-        history_df=history_df,
-        config_path=config_path,
-        tracking_uri=settings.mlflow_tracking_uri,
-        artifact_dir=settings.artifact_dir,
-        manifest_path=manifest_path,
-        register_model=config.registration.enabled,
-        provenance=provenance,
-    )
-    if metrics_path is not None:
-        metrics_path.parent.mkdir(parents=True, exist_ok=True)
-        metrics_path.write_text(
-            json.dumps(result.metrics, indent=2, allow_nan=False) + "\n",
-            encoding="utf-8",
+        config = ForecastConfig.model_validate(
+            yaml.safe_load(config_path.read_text(encoding="utf-8"))
         )
-    return result
+        root_seed = config.random_state if random_state is None else random_state
+        training_seed = (
+            config.seeds.training
+            if training_random_state is None
+            else training_random_state
+        )
+        model_seed = (
+            config.seeds.model if model_random_state is None else model_random_state
+        )
+        use_case = get_forecasting_use_case(name=config.use_case)
+        logger.info(
+            "Loaded forecast configuration '%s': use case '%s', dataset '%s', "
+            "model '%s', tuning %s, registration %s.",
+            config_path,
+            config.use_case,
+            dataset_name,
+            config.model.model_alias,
+            "enabled" if config.tuning.enabled else "disabled",
+            "enabled" if config.registration.enabled else "disabled",
+        )
+        df = read_forecast_history(
+            dataset_name=dataset_name,
+            use_case=use_case,
+            start=config.training.start,
+            end=config.training.end,
+            settings=settings,
+        )
+        logger.info("Loaded %d forecast history rows.", len(df))
+        result = train_forecast(
+            use_case=use_case,
+            df=df,
+            model_alias=config.model.model_alias,
+            min_history=config.forecast.min_history,
+            season_length=config.forecast.season_length,
+            features=config.forecast.features,
+            model_params=config.model.model_params,
+            random_state=root_seed,
+            training_random_state=None if training_seed == "inherit" else training_seed,
+            model_random_state=None if model_seed == "inherit" else model_seed,
+            n_jobs=config.training.n_jobs,
+            num_validation_windows=config.forecast.num_validation_windows,
+            step_size=config.forecast.step_size,
+            refit_every=config.forecast.refit_every,
+            tuning=config.tuning,
+        )
+
+        history_df = df.loc[df[use_case.time_column] <= result.cutoff]
+        digest = hashlib.sha256(
+            pd.util.hash_pandas_object(df, index=False).to_numpy().tobytes()
+        ).hexdigest()
+        provenance = {
+            "dataset_name": dataset_name,
+            "data_window": config.training.model_dump(include={"start", "end"}),
+            "data_sha256": digest,
+            "rows": len(df),
+            "first_timestamp": df[use_case.time_column].min().isoformat(),
+            "last_timestamp": df[use_case.time_column].max().isoformat(),
+            "validation_origins": sorted(
+                pd.Timestamp(value).isoformat()
+                for value in result.predictions["origin"].unique()
+            ),
+            "fitted_cutoff": result.cutoff.isoformat(),
+        }
+        audit_path = settings.data_dir / f"{dataset_name}.audit.json"
+        if audit_path.exists():
+            provenance["source_audit"] = json.loads(
+                audit_path.read_text(encoding="utf-8")
+            )
+
+        log_forecast(
+            use_case=use_case,
+            result=result,
+            history_df=history_df,
+            config_path=config_path,
+            tracking_uri=settings.mlflow_tracking_uri,
+            artifact_dir=settings.artifact_dir,
+            manifest_path=manifest_path,
+            register_model=config.registration.enabled,
+            provenance=provenance,
+        )
+        logger.info(
+            "Forecast logged to MLflow and manifest published to '%s'.", manifest_path
+        )
+        if metrics_path is not None:
+            metrics_path.parent.mkdir(parents=True, exist_ok=True)
+            metrics_path.write_text(
+                json.dumps(result.metrics, indent=2, allow_nan=False) + "\n",
+                encoding="utf-8",
+            )
+            logger.info("Forecast metrics written to '%s'.", metrics_path)
+        logger.info("Forecast training job completed for dataset '%s'.", dataset_name)
+        return result
+    except Exception:
+        logger.exception(
+            "Forecast training job failed for config '%s' and dataset '%s'.",
+            config_path,
+            dataset_name,
+        )
+        raise

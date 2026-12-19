@@ -339,3 +339,9 @@ def prepare_uci_forecasting_snapshot(
     )
     audit_path = settings.data_dir / f"{dataset_name}.audit.json"
     audit_path.write_text(json.dumps(audit, indent=2) + "\n", encoding="utf-8")
+
+    logger.info(
+        "Prepared UCI snapshot as dataset '%s' with %s rows.",
+        dataset_name,
+        len(result),
+    )

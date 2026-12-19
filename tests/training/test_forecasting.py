@@ -1,5 +1,6 @@
 """Focused tests for forecasting validation, evaluation and persistence."""
 
+import logging
 from typing import Any
 
 import numpy as np
@@ -22,7 +23,9 @@ def test_tuning_configures_rolling_windows_and_mae(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.INFO)
     features = ForecastFeatures.model_validate(
         {"lags": [1], "target_transforms": [{"name": "LocalStandardScaler"}]}
     )
@@ -101,6 +104,9 @@ def test_tuning_configures_rolling_windows_and_mae(
         "time",
         "target",
     )
+    assert "Starting forecast tuning" in caplog.text
+    assert "Forecast tuning completed" in caplog.text
+    assert "Forecast hyperparameter tuning is disabled" not in caplog.text
 
 
 @pytest.mark.unit
@@ -179,7 +185,10 @@ def test_disabled_tuning_preserves_forecasting_behavior(
     history_df: pd.DataFrame,
     forecast_features: ForecastFeatures,
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.INFO)
+
     def unexpected_tuning(*args: Any, **kwargs: Any) -> None:
         raise AssertionError("Tuning should not run when disabled.")
 
@@ -195,6 +204,18 @@ def test_disabled_tuning_preserves_forecasting_behavior(
     )
     assert result.tuning is None
     assert len(result.predictions) == 3 * 18
+    messages = [
+        "Validated forecast history:",
+        "Forecast hyperparameter tuning is disabled.",
+        "Starting rolling forecast cross-validation.",
+        "Rolling forecast cross-validation completed",
+        "Aggregate forecast and seasonal-naive baseline metrics:",
+        "Starting final forecast fit on all history.",
+        "Final forecast fit completed",
+    ]
+    positions = [caplog.text.index(message) for message in messages]
+    assert positions == sorted(positions)
+    assert str(result.metrics) in caplog.text
 
 
 @pytest.mark.integration
@@ -391,7 +412,9 @@ def test_constant_series_has_undefined_mase(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
     forecast_features: ForecastFeatures,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.INFO)
     history_df["target"] = 1.0
     result = train_forecast(
         use_case=forecast_case,
@@ -404,6 +427,8 @@ def test_constant_series_has_undefined_mase(
 
     assert result.metrics["validation_prediction_mase"] is None
     assert result.metrics["validation_baseline_mase"] is None
+    assert "'validation_prediction_mase': None" in caplog.text
+    assert "'validation_baseline_mase': None" in caplog.text
     assert all(window["prediction_mase"] is None for window in result.window_metrics)
     assert all(window["baseline_mase"] is None for window in result.window_metrics)
 
