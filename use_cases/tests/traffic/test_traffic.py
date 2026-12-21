@@ -12,7 +12,7 @@ from use_cases.traffic import TRAFFIC_USE_CASE
 from use_cases.traffic.prepare import prepare_traffic
 
 from mlkit.config.forecasting import ForecastFeatures
-from mlkit.config.schemas import ForecastConfig, TuningConfig
+from mlkit.config.schemas import ForecastConfig
 from mlkit.config.settings import RuntimeSettings
 from mlkit.tracking.forecasting import _forecast_shap_inputs
 from mlkit.training.forecasting import predict_forecast, train_forecast
@@ -36,35 +36,41 @@ def _snapshot(path: Path, *, gap: int = 0) -> pd.DatetimeIndex:
     return times
 
 
-def _prepare(path: Path, cutoff: pd.Timestamp) -> tuple[pd.DataFrame, pd.DataFrame]:
+def _prepare(path: Path, cutoff: pd.Timestamp) -> pd.DataFrame:
     prepare_traffic(
         path,
         "traffic/prepared",
-        path / "observations.parquet",
         path / "future.parquet",
         cutoff.isoformat(),
         settings=RuntimeSettings(project_root=path),
     )
-    result = pd.read_parquet(path / "data/traffic/prepared")
-    return result.sort_values("date_time"), pd.read_parquet(
-        path / "observations.parquet"
+    result = pd.read_parquet(path / "data/traffic/prepared").drop(
+        columns=["year", "month"]
     )
+    return result.sort_values("date_time").reset_index(drop=True)
 
 
 @pytest.mark.usecase
-@pytest.mark.unit
-@pytest.mark.parametrize("gap,expected_start", [(168, 0), (169, 179)])
-def test_gap_limit_and_causal_imputation(
-    tmp_path: Path, gap: int, expected_start: int
-) -> None:
-    times = _snapshot(tmp_path, gap=gap)
-    result, flags = _prepare(tmp_path, times[300])
-    assert result.date_time.iloc[0] == times[expected_start]
+@pytest.mark.integration
+def test_gaps_preserved_outside_selected_training_window(tmp_path: Path) -> None:
+    times = _snapshot(tmp_path, gap=1)
+    result = _prepare(tmp_path, times[300])
+    assert result.date_time.iloc[0] == times[0]
+    assert result.date_time.iloc[-1] == times[-1]
+    assert times[10] not in set(result.date_time)
     assert not result.date_time.duplicated().any()
-    if gap == 168:
-        assert result.loc[result.date_time == times[10], "traffic_volume"].item() == 9
-        assert not flags.loc[flags.date_time == times[10], "target_observed"].item()
     assert len(pd.read_parquet(tmp_path / "future.parquet")) == 168
+    selected = result.loc[result.date_time.between(times[11], times[300])]
+    trained = train_forecast(
+        use_case=TRAFFIC_USE_CASE,
+        df=selected,
+        model_alias="linreg",
+        min_history=24,
+        season_length=24,
+        features=ForecastFeatures(lags=[1, 24]),
+        num_validation_windows=1,
+    )
+    assert trained.cutoff == times[300]
 
 
 @pytest.mark.usecase
@@ -77,7 +83,7 @@ def test_duplicate_weather_and_conflicting_targets(tmp_path: Path) -> None:
     duplicate["temp"] = 300.0
     pd.concat([features, duplicate]).to_parquet(tmp_path / "features.parquet")
     pd.concat([targets, targets.iloc[[20]]]).to_parquet(tmp_path / "targets.parquet")
-    result, _ = _prepare(tmp_path, times[300])
+    result = _prepare(tmp_path, times[300])
     assert result.loc[result.date_time == times[20], "temp"].item() == 290.0
     targets = pd.read_parquet(tmp_path / "targets.parquet")
     targets.iloc[-1, 0] += 1
@@ -93,12 +99,45 @@ def test_temperature_and_invalid_counts(tmp_path: Path) -> None:
     features = pd.read_parquet(tmp_path / "features.parquet")
     features.loc[1, "temp"] = 0
     features.to_parquet(tmp_path / "features.parquet")
-    result, _ = _prepare(tmp_path, times[300])
-    assert result.loc[result.date_time == times[1], "temp"].item() == 280
+    result = _prepare(tmp_path, times[300])
+    assert result.loc[result.date_time == times[1], "temp"].item() == 0
     targets = pd.read_parquet(tmp_path / "targets.parquet")
     targets.loc[1, "traffic_volume"] = -1
     targets.to_parquet(tmp_path / "targets.parquet")
     with pytest.raises(ValueError, match="non-negative integers"):
+        _prepare(tmp_path, times[300])
+
+
+@pytest.mark.usecase
+@pytest.mark.unit
+@pytest.mark.parametrize("column", ["traffic_volume", "temp", "clouds_all"])
+def test_missing_values_survive_duplicate_aggregation(
+    tmp_path: Path, column: str
+) -> None:
+    times = _snapshot(tmp_path)
+    features = pd.read_parquet(tmp_path / "features.parquet")
+    targets = pd.read_parquet(tmp_path / "targets.parquet")
+    duplicate_features = features.iloc[[20]].copy()
+    duplicate_targets = targets.iloc[[20]].copy().astype(float)
+    if column == "traffic_volume":
+        duplicate_targets[column] = np.nan
+    else:
+        duplicate_features[column] = np.nan
+    pd.concat([features, duplicate_features]).to_parquet(tmp_path / "features.parquet")
+    pd.concat([targets, duplicate_targets]).to_parquet(tmp_path / "targets.parquet")
+
+    result = _prepare(tmp_path, times[300])
+    assert pd.isna(result.loc[result.date_time == times[20], column].item())
+
+
+@pytest.mark.usecase
+@pytest.mark.unit
+def test_missing_future_weather_is_rejected(tmp_path: Path) -> None:
+    times = _snapshot(tmp_path)
+    features = pd.read_parquet(tmp_path / "features.parquet")
+    features.loc[301, "temp"] = np.nan
+    features.to_parquet(tmp_path / "features.parquet")
+    with pytest.raises(ValueError, match="Future covariate .* finite numeric"):
         _prepare(tmp_path, times[300])
 
 
@@ -117,10 +156,9 @@ def _history() -> pd.DataFrame:
 
 @pytest.mark.usecase
 @pytest.mark.integration
-def test_train_predict_with_future_weather_and_observed_windows() -> None:
+def test_train_predict_with_future_weather() -> None:
     case = TRAFFIC_USE_CASE
     history = _history()
-    flags = history[["station", "date_time"]].assign(target_observed=True)
     kwargs = {
         "use_case": case,
         "df": history,
@@ -129,7 +167,6 @@ def test_train_predict_with_future_weather_and_observed_windows() -> None:
         "season_length": 24,
         "features": ForecastFeatures(lags=[1, 24]),
         "num_validation_windows": 1,
-        "observations": flags,
     }
     result = train_forecast(**kwargs)
     altered = history.copy()
@@ -170,16 +207,6 @@ def test_train_predict_with_future_weather_and_observed_windows() -> None:
         predict_forecast(**predict_args, future_df=future.iloc[:-1])
     with pytest.raises(ValueError, match="exactly"):
         predict_forecast(**predict_args, future_df=future.assign(traffic_volume=1))
-    flags.loc[flags.index[-1], "target_observed"] = False
-    with pytest.raises(ValueError, match="observed targets only"):
-        train_forecast(**kwargs)
-    flags.loc[flags.index[-1], "target_observed"] = True
-    flags.loc[flags.index[-200], "target_observed"] = False
-    with pytest.raises(ValueError, match="observed targets only"):
-        train_forecast(
-            **kwargs,
-            tuning=TuningConfig(enabled=True, n_trials=1, n_splits=2, metric="mae"),
-        )
 
 
 @pytest.mark.usecase
@@ -196,7 +223,6 @@ def test_registration_and_configuration() -> None:
         stages = {stage.addressing: stage for stage in repo.index.stages}
         prefix = "pipeline/traffic/dvc.yaml:"
         assert "--dataset-id 492" in stages[prefix + "prepare"].cmd
-        assert "--observations" in stages[prefix + "train"].cmd
         assert "--future-covariates" in stages[prefix + "predict"].cmd
 
 

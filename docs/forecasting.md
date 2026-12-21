@@ -131,11 +131,9 @@ The same flag is required for batch prediction. History contains the configured
 numeric features; the future Parquet frame contains only the series, time and
 those features, with one row per fitted series and forecast time. The logged
 pyfunc accepts a single DataFrame combining history rows with future rows whose
-target is null. Optionally, `--observations` supplies series/time keys and a
-boolean `target_observed` flag for every training row. When supplied, the
-training job rejects validation or tuning windows containing imputed targets.
-Without flags it cannot verify which targets were observed, and scores the
-supplied values as-is.
+target is null. Training requires complete, regularly spaced history with no
+missing targets or dynamic features; select a suitable time range in the
+training configuration.
 
 For each lag-transform type, each group expands the Cartesian product of its
 `lags` and `grid` values. Use `params` for fixed constructor arguments;
@@ -309,12 +307,11 @@ Forecasts with dynamic features need explicitly supplied future values; rolling
 validation uses the feature values in each held-out window. If these are
 observations rather than forecasts available at the origin, the evaluation is
 an optimistic perfect-information experiment, not an operational benchmark.
-For count forecasts configured with observation flags, evaluation and tuning
-reject windows containing imputed targets. Optional non-negative prediction
-constraints are applied after inverse target transforms.
+Optional non-negative prediction constraints are applied after inverse target
+transforms.
 Timezone or daylight saving interpretation must be established by the data
 owner before use. The [traffic example](../pipeline/traffic/README.md) shows
-the dynamic-feature and observation-flag workflow.
+the dynamic-feature workflow.
 
 ## Code organization
 

@@ -153,7 +153,6 @@ def train_forecast(
     step_size: int | None = None,
     refit_every: int | None = 1,
     tuning: TuningConfig | None = None,
-    observations: pd.DataFrame | None = None,
 ) -> ForecastingTrainingResult:
     """Evaluate rolling origins and fit a final model on all observations.
 
@@ -173,7 +172,6 @@ def train_forecast(
         step_size: Distance between origins used in validation; defaults to the horizon.
         refit_every: Refit interval in number of windows, or None to fit only once.
         tuning: Optional forecast hyperparameter optimization settings.
-        observations: Optional keyed boolean flags identifying observed targets.
 
     Returns:
         Training result with forecasts and metrics.
@@ -226,42 +224,6 @@ def train_forecast(
         raise ValueError(
             "Insufficient history for lag features and evaluation windows."
         )
-    if observations is not None:
-        keys = [series_col, time_col]
-        if (
-            set(observations.columns) != {*keys, "target_observed"}
-            or observations.duplicated(keys).any()
-        ):
-            raise ValueError(
-                "Observation flags must have unique series and timestamps."
-            )
-        if (
-            not pd.api.types.is_bool_dtype(observations["target_observed"])
-            or observations["target_observed"].isna().any()
-        ):
-            raise ValueError("Observation flags must be boolean.")
-        flags = df[keys].merge(observations, on=keys, how="left", validate="one_to_one")
-        if flags["target_observed"].isna().any():
-            raise ValueError("Observation flags must cover the training history.")
-        starts = [
-            evaluation_start + index * step for index in range(num_validation_windows)
-        ]
-        if tuning is not None and tuning.enabled:
-            first = evaluation_start - h - (tuning.n_splits - 1) * step
-            starts.extend(first + index * step for index in range(tuning.n_splits))
-        if any(start < 0 for start in starts):
-            raise ValueError("Insufficient history for forecast windows.")
-        for start in starts:
-            selected = flags[time_col].isin(times[start : start + h])
-            if not flags.loc[selected, "target_observed"].all():
-                raise ValueError(
-                    "Forecast evaluation windows must contain observed targets only."
-                )
-    else:
-        logger.info(
-            "Observation flags not supplied; observed-only window verification is skipped."
-        )
-
     logger.info(
         "Validated forecast history: %d rows, %d series, from %s to %s; "
         "frequency=%s, horizon=%d, validation windows=%d, step=%d, refit=%s.",

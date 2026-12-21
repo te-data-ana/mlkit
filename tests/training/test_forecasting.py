@@ -143,79 +143,42 @@ def test_target_type_applies_to_tuning_loss(
     assert captured == [expected_loss]
 
 
-@pytest.mark.integration
-@pytest.mark.parametrize("target_type", ["continuous", "count"])
-@pytest.mark.parametrize("with_flags", [False, True])
-def test_observation_flags_are_optional_for_all_target_types(
-    forecast_case: ForecastingUseCase,
-    history_df: pd.DataFrame,
-    caplog: pytest.LogCaptureFixture,
-    target_type: ForecastTargetType,
-    with_flags: bool,
-) -> None:
-    caplog.set_level(logging.INFO)
-    flags = (
-        history_df[["zone", "time"]].assign(target_observed=True)
-        if with_flags
-        else None
-    )
-    result = train_forecast(
-        use_case=replace(forecast_case, target_type=target_type),
-        df=history_df,
-        model_alias="linreg",
-        min_history=2,
-        season_length=6,
-        features=ForecastFeatures(lags=[1]),
-        num_validation_windows=1,
-        observations=flags,
-    )
-    assert len(result.predictions) == 18
-    assert (
-        "observed-only window verification is skipped" in caplog.text
-    ) is not with_flags
-
-
 @pytest.mark.unit
-@pytest.mark.parametrize("target_type", ["continuous", "count"])
+@pytest.mark.parametrize("tuning_enabled", [False, True])
+@pytest.mark.parametrize("offset", [10, -20, -1])
 @pytest.mark.parametrize(
     ("problem", "message"),
     [
-        ("duplicate", "unique series"),
-        ("missing", "cover the training history"),
-        ("invalid", "must be boolean"),
-        ("outer", "observed targets only"),
-        ("inner", "observed targets only"),
+        ("target", "contain no nulls"),
+        ("temperature", "contain no nulls"),
+        ("gap", "timestamp gap|common series timestamp grid"),
     ],
 )
-def test_supplied_observation_flags_are_enforced(
+def test_training_rejects_missing_history(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
-    target_type: ForecastTargetType,
+    tuning_enabled: bool,
+    offset: int,
     problem: str,
     message: str,
 ) -> None:
-    flags = history_df[["zone", "time"]].assign(target_observed=True)
-    if problem == "duplicate":
-        flags = pd.concat([flags, flags.iloc[[0]]], ignore_index=True)
-    elif problem == "missing":
-        flags = flags.iloc[1:]
-    elif problem == "invalid":
-        flags["target_observed"] = 1
+    history = history_df.assign(temperature=280.0)
+    index = history.index[offset]
+    if problem == "gap":
+        history = history.drop(index)
     else:
-        offset = -1 if problem == "outer" else -20
-        flags.loc[
-            flags["time"] == history_df["time"].unique()[offset], "target_observed"
-        ] = False
+        history.loc[index, problem] = np.nan
     with pytest.raises(ValueError, match=message):
         train_forecast(
-            use_case=replace(forecast_case, target_type=target_type),
-            df=history_df,
+            use_case=replace(forecast_case, dynamic_features=("temperature",)),
+            df=history,
             model_alias="linreg",
             min_history=2,
             season_length=6,
             features=ForecastFeatures(lags=[1]),
-            observations=flags,
-            tuning=TuningConfig(enabled=True, n_trials=1, n_splits=2, metric="mae"),
+            tuning=TuningConfig(
+                enabled=tuning_enabled, n_trials=1, n_splits=2, metric="mae"
+            ),
         )
 
 

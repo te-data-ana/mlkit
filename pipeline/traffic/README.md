@@ -11,17 +11,15 @@ Rolling validation and the held-out prediction use observed weather as a
 skill. Actual forecasts require independently supplied future weather values,
 available at the forecast origin, for every series and hour in the horizon.
 
-Preparation checks duplicated hourly traffic counts agree, averages numerical
-weather per hour, and causally fills gaps of at most 168 hours; longer outages
-split the series. Missing traffic uses the previous week's value where
-available, otherwise the latest previously observed value. Missing weather and
-non-positive Kelvin temperatures use the latest previously valid value. The
-audit and observation flags record these changes. The pipeline supplies the
-flags, so evaluation and tuning reject windows containing imputed targets.
-Without flags, training cannot distinguish observed from imputed values.
+Preparation checks duplicated hourly traffic counts agree and averages numerical
+weather per hour. It preserves missing hours and values without filling them,
+including missing values in duplicate-hour records; source temperatures are
+retained as supplied. The audit summarizes the prepared snapshot. Training
+rejects missing values and timestamp gaps in the selected history.
 
-The default training cutoff is 2018-09-23 23:00, with three prior weekly
-validation windows and the following week reserved for the prediction example.
+The default training period is 2018-06-02 03:00 through 2018-07-30 23:00,
+with three prior weekly validation windows and the following week reserved
+for the prediction example. The prediction history starts on 2018-07-01.
 The future weather file contains only `station`, `date_time`, `temp` (Kelvin)
 and `clouds_all` (percent), not traffic targets. Timestamps are timezone-naive:
 UCI describes local CST but does not establish a DST policy.

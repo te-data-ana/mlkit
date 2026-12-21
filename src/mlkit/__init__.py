@@ -620,9 +620,6 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--metrics", type=Path, help="Optional output path for aggregate metrics JSON."
     )
     forecast_train.add_argument(
-        "--observations", type=Path, help="Observed-target flags."
-    )
-    forecast_train.add_argument(
         "--future-covariates",
         type=Path,
         help="Future covariates for the model example.",
@@ -714,11 +711,6 @@ def main(argv: Sequence[str] | None = None) -> None:
             random_state=args.random_state,
             training_random_state=args.training_random_state,
             model_random_state=args.model_random_state,
-            **(
-                {"observations_path": args.observations}
-                if args.observations is not None
-                else {}
-            ),
             **(
                 {"future_covariates": args.future_covariates}
                 if args.future_covariates is not None
