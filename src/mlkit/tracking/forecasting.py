@@ -187,7 +187,7 @@ def _forecast_shap_inputs(
         target_col=use_case.target_column,
         static_features=[],
     )
-    feature_names = list(result.model.ts.features)
+    feature_names = [*use_case.dynamic_features, *result.model.ts.features]
     if not feature_names or len(set(feature_names)) != len(feature_names):
         raise ValueError("Forecast model must have unique generated features.")
     if not set(feature_names).issubset(generated.columns):
@@ -294,6 +294,15 @@ class ForecastPythonModel(mlflow.pyfunc.PythonModel):
         """Return predictions from observed historical targets."""
         if params:
             raise ValueError("Forecast model does not accept prediction parameters.")
+        future_df = None
+        if self.use_case.dynamic_features:
+            target = self.use_case.target_column
+            if target not in model_input.columns:
+                raise ValueError("Forecast model input must include the target column.")
+            future_df = model_input.loc[model_input[target].isna()].drop(
+                columns=[target]
+            )
+            model_input = model_input.loc[model_input[target].notna()]
         return predict_forecast(
             model=self.model,
             use_case=self.use_case,
@@ -301,6 +310,7 @@ class ForecastPythonModel(mlflow.pyfunc.PythonModel):
             min_history=self.min_history,
             series_ids=self.series_ids,
             fitted_cutoff=self.fitted_cutoff,
+            future_df=future_df,
         )
 
 
@@ -315,6 +325,7 @@ def log_forecast(
     manifest_path: Path,
     register_model: bool = False,
     provenance: dict[str, Any] | None = None,
+    future_example: pd.DataFrame | None = None,
 ) -> None:
     """Log the complete forecast, evaluation and immutable model identity.
     Uses MLflow to track artifacts and metrics.
@@ -329,6 +340,7 @@ def log_forecast(
         manifest_path: Path to manifest file.
         register_model: Whether to register the model.
         provenance: Data provenance info.
+        future_example: Future dynamic features for the logged input example.
     """
     training = ManifestForecast.from_use_case(
         use_case=use_case,
@@ -348,6 +360,15 @@ def log_forecast(
     example_df = history_df.loc[
         history_df[use_case.time_column] <= result.cutoff
     ].copy()
+    if use_case.dynamic_features:
+        if future_example is None:
+            raise ValueError(
+                "Future covariates are required for the model input example."
+            )
+        future_example = use_case.validate_future(
+            future_example, series_ids=result.series_ids, cutoff=result.cutoff
+        )
+        example_df = pd.concat([example_df, future_example], ignore_index=True)
     output_df = model.predict(context=None, model_input=example_df)
 
     contract = {

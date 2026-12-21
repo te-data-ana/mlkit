@@ -25,6 +25,73 @@ from mlkit.use_cases import ForecastingUseCase
 
 
 @pytest.mark.integration
+def test_count_forecast_with_dynamic_features_round_trips(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+) -> None:
+    case = replace(forecast_case, target_type="count", dynamic_features=("weather",))
+    history = history_df.assign(weather=10.0)
+    result = train_forecast(
+        use_case=case,
+        df=history,
+        model_alias="linreg",
+        min_history=2,
+        season_length=6,
+        features=ForecastFeatures(lags=[1]),
+        num_validation_windows=1,
+    )
+    index = pd.MultiIndex.from_product(
+        [
+            result.series_ids,
+            pd.date_range(
+                result.cutoff + pd.Timedelta("10min"), periods=6, freq="10min"
+            ),
+        ],
+        names=["zone", "time"],
+    )
+    future = index.to_frame(index=False).assign(weather=11.0)
+    monkeypatch.setattr(
+        "mlkit.tracking.forecasting._log_forecast_shap", lambda *_args: None
+    )
+    monkeypatch.setattr(
+        "mlkit.tracking.forecasting._log_forecast_figures", lambda *_args: None
+    )
+    config = tmp_path / "config.yaml"
+    config.write_text("model_alias: linreg\n", encoding="utf-8")
+    path = tmp_path / "manifest.json"
+    tracking_uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
+    log_forecast(
+        use_case=case,
+        result=result,
+        history_df=history,
+        config_path=config,
+        tracking_uri=tracking_uri,
+        artifact_dir=tmp_path / "artifacts",
+        manifest_path=path,
+        future_example=future,
+    )
+    mlflow.set_tracking_uri(tracking_uri)
+    manifest = ForecastingManifest.read(path)
+    assert manifest.training.target_type == "count"
+    assert manifest.training.dynamic_features == ("weather",)
+    loaded = load_forecast_model(use_case=case, manifest=manifest)
+    expected = predict_forecast(
+        model=result.model,
+        use_case=case,
+        history_df=history,
+        min_history=2,
+        series_ids=result.series_ids,
+        fitted_cutoff=result.cutoff,
+        future_df=future,
+    )
+    actual = loaded.predict(pd.concat([history, future], ignore_index=True))
+    pd.testing.assert_frame_equal(actual, expected)
+    assert actual["prediction"].ge(0).all()
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize("register_model", [False, True])
 def test_mlflow_forecast_roundtrip(
     tmp_path: Path,

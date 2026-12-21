@@ -107,6 +107,8 @@ def tune_forecast(
             or not np.isfinite(predictions).all()
         ):
             raise ValueError("Forecast tuning returned invalid predictions or targets.")
+        if use_case.target_type in ("nonnegative_continuous", "count"):
+            predictions = np.maximum(predictions, 0)
         score = float(np.mean(np.abs(targets - predictions)))
         if not np.isfinite(score):
             raise ValueError("Forecast tuning MAE must be finite.")

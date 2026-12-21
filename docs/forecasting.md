@@ -33,6 +33,18 @@ DEMAND = ForecastingUseCase(
 Frequency must be a positive fixed pandas frequency and is used to validate
 the input grid.
 
+`target_type` selects the observed target domain and prediction policy:
+
+- `continuous` (default): finite real-valued observations and predictions.
+- `nonnegative_continuous`: non-negative real observations; predictions
+  clipped at zero.
+- `count`: non-negative integer-valued observations; predictions clipped at
+  zero and retained as real-valued expected counts.
+
+Clipping happens after inverse target transformations for prediction, rolling
+evaluation and tuning. It does not round counts or change recursive model
+state.
+
 Register the instance in the separate `mlkit.forecasting_use_cases` entry-point
 group, or call `register_forecasting_use_case()` in the current process:
 
@@ -42,12 +54,16 @@ demand = "my_package.demand:DEMAND"
 ```
 
 - Training and prediction require the input history to be a long-format DataFrame
-with **exactly** the configured series, time and target columns. IDs must be
+with exactly the configured series, time, target and optional dynamic-feature columns. IDs must be
 nonempty strings, values finite, timestamps timezone-naive, and each series
 strictly increasing on a regular grid without duplicates or gaps.
 - Training requires all series to share the same timestamp grid.
 - Prediction requires exactly the fitted series and a common final timestamp.
 - Forecasts contain the series and timestamp columns plus `prediction`.
+- When dynamic features are configured, prediction also requires a separate
+future frame with the series, timestamp and all configured features for every
+step and series. The CLI accepts this as `--future-covariates` Parquet; it must
+not contain targets. Features must genuinely be available at the origin.
 
 ## Training and batch prediction
 
@@ -108,6 +124,18 @@ forecast:
 
 For a UCI-backed pipeline, `dataset_id` and `preparation.time_format` may also
 be included for DVC; forecast training does not require either.
+
+For a use case with dynamic features, pass `--future-covariates` to
+`forecast-train` to supply the future-frame example logged with the model.
+The same flag is required for batch prediction. History contains the configured
+numeric features; the future Parquet frame contains only the series, time and
+those features, with one row per fitted series and forecast time. The logged
+pyfunc accepts a single DataFrame combining history rows with future rows whose
+target is null. Optionally, `--observations` supplies series/time keys and a
+boolean `target_observed` flag for every training row. When supplied, the
+training job rejects validation or tuning windows containing imputed targets.
+Without flags it cannot verify which targets were observed, and scores the
+supplied values as-is.
 
 For each lag-transform type, each group expands the Cartesian product of its
 `lags` and `grid` values. Use `params` for fixed constructor arguments;
@@ -277,8 +305,16 @@ Load only trusted model artifacts: MLflow models use Python serialization.
 
 Forecast training does not automatically provide tabular tuning, promotion,
 HTTP serving or monitoring. Those workflows use different contracts.
-Forecast input does not include future covariates, and timezone or daylight
-saving interpretation must be established by the data owner before use.
+Forecasts with dynamic features need explicitly supplied future values; rolling
+validation uses the feature values in each held-out window. If these are
+observations rather than forecasts available at the origin, the evaluation is
+an optimistic perfect-information experiment, not an operational benchmark.
+For count forecasts configured with observation flags, evaluation and tuning
+reject windows containing imputed targets. Optional non-negative prediction
+constraints are applied after inverse target transforms.
+Timezone or daylight saving interpretation must be established by the data
+owner before use. The [traffic example](../pipeline/traffic/README.md) shows
+the dynamic-feature and observation-flag workflow.
 
 ## Code organization
 

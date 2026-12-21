@@ -358,6 +358,7 @@ def test_load_forecast_checks_use_case_contract(
         ("target_column", "value"),
         ("horizon", forecast_case.horizon + 1),
         ("frequency", "600s"),
+        ("target_type", "count"),
     ]
     for field, value in changed_fields:
         with pytest.raises(ValueError, match="use case contract"):
@@ -386,6 +387,13 @@ def test_load_forecast_rejects_mismatched_metadata_or_run(
         model_loader.load_forecast_model(
             use_case=replace(forecast_case, horizon=altered_training.horizon),
             manifest=replace(manifest, training=altered_training),
+        )
+    with pytest.raises(ValueError, match="model prediction contract"):
+        model_loader.load_forecast_model(
+            use_case=replace(forecast_case, target_type="count"),
+            manifest=replace(
+                manifest, training=replace(manifest.training, target_type="count")
+            ),
         )
     with pytest.raises(ValueError, match="logged model run"):
         model_loader.load_forecast_model(

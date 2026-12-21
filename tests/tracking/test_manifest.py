@@ -13,6 +13,7 @@ from mlkit.tracking.manifest import (
     TrainingManifest,
 )
 from mlkit.use_cases import ForecastingUseCase
+from mlkit.use_cases.forecasting import ForecastTargetType
 
 
 @pytest.mark.unit
@@ -177,8 +178,33 @@ def test_forecasting_manifest_round_trip(
         "min_history": 12,
         "series_ids": ["a", "b"],
         "cutoff": "2020-01-01T10:00:00",
+        "target_type": "continuous",
     }
     assert json.loads(manifest.serialize()) == manifest.to_dict() == payload
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "target_type", ["continuous", "nonnegative_continuous", "count"]
+)
+@pytest.mark.parametrize("dynamic_features", [(), ("weather",)])
+def test_forecast_manifest_target_and_dynamic_feature_round_trip(
+    forecast_case: ForecastingUseCase,
+    target_type: ForecastTargetType,
+    dynamic_features: tuple[str, ...],
+) -> None:
+    case = replace(
+        forecast_case, target_type=target_type, dynamic_features=dynamic_features
+    )
+    snapshot = ManifestForecast.from_use_case(
+        case, min_history=12, series_ids=("a",), cutoff="2020-01-01T10:00:00"
+    )
+    payload = snapshot.to_dict()
+    assert payload["target_type"] == target_type
+    assert ManifestForecast._from_dict(payload, use_case_name=case.name) == snapshot
+    if not dynamic_features:
+        payload["dynamic_features"] = []
+        assert ManifestForecast._from_dict(payload, use_case_name=case.name) == snapshot
 
 
 @pytest.mark.unit
@@ -195,6 +221,10 @@ def test_forecasting_manifest_round_trip(
         ("prediction", "time_column", "zone"),
         ("prediction", "frequency", "ME"),
         ("prediction", "frequency", "-1h"),
+        ("prediction", "target_type", "unknown"),
+        ("prediction", "target_type", None),
+        ("prediction", "dynamic_features", "weather"),
+        ("prediction", "nonnegative_predictions", True),
         ("prediction", "horizon", True),
         ("prediction", "horizon", 0),
         ("prediction", "min_history", 0),
@@ -261,6 +291,11 @@ def test_forecast_manifest_rejects_missing_and_invalid_snapshot_on_write(
     payload = manifest.to_dict()
     del payload["prediction"]["min_history"]
     path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(ValueError, match="prediction fields"):
+        ForecastingManifest.read(path)
+    payload = manifest.to_dict()
+    del payload["prediction"]["target_type"]
     path.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(ValueError, match="prediction fields"):
         ForecastingManifest.read(path)

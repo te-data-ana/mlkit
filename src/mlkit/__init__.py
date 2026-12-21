@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["main"]
 
-__version__ = "0.7.3"
+__version__ = "0.8.0"
 
 
 def _parse_boolean(value: str) -> bool:
@@ -620,6 +620,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--metrics", type=Path, help="Optional output path for aggregate metrics JSON."
     )
     forecast_train.add_argument(
+        "--observations", type=Path, help="Observed-target flags."
+    )
+    forecast_train.add_argument(
+        "--future-covariates",
+        type=Path,
+        help="Future covariates for the model example.",
+    )
+    forecast_train.add_argument(
         "--random_state",
         type=parse_seed,
         help="Root random seed overriding the config.",
@@ -655,6 +663,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     forecast_predict.add_argument(
         "--output", type=Path, required=True, help="Output Parquet path for forecasts."
+    )
+    forecast_predict.add_argument(
+        "--future-covariates", type=Path, help="Future covariates Parquet file."
     )
 
     args = parser.parse_args(argv)
@@ -703,6 +714,16 @@ def main(argv: Sequence[str] | None = None) -> None:
             random_state=args.random_state,
             training_random_state=args.training_random_state,
             model_random_state=args.model_random_state,
+            **(
+                {"observations_path": args.observations}
+                if args.observations is not None
+                else {}
+            ),
+            **(
+                {"future_covariates": args.future_covariates}
+                if args.future_covariates is not None
+                else {}
+            ),
         )
         return
 
@@ -716,6 +737,11 @@ def main(argv: Sequence[str] | None = None) -> None:
             output_path=args.output,
             start=args.start,
             end=args.end,
+            **(
+                {"future_covariates": args.future_covariates}
+                if args.future_covariates is not None
+                else {}
+            ),
         )
         return
 

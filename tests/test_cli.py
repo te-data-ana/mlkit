@@ -147,6 +147,35 @@ def test_forecast_cli_dispatch(
 
 
 @pytest.mark.unit
+def test_forecast_cli_dispatches_dynamic_inputs(monkeypatch) -> None:
+    import mlkit
+
+    callback = Mock()
+    monkeypatch.setattr(
+        importlib.import_module("mlkit.train"), "train_forecasting_job", callback
+    )
+    mlkit.main(
+        [
+            "forecast-train",
+            "--config",
+            "config.yaml",
+            "--dataset-name",
+            "prepared",
+            "--manifest",
+            "manifest.json",
+            "--observations",
+            "observations.parquet",
+            "--future-covariates",
+            "weather.parquet",
+        ]
+    )
+    assert callback.call_args.kwargs["observations_path"] == Path(
+        "observations.parquet"
+    )
+    assert callback.call_args.kwargs["future_covariates"] == Path("weather.parquet")
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(
     "flag", ["--random_state", "--training_random_state", "--model_random_state"]
 )

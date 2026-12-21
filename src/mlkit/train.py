@@ -458,6 +458,8 @@ def train_forecasting_job(
     random_state: int | None = None,
     training_random_state: int | Literal["inherit"] | None = None,
     model_random_state: int | Literal["inherit"] | None = None,
+    observations_path: Path | None = None,
+    future_covariates: Path | None = None,
 ) -> ForecastingTrainingResult:
     """Train and log a forecast using a strict dedicated YAML configuration.
 
@@ -470,6 +472,8 @@ def train_forecasting_job(
         random_state: Optional root seed overriding the configuration.
         training_random_state: Tuning and SHAP seed override or ``inherit``.
         model_random_state: Estimator seed override or ``inherit``.
+        observations_path: Optional Parquet file containing observed-target flags.
+        future_covariates: Future covariates for the logged model input example.
 
     Returns:
         Fitted forecast and evaluation result.
@@ -529,6 +533,9 @@ def train_forecasting_job(
             step_size=config.forecast.step_size,
             refit_every=config.forecast.refit_every,
             tuning=config.tuning,
+            observations=pd.read_parquet(observations_path)
+            if observations_path
+            else None,
         )
 
         history_df = df.loc[df[use_case.time_column] <= result.cutoff]
@@ -564,6 +571,9 @@ def train_forecasting_job(
             manifest_path=manifest_path,
             register_model=config.registration.enabled,
             provenance=provenance,
+            future_example=pd.read_parquet(future_covariates)
+            if future_covariates
+            else None,
         )
         logger.info(
             "Forecast logged to MLflow and manifest published to '%s'.", manifest_path

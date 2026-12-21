@@ -1,11 +1,69 @@
 """Tests for forecast contracts and discovery."""
 
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pandas as pd
 import pytest
 
 from mlkit.use_cases import ForecastingUseCase, registry
+from mlkit.use_cases.forecasting import ForecastTargetType
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("target_type", "value", "valid"),
+    [
+        ("continuous", -1.5, True),
+        ("continuous", 0.0, True),
+        ("nonnegative_continuous", -1.0, False),
+        ("nonnegative_continuous", 0.5, True),
+        ("count", -1, False),
+        ("count", 0, True),
+        ("count", 1.0, True),
+        ("count", 1.5, False),
+    ],
+)
+def test_target_type_validates_observed_values(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    target_type: ForecastTargetType,
+    value: float,
+    valid: bool,
+) -> None:
+    case = replace(forecast_case, target_type=target_type)
+    history = history_df.assign(target=value)
+    if valid:
+        assert case.validate(history)["target"].eq(value).all()
+    else:
+        with pytest.raises(ValueError):
+            case.validate(history)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("target_type", ["invalid", "", None, 1, True])
+def test_invalid_target_type(
+    forecast_case: ForecastingUseCase, target_type: object
+) -> None:
+    with pytest.raises((TypeError, ValueError), match="target"):
+        replace(forecast_case, target_type=target_type)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "target_type", ["continuous", "nonnegative_continuous", "count"]
+)
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_target_types_reject_nonfinite_history(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    target_type: ForecastTargetType,
+    value: float,
+) -> None:
+    with pytest.raises(ValueError):
+        replace(forecast_case, target_type=target_type).validate(
+            history_df.assign(target=value)
+        )
 
 
 @pytest.mark.unit

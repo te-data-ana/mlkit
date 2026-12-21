@@ -1,6 +1,7 @@
 """Focused tests for forecasting validation, evaluation and persistence."""
 
 import logging
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -16,6 +17,206 @@ from mlkit.models.factory import create_forecast_model
 from mlkit.training import forecast_tuning
 from mlkit.training.forecasting import predict_forecast, train_forecast
 from mlkit.use_cases import ForecastingUseCase
+from mlkit.use_cases.forecasting import ForecastTargetType
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("target_type", "expected_negative"),
+    [("continuous", -1.5), ("nonnegative_continuous", 0.0), ("count", 0.0)],
+)
+def test_target_type_applies_to_rolling_and_batch_predictions(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    monkeypatch: pytest.MonkeyPatch,
+    target_type: ForecastTargetType,
+    expected_negative: float,
+) -> None:
+    case = replace(forecast_case, target_type=target_type)
+    original_cross_validation = MLForecast.cross_validation
+
+    def cross_validation(self: MLForecast, *args: Any, **kwargs: Any) -> pd.DataFrame:
+        result = original_cross_validation(self, *args, **kwargs)
+        result["forecast"] = np.resize([-1.5, 1.25], len(result))
+        return result
+
+    monkeypatch.setattr(MLForecast, "cross_validation", cross_validation)
+    result = train_forecast(
+        use_case=case,
+        df=history_df,
+        model_alias="linreg",
+        min_history=2,
+        season_length=6,
+        features=ForecastFeatures.model_validate(
+            {"lags": [1], "target_transforms": [{"name": "LocalStandardScaler"}]}
+        ),
+        num_validation_windows=1,
+    )
+    assert set(result.predictions["prediction"]) == {expected_negative, 1.25}
+    expected_mae = np.abs(
+        result.predictions["prediction"] - result.predictions["target"]
+    ).mean()
+    assert result.metrics["validation_prediction_mae"] == pytest.approx(
+        expected_mae, abs=0.005
+    )
+
+    def predict(self: MLForecast, **kwargs: Any) -> pd.DataFrame:
+        del self, kwargs
+        index = pd.MultiIndex.from_product(
+            [
+                result.series_ids,
+                pd.date_range(
+                    result.cutoff + pd.Timedelta("10min"), periods=6, freq="10min"
+                ),
+            ],
+            names=["zone", "time"],
+        )
+        frame = index.to_frame(index=False)
+        frame["forecast"] = np.resize([-1.5, 1.25], len(frame))
+        return frame
+
+    monkeypatch.setattr(MLForecast, "predict", predict)
+    forecast = predict_forecast(
+        model=result.model,
+        use_case=case,
+        history_df=history_df,
+        min_history=2,
+        series_ids=result.series_ids,
+        fitted_cutoff=result.cutoff,
+    )
+    assert set(forecast["prediction"]) == {expected_negative, 1.25}
+
+    def nonfinite(self: MLForecast, **kwargs: Any) -> pd.DataFrame:
+        return predict(self, **kwargs).assign(forecast=-np.inf)
+
+    monkeypatch.setattr(MLForecast, "predict", nonfinite)
+    with pytest.raises(ValueError, match="non-finite"):
+        predict_forecast(
+            model=result.model,
+            use_case=case,
+            history_df=history_df,
+            min_history=2,
+            series_ids=result.series_ids,
+            fitted_cutoff=result.cutoff,
+        )
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("target_type", "expected_loss"),
+    [("continuous", 2.0), ("nonnegative_continuous", 1.5), ("count", 1.5)],
+)
+def test_target_type_applies_to_tuning_loss(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    monkeypatch: pytest.MonkeyPatch,
+    target_type: ForecastTargetType,
+    expected_loss: float,
+) -> None:
+    original_fit = AutoMLForecast.fit
+    captured: list[float] = []
+
+    def fit(self: AutoMLForecast, **kwargs: Any) -> AutoMLForecast:
+        captured.append(
+            kwargs["loss"](
+                pd.DataFrame({"target": [2.0, 3.0], "model": [-1.0, 2.0]}),
+                train_df=kwargs["df"],
+            )
+        )
+        with pytest.raises(ValueError, match="invalid predictions"):
+            kwargs["loss"](
+                pd.DataFrame({"target": [2.0], "model": [-np.inf]}),
+                train_df=kwargs["df"],
+            )
+        return original_fit(self, **kwargs)
+
+    monkeypatch.setattr(AutoMLForecast, "fit", fit)
+    train_forecast(
+        use_case=replace(forecast_case, target_type=target_type),
+        df=history_df,
+        model_alias="ridge",
+        min_history=2,
+        season_length=6,
+        features=ForecastFeatures(lags=[1]),
+        tuning=TuningConfig(enabled=True, n_trials=1, n_splits=2, metric="mae"),
+    )
+    assert captured == [expected_loss]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("target_type", ["continuous", "count"])
+@pytest.mark.parametrize("with_flags", [False, True])
+def test_observation_flags_are_optional_for_all_target_types(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    caplog: pytest.LogCaptureFixture,
+    target_type: ForecastTargetType,
+    with_flags: bool,
+) -> None:
+    caplog.set_level(logging.INFO)
+    flags = (
+        history_df[["zone", "time"]].assign(target_observed=True)
+        if with_flags
+        else None
+    )
+    result = train_forecast(
+        use_case=replace(forecast_case, target_type=target_type),
+        df=history_df,
+        model_alias="linreg",
+        min_history=2,
+        season_length=6,
+        features=ForecastFeatures(lags=[1]),
+        num_validation_windows=1,
+        observations=flags,
+    )
+    assert len(result.predictions) == 18
+    assert (
+        "observed-only window verification is skipped" in caplog.text
+    ) is not with_flags
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("target_type", ["continuous", "count"])
+@pytest.mark.parametrize(
+    ("problem", "message"),
+    [
+        ("duplicate", "unique series"),
+        ("missing", "cover the training history"),
+        ("invalid", "must be boolean"),
+        ("outer", "observed targets only"),
+        ("inner", "observed targets only"),
+    ],
+)
+def test_supplied_observation_flags_are_enforced(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    target_type: ForecastTargetType,
+    problem: str,
+    message: str,
+) -> None:
+    flags = history_df[["zone", "time"]].assign(target_observed=True)
+    if problem == "duplicate":
+        flags = pd.concat([flags, flags.iloc[[0]]], ignore_index=True)
+    elif problem == "missing":
+        flags = flags.iloc[1:]
+    elif problem == "invalid":
+        flags["target_observed"] = 1
+    else:
+        offset = -1 if problem == "outer" else -20
+        flags.loc[
+            flags["time"] == history_df["time"].unique()[offset], "target_observed"
+        ] = False
+    with pytest.raises(ValueError, match=message):
+        train_forecast(
+            use_case=replace(forecast_case, target_type=target_type),
+            df=history_df,
+            model_alias="linreg",
+            min_history=2,
+            season_length=6,
+            features=ForecastFeatures(lags=[1]),
+            observations=flags,
+            tuning=TuningConfig(enabled=True, n_trials=1, n_splits=2, metric="mae"),
+        )
 
 
 @pytest.mark.integration

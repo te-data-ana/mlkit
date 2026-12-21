@@ -86,6 +86,7 @@ def predict_forecasting_job(
     *,
     start: str | None = None,
     end: str | None = None,
+    future_covariates: Path | None = None,
 ) -> None:
     """Load an exact forecast and predict from the supplied observed history.
 
@@ -96,6 +97,7 @@ def predict_forecasting_job(
         output_path: Path to save predictions.
         start: Optional inclusive start of the history to read; requires ``end``.
         end: Optional inclusive end of the history to read.
+        future_covariates: Optional Parquet file with future dynamic features.
 
     Raises:
         ValueError: If MLflow tracking URI is not configured.
@@ -115,6 +117,11 @@ def predict_forecasting_job(
         end=end,
         settings=settings,
     )
+    if future_covariates is not None:
+        future = pd.read_parquet(future_covariates)
+        if use_case.target_column in future.columns:
+            raise ValueError("Future covariates must not contain targets.")
+        df = pd.concat([df, future], ignore_index=True)
     prediction = model.predict(df)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     prediction.to_parquet(output_path, index=False)

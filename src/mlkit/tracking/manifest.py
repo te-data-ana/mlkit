@@ -17,6 +17,7 @@ from mlkit.use_cases import (
     ForecastingUseCase,
     UseCase,
 )
+from mlkit.use_cases.forecasting import ForecastTargetType
 
 if TYPE_CHECKING:
     from mlflow.models.model import ModelInfo
@@ -248,6 +249,8 @@ class ManifestForecast:
     min_history: int
     series_ids: tuple[str, ...]
     cutoff: str
+    dynamic_features: tuple[str, ...] = ()
+    target_type: ForecastTargetType = "continuous"
 
     @classmethod
     def from_use_case(
@@ -269,6 +272,8 @@ class ManifestForecast:
             min_history=min_history,
             series_ids=series_ids,
             cutoff=cutoff,
+            dynamic_features=use_case.dynamic_features,
+            target_type=use_case.target_type,
         )
         return cls._from_dict(snapshot.to_dict(), use_case_name=use_case.name)
 
@@ -276,7 +281,7 @@ class ManifestForecast:
         """Return the snapshot with JSON-compatible sequences."""
         if not isinstance(self.series_ids, tuple):
             raise TypeError("Forecast manifest sequences must be tuples.")
-        return {
+        result = {
             "task": self.task,
             "series_column": self.series_column,
             "time_column": self.time_column,
@@ -286,13 +291,17 @@ class ManifestForecast:
             "min_history": self.min_history,
             "series_ids": list(self.series_ids),
             "cutoff": self.cutoff,
+            "target_type": self.target_type,
         }
+        if self.dynamic_features:
+            result["dynamic_features"] = list(self.dynamic_features)
+        return result
 
     @classmethod
     def _from_dict(
         cls, prediction: dict[str, Any], *, use_case_name: str
     ) -> ManifestForecast:
-        if set(prediction) != {
+        required = {
             "task",
             "series_column",
             "time_column",
@@ -302,10 +311,18 @@ class ManifestForecast:
             "min_history",
             "series_ids",
             "cutoff",
+            "target_type",
+        }
+        if not required <= set(prediction) or set(prediction) - required - {
+            "dynamic_features"
         }:
             raise ValueError("Forecast manifest has invalid prediction fields.")
         if prediction["task"] != "forecasting":
             raise ValueError("Forecast manifest has an invalid task.")
+        if "dynamic_features" in prediction and not isinstance(
+            prediction["dynamic_features"], list
+        ):
+            raise TypeError("Forecast manifest dynamic features must be a list.")
         frequency = prediction["frequency"]
         if not isinstance(frequency, str):
             raise TypeError("Forecast manifest frequency must be a string.")
@@ -317,6 +334,8 @@ class ManifestForecast:
             target_column=prediction["target_column"],
             horizon=prediction["horizon"],
             frequency=frequency,
+            dynamic_features=tuple(prediction.get("dynamic_features", ())),
+            target_type=prediction["target_type"],
         )
         min_history = prediction["min_history"]
         if type(min_history) is not int or min_history < 1:
@@ -352,6 +371,8 @@ class ManifestForecast:
             min_history=min_history,
             series_ids=tuple(series_ids),
             cutoff=cutoff,
+            dynamic_features=use_case.dynamic_features,
+            target_type=use_case.target_type,
         )
 
 

@@ -53,6 +53,7 @@ def predict_forecast(
     min_history: int,
     series_ids: tuple[str, ...],
     fitted_cutoff: pd.Timestamp,
+    future_df: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Predict the configured horizon from explicit, validated observed history.
 
@@ -63,6 +64,7 @@ def predict_forecast(
         min_history: Required observations per series.
         series_ids: IDs of series to predict.
         fitted_cutoff: Last timestamp used to fit the model.
+        future_df: Future dynamic features for every series and forecast step.
 
     Returns:
         Forecast series combined in a DataFrame, indexed by series and time,
@@ -78,19 +80,36 @@ def predict_forecast(
     ends = history_df.groupby(use_case.series_column)[use_case.time_column].max()
     if ends.nunique() != 1:
         raise ValueError("Forecast history series must share a cutoff.")
+    history_end = ends.iloc[0]
     frequency = pd.Timedelta(to_offset(use_case.frequency).nanos, unit="ns")
-    if ends.iloc[0] < fitted_cutoff or (ends.iloc[0] - fitted_cutoff) % frequency:
+    if history_end < fitted_cutoff or (history_end - fitted_cutoff) % frequency:
         raise ValueError(
             "Forecast history must end on or after the fitted cutoff grid."
         )
+    if use_case.dynamic_features:
+        if future_df is None:
+            raise ValueError("Future covariates are required for this forecast.")
+        future_df = use_case.validate_future(
+            future_df, series_ids=series_ids, cutoff=history_end
+        )
+    elif future_df is not None:
+        raise ValueError("This forecast does not accept future covariates.")
 
     # MLForecast refits transforms on new_df; keep the fitted model unchanged.
     prediction_model = copy(model)
     prediction_model.ts = copy(model.ts)
     prediction_model.ts.lag_transforms = deepcopy(model.ts.lag_transforms)
     prediction_model.ts.target_transforms = deepcopy(model.ts.target_transforms)
-    forecasts = prediction_model.predict(h=use_case.horizon, new_df=history_df)
+    forecasts = prediction_model.predict(
+        h=use_case.horizon,
+        new_df=history_df,
+        X_df=future_df,
+    )
     forecasts = forecasts.rename(columns={"forecast": "prediction"})
+    if "prediction" in forecasts and not np.isfinite(forecasts["prediction"]).all():
+        raise ValueError("Forecast model returned non-finite predictions.")
+    if use_case.target_type in ("nonnegative_continuous", "count"):
+        forecasts["prediction"] = forecasts["prediction"].clip(lower=0)
     columns = [use_case.series_column, use_case.time_column, "prediction"]
     if set(forecasts.columns) != set(columns):
         raise ValueError("Forecast model returned unexpected columns.")
@@ -98,7 +117,7 @@ def predict_forecast(
         [
             series_ids,
             pd.date_range(
-                start=ends.iloc[0] + frequency,
+                start=history_end + frequency,
                 periods=use_case.horizon,
                 freq=use_case.frequency,
             ),
@@ -134,6 +153,7 @@ def train_forecast(
     step_size: int | None = None,
     refit_every: int | None = 1,
     tuning: TuningConfig | None = None,
+    observations: pd.DataFrame | None = None,
 ) -> ForecastingTrainingResult:
     """Evaluate rolling origins and fit a final model on all observations.
 
@@ -153,6 +173,7 @@ def train_forecast(
         step_size: Distance between origins used in validation; defaults to the horizon.
         refit_every: Refit interval in number of windows, or None to fit only once.
         tuning: Optional forecast hyperparameter optimization settings.
+        observations: Optional keyed boolean flags identifying observed targets.
 
     Returns:
         Training result with forecasts and metrics.
@@ -200,9 +221,45 @@ def train_forecast(
     times = pd.DatetimeIndex(grids[0])
     h = use_case.horizon
     step = h if step_size is None else step_size
-    if len(times) < required_history + h + (num_validation_windows - 1) * step:
+    evaluation_start = len(times) - h - (num_validation_windows - 1) * step
+    if evaluation_start < required_history:
         raise ValueError(
             "Insufficient history for lag features and evaluation windows."
+        )
+    if observations is not None:
+        keys = [series_col, time_col]
+        if (
+            set(observations.columns) != {*keys, "target_observed"}
+            or observations.duplicated(keys).any()
+        ):
+            raise ValueError(
+                "Observation flags must have unique series and timestamps."
+            )
+        if (
+            not pd.api.types.is_bool_dtype(observations["target_observed"])
+            or observations["target_observed"].isna().any()
+        ):
+            raise ValueError("Observation flags must be boolean.")
+        flags = df[keys].merge(observations, on=keys, how="left", validate="one_to_one")
+        if flags["target_observed"].isna().any():
+            raise ValueError("Observation flags must cover the training history.")
+        starts = [
+            evaluation_start + index * step for index in range(num_validation_windows)
+        ]
+        if tuning is not None and tuning.enabled:
+            first = evaluation_start - h - (tuning.n_splits - 1) * step
+            starts.extend(first + index * step for index in range(tuning.n_splits))
+        if any(start < 0 for start in starts):
+            raise ValueError("Insufficient history for forecast windows.")
+        for start in starts:
+            selected = flags[time_col].isin(times[start : start + h])
+            if not flags.loc[selected, "target_observed"].all():
+                raise ValueError(
+                    "Forecast evaluation windows must contain observed targets only."
+                )
+    else:
+        logger.info(
+            "Observation flags not supplied; observed-only window verification is skipped."
         )
 
     logger.info(
@@ -272,6 +329,10 @@ def train_forecast(
             static_features=[],
             refit=refit_every if refit_every is not None else False,
         ).rename(columns={"cutoff": "origin", "forecast": "prediction"})
+    if not np.isfinite(scored["prediction"]).all():
+        raise ValueError("Evaluation returned non-finite predictions.")
+    if use_case.target_type in ("nonnegative_continuous", "count"):
+        scored["prediction"] = scored["prediction"].clip(lower=0)
     starts = [
         len(times) - h - (num_validation_windows - 1 - window) * step
         for window in range(num_validation_windows)

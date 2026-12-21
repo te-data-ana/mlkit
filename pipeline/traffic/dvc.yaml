@@ -1,0 +1,93 @@
+vars:
+  - params.yaml
+
+stages:
+  prepare:
+    wdir: ../..
+    cmd: >-
+      uv run --extra datasets python -m use_cases.traffic.prepare
+      --dataset-id ${dataset_id}
+      --snapshot-dir data/${use_case}/raw/uci
+      --dataset-name ${use_case}/prepared
+      --observations data/${use_case}/observations.parquet
+      --future data/${use_case}/future_weather.parquet
+      --cutoff '${training.end}'
+      --max-gap 168
+    deps:
+      - src/mlkit
+      - use_cases/src/use_cases/${use_case}
+      - use_cases/pyproject.toml
+      - pyproject.toml
+      - uv.lock
+    params:
+      - pipeline/traffic/params.yaml:
+          - use_case
+          - dataset_id
+          - training.end
+    outs:
+      - data/${use_case}/raw/uci
+      - data/${use_case}/prepared
+      - data/${use_case}/prepared.audit.json
+      - data/${use_case}/observations.parquet
+      - data/${use_case}/future_weather.parquet
+  train:
+    wdir: ../..
+    cmd: >-
+      uv run mlkit forecast-train
+      --config pipeline/${use_case}/params.yaml
+      --dataset-name ${use_case}/prepared
+      --observations data/${use_case}/observations.parquet
+      --future-covariates data/${use_case}/future_weather.parquet
+      --manifest data/${use_case}/manifests/forecast.json
+      --metrics data/${use_case}/metrics/forecast.json
+    deps:
+      - src/mlkit
+      - use_cases/src/use_cases/${use_case}
+      - data/${use_case}/prepared
+      - data/${use_case}/prepared.audit.json
+      - data/${use_case}/observations.parquet
+      - data/${use_case}/future_weather.parquet
+      - pyproject.toml
+      - uv.lock
+    params:
+      - pipeline/traffic/params.yaml:
+          - use_case
+          - model
+          - random_state
+          - seeds.training
+          - seeds.model
+          - training
+          - tuning
+          - registration
+          - forecast
+    outs:
+      - data/${use_case}/manifests/forecast.json:
+          persist: true
+    metrics:
+      - data/${use_case}/metrics/forecast.json
+  predict:
+    wdir: ../..
+    cmd: >-
+      uv run mlkit forecast-predict
+      --use-case ${use_case}
+      --dataset-name ${use_case}/prepared
+      --start '${prediction.start}'
+      --end '${prediction.end}'
+      --future-covariates data/${use_case}/future_weather.parquet
+      --manifest data/${use_case}/manifests/forecast.json
+      --output data/${use_case}/predictions/forecast.parquet
+    deps:
+      - src/mlkit
+      - use_cases/src/use_cases/${use_case}
+      - data/${use_case}/prepared
+      - data/${use_case}/future_weather.parquet
+      - data/${use_case}/manifests/forecast.json
+      - pyproject.toml
+      - uv.lock
+    params:
+      - pipeline/traffic/params.yaml:
+          - use_case
+          - prediction
+    outs:
+      - data/${use_case}/predictions/forecast.parquet:
+          persist: true

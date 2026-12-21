@@ -1,10 +1,13 @@
 """Contracts for forecasting datasets and prediction histories."""
 
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 import pandas as pd
 from pandas.tseries.frequencies import to_offset
+
+ForecastTargetType = Literal["continuous", "nonnegative_continuous", "count"]
 
 
 @dataclass(frozen=True)
@@ -19,6 +22,8 @@ class ForecastingUseCase:
         target_column: Observed target column.
         frequency: Fixed sampling frequency.
         horizon: Number of time steps to predict.
+        dynamic_features: Numeric covariates part of historical data and required input for predictions.
+        target_type: Domain of observed targets and forecast predictions.
     """
 
     name: str
@@ -28,6 +33,8 @@ class ForecastingUseCase:
     target_column: str
     frequency: str
     horizon: int
+    dynamic_features: tuple[str, ...] = ()
+    target_type: ForecastTargetType = "continuous"
 
     def __post_init__(self) -> None:
         names = (self.name, self.series_column, self.time_column, self.target_column)
@@ -35,6 +42,22 @@ class ForecastingUseCase:
             raise ValueError("Forecasting name and column names must be nonempty.")
         if len(set(names[1:])) != 3:
             raise ValueError("Series, time and target columns must be distinct.")
+        if (
+            not isinstance(self.dynamic_features, tuple)
+            or any(
+                not isinstance(value, str) or not value.strip()
+                for value in self.dynamic_features
+            )
+            or len({*names[1:], *self.dynamic_features})
+            != 3 + len(self.dynamic_features)
+        ):
+            raise ValueError("Dynamic feature names must be distinct nonempty strings.")
+        if not isinstance(self.target_type, str) or self.target_type not in (
+            "continuous",
+            "nonnegative_continuous",
+            "count",
+        ):
+            raise ValueError("Invalid forecast target type.")
         if type(self.horizon) is not int or self.horizon < 1:
             raise ValueError("Forecast horizon must be a positive integer.")
         if not isinstance(self.frequency, str):
@@ -50,7 +73,7 @@ class ForecastingUseCase:
         """Validate a regular, timezone-naive long-format history.
 
         Args:
-            frame: Observed series with exactly the configured columns.
+            frame: Observed series with configured columns and dynamic features.
             min_history: Minimum number of observations in each series.
 
         Returns:
@@ -59,7 +82,12 @@ class ForecastingUseCase:
         Raises:
             ValueError: If the input violates the forecasting contract.
         """
-        columns = [self.series_column, self.time_column, self.target_column]
+        columns = [
+            self.series_column,
+            self.time_column,
+            self.target_column,
+            *self.dynamic_features,
+        ]
         if not frame.columns.is_unique or set(frame.columns) != set(columns):
             raise ValueError(f"Forecast history must contain exactly {columns}.")
         if frame.empty or frame[columns].isna().any().any():
@@ -92,7 +120,23 @@ class ForecastingUseCase:
             raise ValueError("Forecast targets must be finite numbers.") from exc
         if not finite.all():
             raise ValueError("Forecast targets must be finite numbers.")
+        if self.target_type == "count" and (
+            (targets < 0).any() or (targets % 1 != 0).any()
+        ):
+            raise ValueError("Forecast targets must be non-negative integers.")
+        if self.target_type == "nonnegative_continuous" and (targets < 0).any():
+            raise ValueError("Forecast targets must be non-negative.")
         result[self.target_column] = targets
+        for column in self.dynamic_features:
+            try:
+                values = pd.to_numeric(result[column], errors="raise")
+                if not np.isfinite(values.to_numpy(dtype=float)).all():
+                    raise ValueError
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"Forecast feature {column!r} must be finite numeric."
+                ) from exc
+            result[column] = values
 
         if result.duplicated([self.series_column, self.time_column]).any():
             raise ValueError("Forecast history has duplicate series timestamps.")
@@ -116,3 +160,64 @@ class ForecastingUseCase:
         return result.sort_values([self.series_column, self.time_column]).reset_index(
             drop=True
         )
+
+    def validate_future(
+        self, frame: pd.DataFrame, *, series_ids: tuple[str, ...], cutoff: pd.Timestamp
+    ) -> pd.DataFrame:
+        """Validate future dynamic features for every series and forecast step.
+
+        Args:
+            frame: Future covariates.
+            series_ids: Series to cover.
+            cutoff: Last observed timestamp.
+
+        Returns:
+            Validated future covariates.
+
+        Raises:
+            ValueError: If future covariates are invalid.
+        """
+        columns = [self.series_column, self.time_column, *self.dynamic_features]
+        if (
+            not self.dynamic_features
+            or not frame.columns.is_unique
+            or set(frame.columns) != set(columns)
+        ):
+            raise ValueError(f"Future covariates must contain exactly {columns}.")
+        result = frame.loc[:, columns].copy()
+        result[self.time_column] = pd.to_datetime(
+            result[self.time_column], errors="raise"
+        )
+        if not pd.api.types.is_datetime64_dtype(result[self.time_column].dtype):
+            raise ValueError("Future covariate timestamps must be timezone-naive.")
+        expected = pd.MultiIndex.from_product(
+            [
+                series_ids,
+                pd.date_range(
+                    start=cutoff + to_offset(self.frequency),
+                    periods=self.horizon,
+                    freq=self.frequency,
+                ),
+            ],
+            names=columns[:2],
+        )
+        actual = pd.MultiIndex.from_frame(result[columns[:2]])
+        if (
+            actual.has_duplicates
+            or len(actual) != len(expected)
+            or not actual.difference(expected).empty
+        ):
+            raise ValueError(
+                "Future covariates must cover exactly the forecast horizon."
+            )
+        for column in self.dynamic_features:
+            try:
+                values = pd.to_numeric(result[column], errors="raise")
+                if not np.isfinite(values.to_numpy(dtype=float)).all():
+                    raise ValueError
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"Future covariate {column!r} must be finite numeric."
+                ) from exc
+            result[column] = values
+        return result.sort_values(columns[:2]).reset_index(drop=True)
