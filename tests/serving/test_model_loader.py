@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from pydantic import BaseModel
 from sklearn.linear_model import LogisticRegression
 
 from mlkit.serving import model_loader
@@ -348,6 +349,10 @@ def test_load_forecast_checks_use_case_contract(
     forecast_loader_setup: tuple[ForecastingManifest, Mock, Mock],
 ) -> None:
     manifest, client, model = forecast_loader_setup
+
+    class WeatherFeatures(BaseModel):
+        weather: float
+
     with pytest.raises(ValueError, match="use case"):
         model_loader.load_forecast_model(
             use_case=replace(forecast_case, name="different"), manifest=manifest
@@ -359,6 +364,7 @@ def test_load_forecast_checks_use_case_contract(
         ("horizon", forecast_case.horizon + 1),
         ("frequency", "600s"),
         ("target_type", "count"),
+        ("dynamic_features", WeatherFeatures),
     ]
     for field, value in changed_fields:
         with pytest.raises(ValueError, match="use case contract"):

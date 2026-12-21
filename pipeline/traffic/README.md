@@ -12,7 +12,9 @@ skill. Actual forecasts require independently supplied future weather values,
 available at the forecast origin, for every series and hour in the horizon.
 
 Preparation checks duplicated hourly traffic counts agree and averages numerical
-weather per hour. It preserves missing hours and values without filling them,
+weather per hour. The traffic feature schema validates finite temperature and
+cloud cover between 0 and 100 before averaging, and validates history and future
+weather during forecasting. Preparation preserves missing hours and values without filling them,
 including missing values in duplicate-hour records; source temperatures are
 retained as supplied. The audit summarizes the prepared snapshot. Training
 rejects missing values and timestamp gaps in the selected history.

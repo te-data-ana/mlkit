@@ -272,7 +272,7 @@ class ManifestForecast:
             min_history=min_history,
             series_ids=series_ids,
             cutoff=cutoff,
-            dynamic_features=use_case.dynamic_features,
+            dynamic_features=use_case.dynamic_feature_columns,
             target_type=use_case.target_type,
         )
         return cls._from_dict(snapshot.to_dict(), use_case_name=use_case.name)
@@ -323,6 +323,22 @@ class ManifestForecast:
             prediction["dynamic_features"], list
         ):
             raise TypeError("Forecast manifest dynamic features must be a list.")
+        dynamic_features = prediction.get("dynamic_features", [])
+        if (
+            any(
+                not isinstance(name, str) or not name.strip()
+                for name in dynamic_features
+            )
+            or len(set(dynamic_features)) != len(dynamic_features)
+            or set(dynamic_features).intersection(
+                {
+                    prediction["series_column"],
+                    prediction["time_column"],
+                    prediction["target_column"],
+                }
+            )
+        ):
+            raise ValueError("Forecast manifest has invalid dynamic features.")
         frequency = prediction["frequency"]
         if not isinstance(frequency, str):
             raise TypeError("Forecast manifest frequency must be a string.")
@@ -334,7 +350,6 @@ class ManifestForecast:
             target_column=prediction["target_column"],
             horizon=prediction["horizon"],
             frequency=frequency,
-            dynamic_features=tuple(prediction.get("dynamic_features", ())),
             target_type=prediction["target_type"],
         )
         min_history = prediction["min_history"]
@@ -371,7 +386,7 @@ class ManifestForecast:
             min_history=min_history,
             series_ids=tuple(series_ids),
             cutoff=cutoff,
-            dynamic_features=use_case.dynamic_features,
+            dynamic_features=tuple(dynamic_features),
             target_type=use_case.target_type,
         )
 

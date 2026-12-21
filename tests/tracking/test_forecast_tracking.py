@@ -4,12 +4,14 @@ import json
 import logging
 from dataclasses import replace
 from pathlib import Path
+from typing import Annotated
 from unittest.mock import DEFAULT, patch
 
 import mlflow
 import numpy as np
 import pandas as pd
 import pytest
+from pydantic import BaseModel, Field, ValidationError
 
 from mlkit.config.forecasting import ForecastFeatures
 from mlkit.serving import load_forecast_model
@@ -24,6 +26,10 @@ from mlkit.training.forecasting import predict_forecast, train_forecast
 from mlkit.use_cases import ForecastingUseCase
 
 
+class WeatherFeatures(BaseModel):
+    weather: Annotated[float, Field(ge=0, le=100)]
+
+
 @pytest.mark.integration
 def test_count_forecast_with_dynamic_features_round_trips(
     tmp_path: Path,
@@ -31,7 +37,7 @@ def test_count_forecast_with_dynamic_features_round_trips(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
 ) -> None:
-    case = replace(forecast_case, target_type="count", dynamic_features=("weather",))
+    case = replace(forecast_case, target_type="count", dynamic_features=WeatherFeatures)
     history = history_df.assign(weather=10.0)
     result = train_forecast(
         use_case=case,
@@ -89,6 +95,10 @@ def test_count_forecast_with_dynamic_features_round_trips(
     actual = loaded.predict(pd.concat([history, future], ignore_index=True))
     pd.testing.assert_frame_equal(actual, expected)
     assert actual["prediction"].ge(0).all()
+    with pytest.raises(ValidationError, match="less than or equal to 100"):
+        loaded.predict(
+            pd.concat([history, future.assign(weather=101)], ignore_index=True)
+        )
 
 
 @pytest.mark.integration

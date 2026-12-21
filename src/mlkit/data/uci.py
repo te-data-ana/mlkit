@@ -291,6 +291,11 @@ def prepare_uci_forecasting_snapshot(
         or time_column not in features
     ):
         raise ValueError("Snapshot has unexpected feature or target columns.")
+    dynamic_columns = list(use_case.dynamic_feature_columns)
+    if not set(dynamic_columns).issubset(features.columns):
+        raise ValueError("Snapshot is missing required dynamic feature columns.")
+    if set(dynamic_columns).intersection(targets.columns):
+        raise ValueError("Dynamic features and target series must not overlap.")
     times = pd.to_datetime(features[time_column], format=time_format, errors="raise")
     if times.isna().any():
         raise ValueError("Timestamps contain null values.")
@@ -315,10 +320,12 @@ def prepare_uci_forecasting_snapshot(
         )
     ):
         raise ValueError(f"Timestamps are irregular: {audit}")
-    wide = targets.loc[:, targets.columns].copy()
+    wide = targets.reset_index(drop=True).copy()
     wide.insert(0, time_column, times.reset_index(drop=True))
+    for column in dynamic_columns:
+        wide[column] = features[column].reset_index(drop=True)
     result = wide.melt(
-        id_vars=time_column,
+        id_vars=[time_column, *dynamic_columns],
         var_name=series_column,
         value_name=target_column,
     )

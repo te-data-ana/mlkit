@@ -2,6 +2,8 @@
 
 from mlkit.use_cases import ForecastingUseCase
 
+from .schema import TrafficDynamicFeatures
+
 TRAFFIC_USE_CASE = ForecastingUseCase(
     name="traffic",
     description="Forecast hourly westbound I-94 traffic volume.",
@@ -10,6 +12,6 @@ TRAFFIC_USE_CASE = ForecastingUseCase(
     target_column="traffic_volume",
     frequency="h",
     horizon=168,
-    dynamic_features=("temp", "clouds_all"),
+    dynamic_features=TrafficDynamicFeatures,
     target_type="count",
 )

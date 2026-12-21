@@ -3,6 +3,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from pydantic import BaseModel
 
 from mlkit.tracking.manifest import (
     ForecastingManifest,
@@ -14,6 +15,10 @@ from mlkit.tracking.manifest import (
 )
 from mlkit.use_cases import ForecastingUseCase
 from mlkit.use_cases.forecasting import ForecastTargetType
+
+
+class WeatherFeatures(BaseModel):
+    weather: float
 
 
 @pytest.mark.unit
@@ -187,11 +192,11 @@ def test_forecasting_manifest_round_trip(
 @pytest.mark.parametrize(
     "target_type", ["continuous", "nonnegative_continuous", "count"]
 )
-@pytest.mark.parametrize("dynamic_features", [(), ("weather",)])
+@pytest.mark.parametrize("dynamic_features", [None, WeatherFeatures])
 def test_forecast_manifest_target_and_dynamic_feature_round_trip(
     forecast_case: ForecastingUseCase,
     target_type: ForecastTargetType,
-    dynamic_features: tuple[str, ...],
+    dynamic_features: type[BaseModel] | None,
 ) -> None:
     case = replace(
         forecast_case, target_type=target_type, dynamic_features=dynamic_features
@@ -224,6 +229,10 @@ def test_forecast_manifest_target_and_dynamic_feature_round_trip(
         ("prediction", "target_type", "unknown"),
         ("prediction", "target_type", None),
         ("prediction", "dynamic_features", "weather"),
+        ("prediction", "dynamic_features", ["weather", "weather"]),
+        ("prediction", "dynamic_features", [""]),
+        ("prediction", "dynamic_features", ["target"]),
+        ("prediction", "dynamic_features", [42]),
         ("prediction", "nonnegative_predictions", True),
         ("prediction", "horizon", True),
         ("prediction", "horizon", 0),

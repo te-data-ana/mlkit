@@ -33,6 +33,33 @@ DEMAND = ForecastingUseCase(
 Frequency must be a positive fixed pandas frequency and is used to validate
 the input grid.
 
+For numeric dynamic covariates, define a Pydantic schema with required `int`
+or `float` fields and assign its class to `dynamic_features`:
+
+```python
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class Weather(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
+    temperature: float
+    cloud_cover: Annotated[float, Field(ge=0, le=100)]
+
+
+# Configure the use case with dynamic_features=Weather.
+```
+
+Schema field names, in declaration order, are the feature columns. They must
+be distinct from the series, time and target columns and cannot use aliases or
+defaults. History and future inputs are checked against the same schema and
+must contain finite numeric values. Preparation can preserve missing source
+values while checking present values; model-level before validators then see
+the missing values and must handle them, and their errors are not ignored.
+After-model validators run when the complete record validates.
+
 `target_type` selects the observed target domain and prediction policy:
 
 - `continuous` (default): finite real-valued observations and predictions.
@@ -70,8 +97,9 @@ not contain targets. Features must genuinely be available at the origin.
 Prepare a month-partitioned Parquet dataset (see `write_parquet_dataset`)
 satisfying the contract. The `forecast-prepare` command
 fetches a UCI snapshot with timestamp features and wide target columns, audits
-the shared regular grid, and reshapes targets into numbered series. Supply the
-dataset ID, timestamp format, and registered forecasting use case explicitly;
+the shared regular grid, and reshapes targets into numbered series. Declared
+dynamic features are copied from each source timestamp to every target series.
+Supply the dataset ID, timestamp format, and registered forecasting use case explicitly;
 other source layouts may need their own preparation. The dataset lives under
 `DATA_DIR/<dataset-name>` with `year=/month=` partitions, and the timestamp audit
 is written to `DATA_DIR/<dataset-name>.audit.json`; pass `--dataset-name` to
@@ -286,11 +314,14 @@ The forecast manifest selects the exact
 logged model by run, URI and ID. Its `training` Python attribute is a
 `ManifestForecast` snapshot, serialized under the `prediction` JSON key:
 it records the forecasting task, series/time/target columns, frequency,
-horizon, minimum history, fitted series IDs and cutoff.
+horizon, minimum history, fitted series IDs, cutoff and ordered dynamic-feature
+names. It does not record feature constraints or validator behavior.
 
 Loading checks the name, columns, frequency and horizon against the selected
 use case, and the complete snapshot against the logged model. Frequency
 spelling must match exactly. Minimum history is recorded per fitted model.
+Schema changes that leave feature names unchanged are not detected by this
+comparison.
 MLflow stores the original configuration and expanded feature specification as
 artifacts; the run also records minimum history and a feature-configuration
 fingerprint.

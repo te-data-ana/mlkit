@@ -10,6 +10,7 @@ import pandas as pd
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data.storage import write_parquet_dataset
 from mlkit.data.uci import fetch_uci_snapshot
+from mlkit.use_cases import ForecastingUseCase
 from use_cases.traffic import TRAFFIC_USE_CASE
 
 
@@ -19,6 +20,7 @@ def prepare_traffic(
     future_path: Path,
     cutoff: str,
     *,
+    use_case: ForecastingUseCase,
     settings: RuntimeSettings | None = None,
 ) -> None:
     """Prepare hourly traffic history and oracle weather without filling gaps.
@@ -28,6 +30,7 @@ def prepare_traffic(
         dataset_name: Name for output dataset.
         future_path: Path to save future covariates.
         cutoff: Last observed timestamp.
+        use_case: Traffic forecasting contract.
         settings: Runtime settings.
 
     Raises:
@@ -37,7 +40,10 @@ def prepare_traffic(
     targets = pd.read_parquet(snapshot_dir / "targets.parquet")
     if features.empty or len(features) != len(targets):
         raise ValueError("Traffic features and targets must be nonempty and aligned.")
-    required = ["date_time", "temp", "clouds_all"]
+    feature_columns = list(use_case.dynamic_feature_columns)
+    if set(feature_columns) != {"temp", "clouds_all"}:
+        raise ValueError("Traffic forecasting requires temperature and cloud cover.")
+    required = ["date_time", *feature_columns]
     if not set(required).issubset(features.columns) or list(targets.columns) != [
         "traffic_volume"
     ]:
@@ -60,8 +66,7 @@ def prepare_traffic(
     traffic = frame.traffic_volume.dropna()
     if (traffic.lt(0) | traffic.mod(1).ne(0)).any():
         raise ValueError("Traffic counts must be non-negative integers.")
-    if not frame.clouds_all.dropna().between(0, 100).all():
-        raise ValueError("Cloud cover must be between 0 and 100.")
+    use_case.validate_dynamic_features(frame[feature_columns], allow_missing=True)
     counts = frame.groupby("date_time").traffic_volume.nunique()
     if counts.gt(1).any():
         raise ValueError("Duplicate traffic timestamps have conflicting counts.")
@@ -84,14 +89,14 @@ def prepare_traffic(
         or cutoff_time != cutoff_time.floor("h")
     ):
         raise ValueError("Traffic cutoff must be timezone-naive and hourly aligned.")
-    end = cutoff_time + pd.Timedelta(hours=TRAFFIC_USE_CASE.horizon)
+    end = cutoff_time + pd.Timedelta(hours=use_case.horizon)
     result = grouped.reset_index()
     result.insert(0, "station", "i94_westbound_301")
     future = result.loc[
         result.date_time.gt(cutoff_time) & result.date_time.le(end),
-        ["station", "date_time", *TRAFFIC_USE_CASE.dynamic_features],
+        ["station", "date_time", *feature_columns],
     ]
-    TRAFFIC_USE_CASE.validate_future(
+    use_case.validate_future(
         future, series_ids=("i94_westbound_301",), cutoff=cutoff_time
     )
     settings = settings or RuntimeSettings()
@@ -132,6 +137,7 @@ def main() -> None:
         args.dataset_name,
         args.future,
         args.cutoff,
+        use_case=TRAFFIC_USE_CASE,
     )
 
 

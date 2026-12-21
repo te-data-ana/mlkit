@@ -1,11 +1,13 @@
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Annotated
 
 import pandas as pd
 import pytest
-from pydantic import BaseModel, ValidationError, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 import mlkit
 from mlkit.config.settings import RuntimeSettings
@@ -13,6 +15,51 @@ from mlkit.data import uci
 from mlkit.data.uci import fetch_uci_snapshot, prepare_uci_snapshot
 from mlkit.models import IdentityFeatureBuilder
 from mlkit.use_cases import ForecastingUseCase, UseCase
+
+
+class WeatherFeatures(BaseModel):
+    temperature: Annotated[float, Field(ge=0)]
+
+
+@pytest.mark.unit
+def test_prepare_uci_forecast_broadcasts_dynamic_features(
+    tmp_path: Path, forecast_case: ForecastingUseCase
+) -> None:
+    times = pd.date_range("2020-02-01", periods=3, freq="10min")
+    pd.DataFrame(
+        {"time": times.strftime("%Y-%m-%d %H:%M"), "Temperature": [1.0, 2.0, 3.0]},
+        index=[10, 20, 30],
+    ).to_parquet(tmp_path / "features.parquet")
+    pd.DataFrame(
+        {"first": [1, 2, 3], "second": [4, 6, 8]}, index=[10, 20, 30]
+    ).to_parquet(tmp_path / "targets.parquet")
+    uci.prepare_uci_forecasting_snapshot(
+        snapshot_dir=tmp_path,
+        dataset_name="prepared",
+        use_case=replace(forecast_case, dynamic_features=WeatherFeatures),
+        time_format="%Y-%m-%d %H:%M",
+        settings=RuntimeSettings(project_root=tmp_path),
+    )
+    result = pd.read_parquet(tmp_path / "data/prepared")
+    assert result.groupby("zone")["temperature"].apply(list).to_dict() == {
+        "zone_1": [1.0, 2.0, 3.0],
+        "zone_2": [1.0, 2.0, 3.0],
+    }
+    assert result.groupby("zone")["target"].apply(list).to_dict() == {
+        "zone_1": [1, 2, 3],
+        "zone_2": [4, 6, 8],
+    }
+    features = pd.read_parquet(tmp_path / "features.parquet")
+    features["Temperature"] = [-1.0, 2.0, 3.0]
+    features.to_parquet(tmp_path / "features.parquet")
+    with pytest.raises(ValidationError, match="greater than or equal to 0"):
+        uci.prepare_uci_forecasting_snapshot(
+            snapshot_dir=tmp_path,
+            dataset_name="prepared",
+            use_case=replace(forecast_case, dynamic_features=WeatherFeatures),
+            time_format="%Y-%m-%d %H:%M",
+            settings=RuntimeSettings(project_root=tmp_path),
+        )
 
 
 @pytest.mark.unit

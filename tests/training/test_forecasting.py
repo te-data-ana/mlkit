@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 from mlforecast import MLForecast
 from mlforecast.auto import AutoMLForecast
+from pydantic import BaseModel
 
 from mlkit.config.forecasting import ForecastFeatures
 from mlkit.config.schemas import TuningConfig
@@ -18,6 +19,10 @@ from mlkit.training import forecast_tuning
 from mlkit.training.forecasting import predict_forecast, train_forecast
 from mlkit.use_cases import ForecastingUseCase
 from mlkit.use_cases.forecasting import ForecastTargetType
+
+
+class TemperatureFeatures(BaseModel):
+    temperature: float
 
 
 @pytest.mark.integration
@@ -170,7 +175,7 @@ def test_training_rejects_missing_history(
         history.loc[index, problem] = np.nan
     with pytest.raises(ValueError, match=message):
         train_forecast(
-            use_case=replace(forecast_case, dynamic_features=("temperature",)),
+            use_case=replace(forecast_case, dynamic_features=TemperatureFeatures),
             df=history,
             model_alias="linreg",
             min_history=2,

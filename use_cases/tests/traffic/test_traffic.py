@@ -8,6 +8,7 @@ import pandas as pd
 import pytest
 import yaml
 from dvc.repo import Repo
+from pydantic import ValidationError
 from use_cases.traffic import TRAFFIC_USE_CASE
 from use_cases.traffic.prepare import prepare_traffic
 
@@ -42,6 +43,7 @@ def _prepare(path: Path, cutoff: pd.Timestamp) -> pd.DataFrame:
         "traffic/prepared",
         path / "future.parquet",
         cutoff.isoformat(),
+        use_case=TRAFFIC_USE_CASE,
         settings=RuntimeSettings(project_root=path),
     )
     result = pd.read_parquet(path / "data/traffic/prepared").drop(
@@ -132,12 +134,32 @@ def test_missing_values_survive_duplicate_aggregation(
 
 @pytest.mark.usecase
 @pytest.mark.unit
+@pytest.mark.parametrize("missing_temperature", [False, True])
+def test_invalid_source_cloud_cover_is_rejected_before_aggregation(
+    tmp_path: Path, missing_temperature: bool
+) -> None:
+    times = _snapshot(tmp_path)
+    features = pd.read_parquet(tmp_path / "features.parquet")
+    targets = pd.read_parquet(tmp_path / "targets.parquet")
+    duplicate = features.iloc[[20]].copy()
+    duplicate["clouds_all"] = 101.0
+    if missing_temperature:
+        duplicate["temp"] = np.nan
+    pd.concat([features, duplicate]).to_parquet(tmp_path / "features.parquet")
+    pd.concat([targets, targets.iloc[[20]]]).to_parquet(tmp_path / "targets.parquet")
+
+    with pytest.raises(ValidationError, match="less than or equal to 100"):
+        _prepare(tmp_path, times[300])
+
+
+@pytest.mark.usecase
+@pytest.mark.unit
 def test_missing_future_weather_is_rejected(tmp_path: Path) -> None:
     times = _snapshot(tmp_path)
     features = pd.read_parquet(tmp_path / "features.parquet")
     features.loc[301, "temp"] = np.nan
     features.to_parquet(tmp_path / "features.parquet")
-    with pytest.raises(ValueError, match="Future covariate .* finite numeric"):
+    with pytest.raises(ValueError, match="contain no nulls"):
         _prepare(tmp_path, times[300])
 
 
@@ -207,6 +229,8 @@ def test_train_predict_with_future_weather() -> None:
         predict_forecast(**predict_args, future_df=future.iloc[:-1])
     with pytest.raises(ValueError, match="exactly"):
         predict_forecast(**predict_args, future_df=future.assign(traffic_volume=1))
+    with pytest.raises(ValidationError, match="less than or equal to 100"):
+        predict_forecast(**predict_args, future_df=future.assign(clouds_all=101))
 
 
 @pytest.mark.usecase

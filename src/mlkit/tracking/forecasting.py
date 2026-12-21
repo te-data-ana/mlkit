@@ -187,7 +187,7 @@ def _forecast_shap_inputs(
         target_col=use_case.target_column,
         static_features=[],
     )
-    feature_names = [*use_case.dynamic_features, *result.model.ts.features]
+    feature_names = [*use_case.dynamic_feature_columns, *result.model.ts.features]
     if not feature_names or len(set(feature_names)) != len(feature_names):
         raise ValueError("Forecast model must have unique generated features.")
     if not set(feature_names).issubset(generated.columns):
