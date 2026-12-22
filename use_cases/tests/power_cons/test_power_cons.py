@@ -16,12 +16,14 @@ from mlkit.config.schemas import ForecastConfig, TuningConfig
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data.uci import prepare_uci_forecasting_snapshot
 from mlkit.training.forecasting import predict_forecast, train_forecast
+from mlkit.use_cases import FourierSpec
 
 
 @pytest.mark.usecase
 @pytest.mark.unit
 def test_prepare_reshapes_zone_targets_and_broadcasts_weather(tmp_path: Path) -> None:
     use_case = POWER_CONS_USE_CASE
+    assert use_case.fourier == (FourierSpec(144, 3), FourierSpec(1008, 3))
     series_column = use_case.series_column
     time_column = use_case.time_column
     target_column = use_case.target_column

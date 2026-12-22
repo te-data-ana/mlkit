@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, ValidationError
 from mlkit.config.forecasting import ForecastFeatures
 from mlkit.serving import load_forecast_model
 from mlkit.tracking.forecasting import (
+    _forecast_shap_inputs,
     _log_forecast_figures,
     _log_forecast_shap,
     _plot_forecast_series,
@@ -23,7 +24,7 @@ from mlkit.tracking.forecasting import (
 )
 from mlkit.tracking.manifest import ForecastingManifest
 from mlkit.training.forecasting import predict_forecast, train_forecast
-from mlkit.use_cases import ForecastingUseCase
+from mlkit.use_cases import ForecastingUseCase, FourierSpec
 
 
 class WeatherFeatures(BaseModel):
@@ -37,7 +38,12 @@ def test_count_forecast_with_dynamic_features_round_trips(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
 ) -> None:
-    case = replace(forecast_case, target_type="count", dynamic_features=WeatherFeatures)
+    case = replace(
+        forecast_case,
+        target_type="count",
+        dynamic_features=WeatherFeatures,
+        fourier=(FourierSpec(12, 2),),
+    )
     history = history_df.assign(weather=10.0)
     result = train_forecast(
         use_case=case,
@@ -82,6 +88,15 @@ def test_count_forecast_with_dynamic_features_round_trips(
     manifest = ForecastingManifest.read(path)
     assert manifest.training.target_type == "count"
     assert manifest.training.dynamic_features == ("weather",)
+    assert manifest.training.fourier == case.fourier
+    _, shap_inputs = _forecast_shap_inputs(
+        result=result, history_df=history, use_case=case
+    )
+    assert list(shap_inputs.columns) == [
+        "weather",
+        *case.fourier_feature_columns,
+        "lag1",
+    ]
     loaded = load_forecast_model(use_case=case, manifest=manifest)
     expected = predict_forecast(
         model=result.model,
@@ -99,6 +114,63 @@ def test_count_forecast_with_dynamic_features_round_trips(
         loaded.predict(
             pd.concat([history, future.assign(weather=101)], ignore_index=True)
         )
+    with pytest.raises(ValueError, match="use case contract"):
+        load_forecast_model(
+            use_case=replace(case, fourier=(FourierSpec(12, 1),)), manifest=manifest
+        )
+
+
+@pytest.mark.integration
+def test_fourier_only_model_round_trips_without_future_input(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+) -> None:
+    case = replace(forecast_case, fourier=(FourierSpec(12, 2),))
+    result = train_forecast(
+        use_case=case,
+        df=history_df,
+        model_alias="linreg",
+        min_history=2,
+        season_length=6,
+        features=ForecastFeatures(lags=[1]),
+        num_validation_windows=1,
+    )
+    monkeypatch.setattr(
+        "mlkit.tracking.forecasting._log_forecast_figures", lambda *_args: None
+    )
+    config = tmp_path / "config.yaml"
+    config.write_text("model_alias: linreg\n", encoding="utf-8")
+    tracking_uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
+    path = tmp_path / "manifest.json"
+    log_forecast(
+        use_case=case,
+        result=result,
+        history_df=history_df,
+        config_path=config,
+        tracking_uri=tracking_uri,
+        artifact_dir=tmp_path / "artifacts",
+        manifest_path=path,
+    )
+    mlflow.set_tracking_uri(tracking_uri)
+    manifest = ForecastingManifest.read(path)
+    assert manifest.training.fourier == case.fourier
+    loaded = load_forecast_model(use_case=case, manifest=manifest)
+    expected = predict_forecast(
+        model=result.model,
+        use_case=case,
+        history_df=history_df,
+        min_history=2,
+        series_ids=result.series_ids,
+        fitted_cutoff=result.cutoff,
+    )
+    pd.testing.assert_frame_equal(loaded.predict(history_df), expected)
+    client = mlflow.MlflowClient()
+    assert (
+        client.get_run(manifest.run.run_id).data.tags["forecast_shap_status"]
+        == "complete"
+    )
 
 
 @pytest.mark.integration

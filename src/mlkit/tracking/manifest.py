@@ -15,6 +15,7 @@ from mlkit.use_cases import (
     ClassTargetValues,
     ContinuousTargetValues,
     ForecastingUseCase,
+    FourierSpec,
     UseCase,
 )
 from mlkit.use_cases.forecasting import ForecastTargetType
@@ -251,6 +252,7 @@ class ManifestForecast:
     cutoff: str
     dynamic_features: tuple[str, ...] = ()
     target_type: ForecastTargetType = "continuous"
+    fourier: tuple[FourierSpec, ...] = ()
 
     @classmethod
     def from_use_case(
@@ -274,6 +276,7 @@ class ManifestForecast:
             cutoff=cutoff,
             dynamic_features=use_case.dynamic_feature_columns,
             target_type=use_case.target_type,
+            fourier=use_case.fourier,
         )
         return cls._from_dict(snapshot.to_dict(), use_case_name=use_case.name)
 
@@ -295,6 +298,11 @@ class ManifestForecast:
         }
         if self.dynamic_features:
             result["dynamic_features"] = list(self.dynamic_features)
+        if self.fourier:
+            result["fourier"] = [
+                {"season_length": spec.season_length, "k": spec.k}
+                for spec in self.fourier
+            ]
         return result
 
     @classmethod
@@ -314,7 +322,8 @@ class ManifestForecast:
             "target_type",
         }
         if not required <= set(prediction) or set(prediction) - required - {
-            "dynamic_features"
+            "dynamic_features",
+            "fourier",
         }:
             raise ValueError("Forecast manifest has invalid prediction fields.")
         if prediction["task"] != "forecasting":
@@ -342,6 +351,13 @@ class ManifestForecast:
         frequency = prediction["frequency"]
         if not isinstance(frequency, str):
             raise TypeError("Forecast manifest frequency must be a string.")
+        fourier_data = prediction.get("fourier", [])
+        if not isinstance(fourier_data, list) or any(
+            not isinstance(spec, dict) or set(spec) != {"season_length", "k"}
+            for spec in fourier_data
+        ):
+            raise ValueError("Forecast manifest has invalid Fourier specifications.")
+        fourier = tuple(FourierSpec(**spec) for spec in fourier_data)
         use_case = ForecastingUseCase(
             name=use_case_name,
             description=None,
@@ -351,7 +367,10 @@ class ManifestForecast:
             horizon=prediction["horizon"],
             frequency=frequency,
             target_type=prediction["target_type"],
+            fourier=fourier,
         )
+        if set(dynamic_features).intersection(use_case.fourier_feature_columns):
+            raise ValueError("Forecast manifest Fourier features collide with inputs.")
         min_history = prediction["min_history"]
         if type(min_history) is not int or min_history < 1:
             raise ValueError(
@@ -388,6 +407,7 @@ class ManifestForecast:
             cutoff=cutoff,
             dynamic_features=tuple(dynamic_features),
             target_type=use_case.target_type,
+            fourier=use_case.fourier,
         )
 
 

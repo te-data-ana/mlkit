@@ -17,6 +17,7 @@ from mlflow.models import ModelSignature, infer_signature
 from sklearn.base import BaseEstimator
 from utilsforecast.plotting import plot_series
 
+from mlkit.data.forecast_fourier import add_fourier_features
 from mlkit.evaluation import BeeswarmPlot, shap_beeswarm_regressor
 from mlkit.tracking.manifest import (
     ForecastingManifest,
@@ -174,6 +175,8 @@ def _forecast_shap_inputs(
     fit_history = history_df.loc[
         history_df[use_case.time_column] <= result.cutoff
     ].copy()
+    if use_case.fourier:
+        fit_history = add_fourier_features(df=fit_history, use_case=use_case)
     preprocessing_model = copy(result.model)
     preprocessing_model.ts = copy(result.model.ts)
     preprocessing_model.ts.lag_transforms = deepcopy(result.model.ts.lag_transforms)
@@ -187,7 +190,11 @@ def _forecast_shap_inputs(
         target_col=use_case.target_column,
         static_features=[],
     )
-    feature_names = [*use_case.dynamic_feature_columns, *result.model.ts.features]
+    feature_names = [
+        *use_case.dynamic_feature_columns,
+        *use_case.fourier_feature_columns,
+        *result.model.ts.features,
+    ]
     if not feature_names or len(set(feature_names)) != len(feature_names):
         raise ValueError("Forecast model must have unique generated features.")
     if not set(feature_names).issubset(generated.columns):

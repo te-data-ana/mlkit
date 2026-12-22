@@ -1,6 +1,6 @@
 """Hourly traffic-volume forecasting for westbound I-94."""
 
-from mlkit.use_cases import ForecastingUseCase
+from mlkit.use_cases import ForecastingUseCase, FourierSpec
 
 from .schema import TrafficDynamicFeatures
 
@@ -14,4 +14,5 @@ TRAFFIC_USE_CASE = ForecastingUseCase(
     horizon=168,
     dynamic_features=TrafficDynamicFeatures,
     target_type="count",
+    fourier=(FourierSpec(24, 3), FourierSpec(168, 3)),
 )

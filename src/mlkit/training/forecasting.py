@@ -16,6 +16,7 @@ from threadpoolctl import threadpool_limits
 from mlkit.config.forecasting import ForecastFeatures
 from mlkit.config.schemas import TuningConfig
 from mlkit.config.seeds import resolve_seed
+from mlkit.data.forecast_fourier import add_fourier_features
 from mlkit.evaluation import Timer, evaluate_forecast
 from mlkit.models.catalog import MODEL_CATALOG
 from mlkit.models.factory import create_forecast_model
@@ -94,6 +95,22 @@ def predict_forecast(
         )
     elif future_df is not None:
         raise ValueError("This forecast does not accept future covariates.")
+
+    if use_case.fourier:
+        history_df = add_fourier_features(df=history_df, use_case=use_case)
+        if future_df is None:
+            future_df = pd.MultiIndex.from_product(
+                [
+                    series_ids,
+                    pd.date_range(
+                        start=history_end + frequency,
+                        periods=use_case.horizon,
+                        freq=use_case.frequency,
+                    ),
+                ],
+                names=[use_case.series_column, use_case.time_column],
+            ).to_frame(index=False)
+        future_df = add_fourier_features(df=future_df, use_case=use_case)
 
     # MLForecast refits transforms on new_df; keep the fitted model unchanged.
     prediction_model = copy(model)
@@ -204,9 +221,16 @@ def train_forecast(
     features.validate_history(min_history)
     _, feature_config = features.compile()
     feature_config["freq"] = use_case.frequency
+    if use_case.fourier:
+        feature_config["fourier"] = [
+            {"season_length": spec.season_length, "k": spec.k}
+            for spec in use_case.fourier
+        ]
 
     required_history = max(min_history + 1, season_length)
     df = use_case.validate(df, min_history=required_history)
+    if use_case.fourier:
+        df = add_fourier_features(df=df, use_case=use_case)
     series_col, time_col, target_col = (
         use_case.series_column,
         use_case.time_column,

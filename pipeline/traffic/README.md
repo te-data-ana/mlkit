@@ -3,7 +3,9 @@
 This example forecasts 168 hourly I-94 westbound traffic volumes as
 non-negative real-valued expected counts. It uses hourly and weekday features,
 target lags and rolling means, weekly differencing, standardization, temperature
-and cloud cover. A weekly seasonal-naive forecast provides a baseline.
+and cloud cover. It also generates daily and weekly Fourier terms with three
+harmonics each (periods 24 and 168 hours). A weekly seasonal-naive forecast
+provides a baseline.
 
 The source contains observations of weather, not historical weather forecasts.
 Rolling validation and the held-out prediction use observed weather as a

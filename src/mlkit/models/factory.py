@@ -117,12 +117,12 @@ def create_forecast_model(
         n_jobs=n_jobs,
     )
     params, _ = features.compile()
-    return (
-        MLForecast(
-            models={"forecast": model},
-            freq=use_case.frequency,
-            num_threads=num_threads,
-            **params,
-        ),
-        config,
+    forecast = MLForecast(
+        models={"forecast": model},
+        freq=use_case.frequency,
+        num_threads=num_threads,
+        **params,
     )
+    if set(use_case.fourier_feature_columns).intersection(forecast.ts.features):
+        raise ValueError("Fourier feature names collide with forecast features.")
+    return forecast, config

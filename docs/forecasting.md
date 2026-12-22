@@ -60,6 +60,32 @@ values while checking present values; model-level before validators then see
 the missing values and must handle them, and their errors are not ignored.
 After-model validators run when the complete record validates.
 
+For optional, internally generated Fourier seasonality, add specifications to
+the use case:
+
+```python
+from mlkit.use_cases import FourierSpec
+
+# For an hourly use case, add this argument to ForecastingUseCase:
+fourier = (FourierSpec(season_length=24, k=3), FourierSpec(season_length=168, k=3))
+```
+
+Season lengths are numbers of observations, and `k` is the number of sine and
+cosine harmonics. Both must be positive integers, with `2 * k < season_length`;
+equivalent harmonics across periods are rejected. The generated names are
+`sin1_<season_length>`, `cos1_<season_length>`, and so on. They must not
+collide with input or other forecast-feature names. Omit `fourier` to disable
+the feature.
+
+MLkit uses `utilsforecast.feature_engineering.fourier` to generate a period
+table and maps each timestamp to a fixed phase: the number of frequency steps
+since the timezone-naive Unix epoch, rounded down, modulo the season length.
+Thus the same timestamp has the same values across series, history windows,
+evaluation origins and prediction cutoffs. The terms are generated for both
+history and future timestamps; callers must not supply them as external
+covariates. Fourier-only forecasts need no future-covariate file. Weather and
+other external features, if configured, remain required.
+
 `target_type` selects the observed target domain and prediction policy:
 
 - `continuous` (default): finite real-valued observations and predictions.
@@ -338,7 +364,8 @@ timestamp.
 
 The run also logs `forecast/shap/one_step_estimator.png`, a bounded SHAP
 beeswarm for the final fitted one-step regressor using MLForecast-generated
-lag and date features. It explains the estimator's output, not the recursive
+lag and date features, external covariates, and configured Fourier terms.
+It explains the estimator's output, not the recursive
 multi-step forecast or the rolling validation predictions. When target
 transforms are configured, SHAP values are on the transformed estimator-output
 scale; `forecast/shap/metadata.json` records that scale and the feature names.
@@ -350,14 +377,15 @@ The forecast manifest selects the exact
 logged model by run, URI and ID. Its `training` Python attribute is a
 `ManifestForecast` snapshot, serialized under the `prediction` JSON key:
 it records the forecasting task, series/time/target columns, frequency,
-horizon, minimum history, fitted series IDs, cutoff and ordered dynamic-feature
-names. It does not record feature constraints or validator behavior.
+horizon, minimum history, fitted series IDs, cutoff, ordered dynamic-feature
+names and Fourier specifications. It does not record feature constraints or
+validator behavior.
 
-Loading checks the name, columns, frequency and horizon against the selected
-use case, and the complete snapshot against the logged model. Frequency
-spelling must match exactly. Minimum history is recorded per fitted model.
-Schema changes that leave feature names unchanged are not detected by this
-comparison.
+Loading checks the name, columns, frequency, horizon and Fourier specifications
+against the selected use case, and the complete snapshot against the logged
+model. Frequency spelling must match exactly. Minimum history is recorded per
+fitted model. Schema changes that leave feature names unchanged are not
+detected by this comparison.
 MLflow stores the original configuration and expanded feature specification as
 artifacts; the run also records minimum history and a feature-configuration
 fingerprint.

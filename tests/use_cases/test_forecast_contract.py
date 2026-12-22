@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
-from mlkit.use_cases import ForecastingUseCase, registry
+from mlkit.use_cases import ForecastingUseCase, FourierSpec, registry
 from mlkit.use_cases.forecasting import ForecastTargetType
 
 
@@ -35,6 +35,32 @@ class WeatherFeatures(BaseModel):
         if self.temperature > self.clouds:
             raise ValueError("invalid weather combination")
         return self
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("period", "order"), [(0, 1), (12, 0), (12, 6), (12, True), (12.0, 1)]
+)
+def test_invalid_fourier_spec(period: int, order: int) -> None:
+    with pytest.raises(ValueError, match="Fourier"):
+        FourierSpec(period, order)
+
+
+@pytest.mark.unit
+def test_fourier_contract_rejects_repeated_harmonics_and_input_collisions(
+    forecast_case: ForecastingUseCase,
+) -> None:
+    class Collision(BaseModel):
+        sin1_12: float
+
+    with pytest.raises(ValueError, match="duplicate harmonics"):
+        replace(forecast_case, fourier=(FourierSpec(12, 1), FourierSpec(24, 2)))
+    with pytest.raises(ValueError, match="collide"):
+        replace(
+            forecast_case, dynamic_features=Collision, fourier=(FourierSpec(12, 1),)
+        )
+    with pytest.raises(TypeError, match="tuple"):
+        replace(forecast_case, fourier=[FourierSpec(12, 1)])
 
 
 @pytest.mark.unit

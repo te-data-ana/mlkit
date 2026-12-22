@@ -10,6 +10,8 @@ by an estimator from the regression catalog. The MLForecast configuration uses:
 - Target lags 1, 6, 144, 288 and 1008 (ten minutes, one hour, one day,
   two days and one week).
 - Hour and day of week calendar features.
+- Daily and weekly Fourier features with three harmonics each, generated from
+  timestamps using periods of 144 and 1008 ten-minute observations.
 - At lag 1, rolling means over 6, 144 and 1008 steps and a seasonal rolling
   mean over 6 daily samples.
 - At lag 144, rolling means over 6 and 144 steps; at lag 288, a rolling mean

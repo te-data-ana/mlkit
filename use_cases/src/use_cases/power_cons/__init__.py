@@ -1,6 +1,6 @@
 """Day-ahead power consumption forecasting for three Tetouan City distribution zones."""
 
-from mlkit.use_cases import ForecastingUseCase
+from mlkit.use_cases import ForecastingUseCase, FourierSpec
 
 from .schema import PowerConsumptionDynamicFeatures
 
@@ -13,4 +13,5 @@ POWER_CONS_USE_CASE = ForecastingUseCase(
     frequency="10min",
     horizon=144,
     dynamic_features=PowerConsumptionDynamicFeatures,
+    fourier=(FourierSpec(144, 3), FourierSpec(1008, 3)),
 )

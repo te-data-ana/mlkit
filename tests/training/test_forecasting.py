@@ -11,18 +11,145 @@ import pytest
 from mlforecast import MLForecast
 from mlforecast.auto import AutoMLForecast
 from pydantic import BaseModel
+from utilsforecast.feature_engineering import fourier
 
 from mlkit.config.forecasting import ForecastFeatures
 from mlkit.config.schemas import TuningConfig
+from mlkit.data.forecast_fourier import add_fourier_features
 from mlkit.models.factory import create_forecast_model
 from mlkit.training import forecast_tuning
 from mlkit.training.forecasting import predict_forecast, train_forecast
-from mlkit.use_cases import ForecastingUseCase
+from mlkit.use_cases import ForecastingUseCase, FourierSpec
 from mlkit.use_cases.forecasting import ForecastTargetType
 
 
 class TemperatureFeatures(BaseModel):
     temperature: float
+
+
+@pytest.mark.unit
+def test_fourier_values_are_stable_across_windows_and_series(
+    forecast_case: ForecastingUseCase,
+) -> None:
+    case = replace(forecast_case, fourier=(FourierSpec(12, 2),))
+    times = pd.date_range("1969-12-31 23:30", periods=20, freq="10min")
+    frame = pd.concat(
+        [pd.DataFrame({"zone": zone, "time": times}) for zone in ("a", "b")],
+        ignore_index=True,
+    )
+    reference, _ = fourier(
+        pd.DataFrame({"unique_id": "ref", "ds": np.arange(12)}),
+        freq=1,
+        season_length=12,
+        k=2,
+    )
+    generated = add_fourier_features(frame, case)
+    columns = list(case.fourier_feature_columns)
+    steps = (
+        times.astype("datetime64[ns]").astype("int64") // pd.Timedelta("10min").value
+    )
+    expected = reference[columns].to_numpy()[steps % 12]
+    np.testing.assert_array_equal(
+        generated.loc[generated.zone == "a", columns], expected
+    )
+    np.testing.assert_array_equal(
+        generated.loc[generated.zone == "b", columns], expected
+    )
+    subset = frame.groupby("zone", sort=False).tail(8)
+    pd.testing.assert_frame_equal(
+        add_fourier_features(subset, case), generated.loc[subset.index]
+    )
+    earlier = frame.loc[frame.time < times[12]]
+    later = frame.loc[frame.time >= times[12]]
+    pd.testing.assert_frame_equal(
+        pd.concat(
+            [add_fourier_features(earlier, case), add_fourier_features(later, case)]
+        ).sort_index(),
+        generated,
+    )
+    with pytest.raises(ValueError, match="collide"):
+        add_fourier_features(generated, case)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("with_weather", [False, True])
+def test_fourier_training_tuning_and_prediction(
+    forecast_case: ForecastingUseCase, history_df: pd.DataFrame, with_weather: bool
+) -> None:
+    case = replace(
+        forecast_case,
+        fourier=(FourierSpec(12, 2),),
+        dynamic_features=TemperatureFeatures if with_weather else None,
+    )
+    history = history_df.assign(temperature=15.0) if with_weather else history_df
+    result = train_forecast(
+        case,
+        history,
+        model_alias="ridge",
+        min_history=2,
+        season_length=6,
+        features=ForecastFeatures(lags=[1]),
+        num_validation_windows=2,
+        tuning=TuningConfig(enabled=True, n_trials=1, n_splits=2, metric="mae"),
+    )
+    assert result.feature_config["fourier"] == [{"season_length": 12, "k": 2}]
+    future = None
+    if with_weather:
+        future = (
+            pd.MultiIndex.from_product(
+                [
+                    result.series_ids,
+                    pd.date_range(
+                        result.cutoff + pd.Timedelta("10min"), periods=6, freq="10min"
+                    ),
+                ],
+                names=["zone", "time"],
+            )
+            .to_frame(index=False)
+            .assign(temperature=15.0)
+        )
+    kwargs = {
+        "model": result.model,
+        "use_case": case,
+        "min_history": 2,
+        "series_ids": result.series_ids,
+        "fitted_cutoff": result.cutoff,
+        "future_df": future,
+    }
+    full = predict_forecast(history_df=history, **kwargs)
+    short = predict_forecast(history_df=history.groupby("zone").tail(20), **kwargs)
+    pd.testing.assert_frame_equal(full, short)
+    assert len(full) == 18
+    assert np.isfinite(full["prediction"]).all()
+    later_rows = history.groupby("zone", sort=False).tail(6).copy()
+    later_rows["time"] += pd.Timedelta("1h")
+    later_history = pd.concat([history, later_rows], ignore_index=True)
+    if with_weather:
+        future = future.copy()
+        future["time"] += pd.Timedelta("1h")
+    later_kwargs = kwargs | {"future_df": future}
+    pd.testing.assert_frame_equal(
+        predict_forecast(history_df=later_history, **later_kwargs),
+        predict_forecast(
+            history_df=later_history.groupby("zone").tail(20), **later_kwargs
+        ),
+    )
+    if with_weather:
+        with pytest.raises(ValueError, match="required"):
+            predict_forecast(history_df=history, **(kwargs | {"future_df": None}))
+
+
+@pytest.mark.unit
+def test_fourier_and_generated_forecast_names_must_not_collide(
+    forecast_case: ForecastingUseCase,
+) -> None:
+    case = replace(forecast_case, fourier=(FourierSpec(12, 1),))
+    with pytest.raises(ValueError, match="collide"):
+        create_forecast_model(
+            use_case=case,
+            model_alias="linreg",
+            features=ForecastFeatures(date_features=["sin1_12"]),
+        )
 
 
 @pytest.mark.integration
