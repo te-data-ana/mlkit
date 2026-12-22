@@ -126,6 +126,13 @@ class ForecastRegistrationConfig(BaseModel):
     enabled: bool = False
 
 
+class ForecastPreparationConfig(BaseModel):
+    """Optional forecast snapshot preparation settings."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    max_target_gap: PositiveInt | None = None
+
+
 class ForecastSettings(BaseModel):
     """Forecast history, features and rolling evaluation settings."""
 
@@ -153,6 +160,9 @@ class ForecastConfig(BaseModel):
     random_state: StrictInt = 42
     seeds: ForecastSeedOverrides = Field(default_factory=ForecastSeedOverrides)
     model: ForecastModelConfig
+    preparation: ForecastPreparationConfig = Field(
+        default_factory=ForecastPreparationConfig
+    )
     training: ForecastTrainingConfig = Field(default_factory=ForecastTrainingConfig)
     prediction: ForecastWindowConfig = Field(default_factory=ForecastWindowConfig)
     registration: ForecastRegistrationConfig = Field(

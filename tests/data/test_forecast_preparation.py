@@ -7,12 +7,12 @@ from types import SimpleNamespace
 
 import pandas as pd
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data import forecast_preparation
 from mlkit.data.forecast_preparation import UCIForecastingPreparation
-from mlkit.data.forecast_preparation_pipeline import _audit
+from mlkit.data.forecast_preparation_pipeline import _audit, prepare_forecast_frame
 from mlkit.data.uci import prepare_uci_forecasting_snapshot
 from mlkit.use_cases import ForecastingUseCase
 
@@ -55,13 +55,18 @@ def _spec() -> UCIForecastingPreparation:
 
 
 def _prepare(
-    path: Path, case: ForecastingUseCase, spec: UCIForecastingPreparation
+    path: Path,
+    case: ForecastingUseCase,
+    spec: UCIForecastingPreparation,
+    *,
+    max_target_gap: int | None = None,
 ) -> pd.DataFrame:
     prepare_uci_forecasting_snapshot(
         snapshot_dir=path,
         dataset_name="test/prepared",
         use_case=case,
         preparation=spec,
+        max_target_gap=max_target_gap,
         settings=RuntimeSettings(project_root=path),
     )
     return pd.read_parquet(path / "data/test/prepared").drop(columns=["year", "month"])
@@ -85,10 +90,93 @@ def test_aggregation_validates_and_preserves_missing_values(tmp_path: Path) -> N
     assert audit["before"]["series"]["station_a"]["duplicate_timestamps"] == 1
     assert audit["after"]["series"]["station_a"]["missing_timestamps"] == 1
     assert audit["removed_rows"] == 1
+    assert "imputation" not in audit
     targets.loc[1, "Volume"] = 4
     targets.to_parquet(tmp_path / "targets.parquet")
     with pytest.raises(ValueError, match="conflicting"):
         _prepare(tmp_path, _case(), _spec())
+
+
+def test_imputation_fills_only_complete_eligible_target_gaps(tmp_path: Path) -> None:
+    hours = [0, 1, 3, 3, 4, 4, 8, 9, 10]
+    pd.DataFrame(
+        {
+            "time": [f"2020-01-01 {hour:02d}:00" for hour in hours],
+            "temp": [0, 100, 300, 300, 400, 400, 800, 900, 1000],
+            "rain": [0, None, 30, 30, 40, 40, 80, 90, 100],
+        }
+    ).to_parquet(tmp_path / "features.parquet")
+    pd.DataFrame(
+        {
+            "volume": [None, 10, None, 20, 40, 40, 80, None, None],
+            "other": [0, 1, 3, 3, 4, 4, 8, 9, 10],
+        }
+    ).to_parquet(tmp_path / "targets.parquet")
+    spec = replace(_spec(), target_series={"volume": "station_a", "other": "station_b"})
+    frame = _prepare(tmp_path, _case(), spec, max_target_gap=2)
+    audit = json.loads((tmp_path / "data/test/prepared.audit.json").read_text())
+
+    assert list(frame.columns) == ["station", "time", "count", "temperature", "rain"]
+    station_a = frame.loc[frame["station"] == "station_a"].set_index("time")
+    station_b = frame.loc[frame["station"] == "station_b"].set_index("time")
+    base = pd.Timestamp("2020-01-01")
+    assert pd.isna(station_a.loc[base, "count"])
+    assert station_a.loc[base + pd.Timedelta(hours=2), "count"] == 10
+    assert station_a.loc[base + pd.Timedelta(hours=3), "count"] == 10
+    assert station_a.loc[base + pd.Timedelta(hours=3), "temperature"] == 300
+    assert station_a.loc[base + pd.Timedelta(hours=9), "count"] == 80
+    assert station_a.loc[base + pd.Timedelta(hours=10), "count"] == 80
+    assert base + pd.Timedelta(hours=5) not in station_a.index
+    assert station_a.loc[base + pd.Timedelta(hours=2), "temperature"] == 100
+    assert pd.isna(station_a.loc[base + pd.Timedelta(hours=2), "rain"])
+    assert station_b.loc[base + pd.Timedelta(hours=2), "count"] == 1
+    assert audit["removed_rows"] == 4
+    assert audit["imputation"] == {
+        "strategy": "forward_fill",
+        "max_target_gap": 2,
+        "series": {
+            "station_a": {
+                "inserted_timestamps": 1,
+                "filled_targets": 4,
+                "filled_features": {"temperature": 1, "rain": 0},
+            },
+            "station_b": {
+                "inserted_timestamps": 1,
+                "filled_targets": 1,
+                "filled_features": {"temperature": 1, "rain": 0},
+            },
+        },
+    }
+    assert audit["after"]["series"]["station_a"]["missing_timestamps"] == 3
+    with pytest.raises(ValueError, match="nulls"):
+        _case().validate(frame.loc[frame["station"] == "station_a"])
+
+
+def test_imputation_does_not_partially_fill_long_trailing_gap(tmp_path: Path) -> None:
+    pd.DataFrame(
+        {
+            "time": [f"2020-01-01 {hour:02d}:00" for hour in range(4)],
+            "temp": [1, 2, 3, 4],
+            "rain": [1, 2, 3, 4],
+        }
+    ).to_parquet(tmp_path / "features.parquet")
+    pd.DataFrame({"volume": [5, None, None, None]}).to_parquet(
+        tmp_path / "targets.parquet"
+    )
+    frame = _prepare(tmp_path, _case(), _spec(), max_target_gap=2)
+    assert frame["count"].isna().tolist() == [False, True, True, True]
+    audit = json.loads((tmp_path / "data/test/prepared.audit.json").read_text())
+    assert audit["imputation"]["series"]["station_a"]["filled_targets"] == 0
+
+
+@pytest.mark.parametrize("max_target_gap", [0, -1, True, 1.5, "2"])
+def test_imputation_rejects_invalid_limit(
+    tmp_path: Path, max_target_gap: object
+) -> None:
+    with pytest.raises(ValidationError, match="max_target_gap"):
+        prepare_forecast_frame(
+            tmp_path, _case(), _spec(), max_target_gap=max_target_gap
+        )
 
 
 @pytest.mark.parametrize(

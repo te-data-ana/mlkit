@@ -16,14 +16,18 @@ available at the forecast origin, for every series and hour in the horizon.
 Preparation checks duplicated hourly traffic counts agree and averages numerical
 weather per hour. The traffic feature schema validates finite temperature and
 cloud cover between 0 and 100 before averaging, and validates history and future
-weather during forecasting. Preparation preserves missing hours and values without filling them,
-including missing values in duplicate-hour records; source temperatures are
-retained as supplied. The audit summarizes the prepared snapshot. Training
-rejects missing values and timestamp gaps in the selected history.
+weather during forecasting. Preparation forward-fills whole target gaps of up
+to 12 hours and carries the preceding weather values onto inserted rows. Longer
+gaps and unrelated missing weather values remain unresolved; source temperatures
+are retained as supplied. The audit summarizes imputation and the prepared
+snapshot. Training rejects missing values and timestamp gaps in the selected history.
 
-The default training period is 2018-06-02 03:00 through 2018-07-30 23:00,
+The default training period is 2015-10-27 08:00 through 2018-07-30 23:00,
 with three prior weekly validation windows and the following week reserved
 for the prediction example. The prediction history starts on 2018-07-01.
+Snapshot-level imputation uses eventual gap lengths and may cause validation
+to score imputed targets; metrics can be biased. A refreshed UCI snapshot may
+have different gaps and require a different training window.
 The separate `oracle` stage generates the future weather file from prepared
 observations. The file contains only `station`, `date_time`, `temp` (Kelvin)
 and `clouds_all` (percent), not traffic targets. Timestamps are timezone-naive:

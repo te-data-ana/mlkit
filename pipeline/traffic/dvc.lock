@@ -3,7 +3,7 @@ stages:
   prepare:
     cmd: uv run --extra datasets mlkit forecast-prepare --use-case traffic
       --dataset-id 492 --snapshot-dir data/traffic/raw/uci --dataset-name
-      traffic/prepared
+      traffic/prepared --max-target-gap 12
     deps:
     - path: pyproject.toml
       hash: md5
@@ -11,8 +11,8 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 9141a96e4a1f3e8c87016d5599416e3a.dir
-      size: 577904
+      md5: ec8f018873a8480aa762b5b02d2dc778.dir
+      size: 582495
       nfiles: 73
     - path: use_cases/pyproject.toml
       hash: md5
@@ -30,17 +30,18 @@ stages:
     params:
       pipeline/traffic/params.yaml:
         dataset_id: 492
+        preparation.max_target_gap: 12
         use_case: traffic
     outs:
     - path: data/traffic/prepared
       hash: md5
-      md5: 4b4d7cb1e773031c3c6048e311ae91a2.dir
-      size: 990640
+      md5: f16c5c76e92a4d0eaeda64fad8cf9241.dir
+      size: 1077458
       nfiles: 63
     - path: data/traffic/prepared.audit.json
       hash: md5
-      md5: 9deff3610330846257d42cb024822995
-      size: 2203
+      md5: 883ea39fee11838a96b18773fe1ae821
+      size: 2500
     - path: data/traffic/raw/uci
       hash: md5
       md5: ffc2858799c0264a2e5e1c7800fee5ac.dir
@@ -55,25 +56,25 @@ stages:
     deps:
     - path: data/traffic/future_weather.parquet
       hash: md5
-      md5: 8dabcaad8470351b94669a5290c37d07
-      size: 5230
+      md5: 57c29b30220f92c82133b31684107db9
+      size: 5422
     - path: data/traffic/prepared
       hash: md5
-      md5: 4b4d7cb1e773031c3c6048e311ae91a2.dir
-      size: 990640
+      md5: f16c5c76e92a4d0eaeda64fad8cf9241.dir
+      size: 1077458
       nfiles: 63
     - path: data/traffic/prepared.audit.json
       hash: md5
-      md5: 9deff3610330846257d42cb024822995
-      size: 2203
+      md5: 883ea39fee11838a96b18773fe1ae821
+      size: 2500
     - path: pyproject.toml
       hash: md5
       md5: 6e75da53529a538e35c3e0e9bac8b3b1
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 9141a96e4a1f3e8c87016d5599416e3a.dir
-      size: 577904
+      md5: ec8f018873a8480aa762b5b02d2dc778.dir
+      size: 582495
       nfiles: 73
     - path: use_cases/src/use_cases/traffic
       hash: md5
@@ -125,24 +126,24 @@ stages:
         seeds.model: inherit
         seeds.training: inherit
         training:
-          n_jobs: 1
-          start: '2018-06-02 03:00:00'
+          n_jobs: 8
+          start: '2015-10-27 08:00:00'
           end: '2018-07-30 23:00:00'
         tuning:
-          enabled: false
-          n_trials: 16
-          n_splits: 2
+          enabled: true
+          n_trials: 64
+          n_splits: 4
           metric: mae
         use_case: traffic
     outs:
     - path: data/traffic/manifests/forecast.json
       hash: md5
-      md5: 75715ea65373fb34e5a0ba7a46d98b35
+      md5: ca1fbc7ae19a86cd2a9d568888f57b5e
       size: 805
     - path: data/traffic/metrics/forecast.json
       hash: md5
-      md5: 0ab2784e7485fd43e4a6b43dce5331f1
-      size: 334
+      md5: 1ba6f089e197418be31d860e55c3c5d2
+      size: 335
   predict:
     cmd: uv run mlkit forecast-predict --use-case traffic --dataset-name
       traffic/prepared --start '2018-07-01' --end '2018-07-30'
@@ -152,16 +153,16 @@ stages:
     deps:
     - path: data/traffic/future_weather.parquet
       hash: md5
-      md5: 8dabcaad8470351b94669a5290c37d07
-      size: 5230
+      md5: 57c29b30220f92c82133b31684107db9
+      size: 5422
     - path: data/traffic/manifests/forecast.json
       hash: md5
-      md5: 75715ea65373fb34e5a0ba7a46d98b35
+      md5: ca1fbc7ae19a86cd2a9d568888f57b5e
       size: 805
     - path: data/traffic/prepared
       hash: md5
-      md5: 4b4d7cb1e773031c3c6048e311ae91a2.dir
-      size: 990640
+      md5: f16c5c76e92a4d0eaeda64fad8cf9241.dir
+      size: 1077458
       nfiles: 63
     - path: pyproject.toml
       hash: md5
@@ -169,8 +170,8 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 9141a96e4a1f3e8c87016d5599416e3a.dir
-      size: 577904
+      md5: ec8f018873a8480aa762b5b02d2dc778.dir
+      size: 582495
       nfiles: 73
     - path: use_cases/src/use_cases/traffic
       hash: md5
@@ -190,7 +191,7 @@ stages:
     outs:
     - path: data/traffic/predictions/forecast.parquet
       hash: md5
-      md5: e9ce576990c31c94c003f7896c169131
+      md5: daa216f4119386f9f01e467bfc2ae99c
       size: 5443
   oracle:
     cmd: uv run python -m mlkit.data.forecast_oracle --use-case traffic
@@ -199,8 +200,8 @@ stages:
     deps:
     - path: data/traffic/prepared
       hash: md5
-      md5: 4b4d7cb1e773031c3c6048e311ae91a2.dir
-      size: 990640
+      md5: f16c5c76e92a4d0eaeda64fad8cf9241.dir
+      size: 1077458
       nfiles: 63
     - path: pyproject.toml
       hash: md5
@@ -208,8 +209,8 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 9141a96e4a1f3e8c87016d5599416e3a.dir
-      size: 577904
+      md5: ec8f018873a8480aa762b5b02d2dc778.dir
+      size: 582495
       nfiles: 73
     - path: use_cases/src/use_cases/traffic
       hash: md5
@@ -227,5 +228,5 @@ stages:
     outs:
     - path: data/traffic/future_weather.parquet
       hash: md5
-      md5: 8dabcaad8470351b94669a5290c37d07
-      size: 5230
+      md5: 57c29b30220f92c82133b31684107db9
+      size: 5422

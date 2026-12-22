@@ -261,6 +261,7 @@ def prepare_uci_forecasting_snapshot(
     *,
     use_case: ForecastingUseCase,
     preparation: UCIForecastingPreparation,
+    max_target_gap: int | None = None,
     settings: RuntimeSettings | None = None,
 ) -> None:
     """Audit and reshape a UCI snapshot into prepared forecasting history.
@@ -272,6 +273,7 @@ def prepare_uci_forecasting_snapshot(
             ``<dataset_name>.audit.json``.
         use_case: Forecasting contract for validation.
         preparation: Source layout and preparation policies.
+        max_target_gap: Maximum target gap length to forward-fill, in steps.
         settings: Runtime snapshot used to locate the dataset.
 
     Raises:
@@ -281,6 +283,7 @@ def prepare_uci_forecasting_snapshot(
         snapshot_dir=snapshot_dir,
         use_case=use_case,
         spec=preparation,
+        max_target_gap=max_target_gap,
     )
     write_forecast_snapshot(
         df=result,

@@ -195,7 +195,10 @@ def test_forecast_cli_rejects_invalid_seeds(flag: str) -> None:
 
 
 @pytest.mark.unit
-def test_forecast_prepare_cli_dispatch(monkeypatch, forecast_case) -> None:
+@pytest.mark.parametrize("max_target_gap", [None, 12])
+def test_forecast_prepare_cli_dispatch(
+    monkeypatch, forecast_case, max_target_gap
+) -> None:
     import mlkit
     import mlkit.data.forecast_preparation
     import mlkit.data.uci
@@ -225,6 +228,11 @@ def test_forecast_prepare_cli_dispatch(monkeypatch, forecast_case) -> None:
             "raw",
             "--dataset-name",
             "prepared",
+            *(
+                ["--max-target-gap", str(max_target_gap)]
+                if max_target_gap is not None
+                else []
+            ),
         ]
     )
     fetch.assert_called_once_with(
@@ -235,6 +243,7 @@ def test_forecast_prepare_cli_dispatch(monkeypatch, forecast_case) -> None:
         dataset_name="prepared",
         use_case=forecast_case,
         preparation=preparation,
+        max_target_gap=max_target_gap,
     )
 
 
@@ -245,6 +254,9 @@ def test_forecast_prepare_cli_dispatch(monkeypatch, forecast_case) -> None:
         ["--use-case", "sample"],
         ["--dataset-id", "123"],
         ["--use-case", "sample", "--dataset-id", "0"],
+        ["--use-case", "sample", "--dataset-id", "1", "--max-target-gap", "0"],
+        ["--use-case", "sample", "--dataset-id", "1", "--max-target-gap", "-1"],
+        ["--use-case", "sample", "--dataset-id", "1", "--max-target-gap", "invalid"],
     ],
 )
 def test_forecast_prepare_rejects_invalid_arguments(arguments: list[str]) -> None:

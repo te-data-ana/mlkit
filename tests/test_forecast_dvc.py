@@ -62,6 +62,7 @@ def test_dvc_tracks_forecast_preparation_parameters(tmp_path: Path) -> None:
     params = {
         "use_case": "synthetic",
         "dataset_id": 123,
+        "preparation": {"max_target_gap": 2},
     }
     params_path = tmp_path / "params.yaml"
     params_path.write_text(yaml.safe_dump(params), encoding="utf-8")
@@ -71,6 +72,7 @@ def test_dvc_tracks_forecast_preparation_parameters(tmp_path: Path) -> None:
         "parser = argparse.ArgumentParser()\n"
         "parser.add_argument('--dataset-id', type=int)\n"
         "parser.add_argument('--use-case')\n"
+        "parser.add_argument('--max-target-gap', type=int)\n"
         "result = vars(parser.parse_args())\n"
         "result['time_format'] = Path('preparation.txt').read_text()\n"
         "Path('prepared.json').write_text(json.dumps(result))\n",
@@ -85,10 +87,15 @@ def test_dvc_tracks_forecast_preparation_parameters(tmp_path: Path) -> None:
                     "prepare": {
                         "cmd": (
                             f"{sys.executable} prepare.py --use-case ${{use_case}} "
-                            "--dataset-id ${dataset_id}"
+                            "--dataset-id ${dataset_id} "
+                            "--max-target-gap ${preparation.max_target_gap}"
                         ),
                         "deps": ["prepare.py", "preparation.txt"],
-                        "params": ["use_case", "dataset_id"],
+                        "params": [
+                            "use_case",
+                            "dataset_id",
+                            "preparation.max_target_gap",
+                        ],
                         "outs": ["prepared.json"],
                     }
                 },
@@ -100,6 +107,7 @@ def test_dvc_tracks_forecast_preparation_parameters(tmp_path: Path) -> None:
     output = json.loads((tmp_path / "prepared.json").read_text())
     assert output == {
         "dataset_id": 123,
+        "max_target_gap": 2,
         "time_format": "%Y-%m-%d %H:%M",
         "use_case": "synthetic",
     }
@@ -112,6 +120,11 @@ def test_dvc_tracks_forecast_preparation_parameters(tmp_path: Path) -> None:
         assert "prepare" in json.loads(run("dvc", "status", "--json"))
         run("dvc", "repro", "prepare")
         assert json.loads((tmp_path / "prepared.json").read_text())[key] == value
+    params["preparation"]["max_target_gap"] = 3
+    params_path.write_text(yaml.safe_dump(params), encoding="utf-8")
+    assert "prepare" in json.loads(run("dvc", "status", "--json"))
+    run("dvc", "repro", "prepare")
+    assert json.loads((tmp_path / "prepared.json").read_text())["max_target_gap"] == 3
 
 
 @pytest.mark.dvc

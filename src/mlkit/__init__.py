@@ -594,6 +594,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         required=True,
         help="Name of the month-partitioned prepared dataset under the data directory.",
     )
+    forecast_prepare.add_argument(
+        "--max-target-gap",
+        type=int,
+        default=None,
+        help="Forward-fill target gaps up to this many frequency steps.",
+    )
 
     forecast_train = subparsers.add_parser(
         "forecast-train", help="Train and log a forecasting model."
@@ -679,12 +685,19 @@ def main(argv: Sequence[str] | None = None) -> None:
         settings = RuntimeSettings()
 
     if args.command == "forecast-prepare":
+        from .config.schemas import ForecastPreparationConfig
         from .data.forecast_preparation import get_uci_forecasting_preparation
         from .data.uci import fetch_uci_snapshot, prepare_uci_forecasting_snapshot
         from .use_cases import get_forecasting_use_case
 
         if args.dataset_id < 1:
             forecast_prepare.error("--dataset-id must be a positive integer.")
+        try:
+            preparation_config = ForecastPreparationConfig(
+                max_target_gap=args.max_target_gap
+            )
+        except ValueError as exc:
+            forecast_prepare.error(f"Invalid --max-target-gap: {exc}")
         use_case = get_forecasting_use_case(args.use_case)
         preparation = get_uci_forecasting_preparation(args.use_case)
 
@@ -698,6 +711,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             dataset_name=args.dataset_name,
             use_case=use_case,
             preparation=preparation,
+            max_target_gap=preparation_config.max_target_gap,
         )
         return
 

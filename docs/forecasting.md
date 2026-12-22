@@ -132,8 +132,8 @@ case; see the [power](../use_cases/src/use_cases/power_cons/preparation.py) and
 [traffic](../use_cases/src/use_cases/traffic/preparation.py) specifications for
 examples. Import the class from `mlkit.data.forecast_preparation`.
 
-Preparation validates non-missing values, rejects off-grid timestamps and
-preserves gaps and nulls without imputation. Duplicate timestamps are rejected
+Preparation validates non-missing values, rejects off-grid timestamps and,
+by default, preserves gaps and nulls without imputation. Duplicate timestamps are rejected
 unless the specification explicitly requests exact deduplication or aggregation.
 Exact deduplication compares selected forecasting columns. Aggregation requires an
 explicit rule for each feature and rejects conflicting
@@ -149,9 +149,28 @@ frequency steps. Gaps combine absent timestamps and null targets and are limited
 to the first and last observed on-grid timestamps; a duplicate timestamp in the
 before audit is missing if any of its targets is null. The horizon is a reporting
 threshold, not a guarantee that a short gap is suitable for imputation.
-The existing `missing_timestamps` and
-`missing_values` counts remain separate, with `missing_values` counting null
-values in source rows rather than absent timestamps. For a different feature set,
+The existing `missing_timestamps` and `missing_values` counts remain separate,
+with `missing_values` counting null values in rows rather than absent timestamps.
+
+Optionally, pass `--max-target-gap N` to `forecast-prepare` to forward-fill
+entire target gaps of at most `N` frequency steps after duplicate resolution.
+Absent timestamps and null targets count towards the same gap. Longer gaps are
+not partially filled, leading gaps without a preceding value remain missing,
+and eligible trailing nulls are filled. Missing timestamps within eligible gaps
+are inserted; their dynamic features inherit values from the row immediately
+before the gap, including any missing feature values. Existing dynamic features
+are unchanged. The audit records the strategy, limit, inserted timestamps and
+per-series filled target and feature counts; `removed_rows` still counts only
+duplicate removals.
+
+Snapshot-level imputation uses the eventual length of each complete gap, so it
+is not strictly point-in-time causal. Rolling evaluation may score imputed
+targets as observations, and its metrics can therefore be biased. This
+preparation step does not mask imputed values during evaluation.
+
+The optional `preparation.max_target_gap` in a `ForecastConfig` YAML validates
+the same positive limit; the preparation CLI takes the explicit flag, so a
+pipeline must pass the setting to that command. For a different feature set,
 update both the use-case schema and the specification's feature mapping and
 aggregation rules. Every configured dynamic feature must also be available for
 the whole forecast horizon at prediction time. If all dynamic features are

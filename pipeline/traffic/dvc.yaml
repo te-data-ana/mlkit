@@ -10,6 +10,7 @@ stages:
       --dataset-id ${dataset_id}
       --snapshot-dir data/${use_case}/raw/uci
       --dataset-name ${use_case}/prepared
+      --max-target-gap ${preparation.max_target_gap}
     deps:
       - src/mlkit
       - use_cases/src/use_cases/${use_case}
@@ -20,6 +21,7 @@ stages:
       - pipeline/traffic/params.yaml:
           - use_case
           - dataset_id
+          - preparation.max_target_gap
     outs:
       - data/${use_case}/raw/uci
       - data/${use_case}/prepared

@@ -3,12 +3,14 @@
 import json
 import os
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from pandas.tseries.frequencies import to_offset
 
+from mlkit.config.schemas import ForecastPreparationConfig
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data.forecast_preparation import UCIForecastingPreparation
 from mlkit.data.ingestion import normalize_strings
@@ -81,6 +83,39 @@ def _validate_values(df: pd.DataFrame, use_case: ForecastingUseCase) -> pd.DataF
     return result
 
 
+def _target_gap_windows(
+    group: pd.DataFrame,
+    time_col: str,
+    target_col: str,
+    frequency: pd.Timedelta,
+) -> Iterator[tuple[pd.Timestamp, pd.Timestamp, int]]:
+    """Yield contiguous missing target windows on the observed grid.
+
+    Args:
+        group: Data for one series.
+        time_col: Time column name.
+        target_col: Target column name.
+        frequency: Time step frequency.
+
+    Yields:
+        Start, end, and length of missing windows.
+    """
+    missing = group[target_col].isna().groupby(group[time_col], sort=True).any()
+    if missing.empty:
+        return
+
+    start = missing.index[0]
+    end = missing.index[-1]
+    for timestamp in missing.index[~missing]:
+        if timestamp > start:
+            yield start, timestamp - frequency, int((timestamp - start) // frequency)
+        if timestamp == end:
+            return
+        start = timestamp + frequency
+    if start <= end:
+        yield start, end, int((end - start) // frequency + 1)
+
+
 def _target_gaps(
     group: pd.DataFrame,
     time_col: str,
@@ -98,7 +133,9 @@ def _target_gaps(
     }
     gaps: list[dict[str, str | int]] = []
 
-    def record_gap(start: pd.Timestamp, end: pd.Timestamp, length: int) -> None:
+    for start, end, length in _target_gap_windows(
+        group, time_col, target_col, frequency
+    ):
         category = long if length > horizon else short
         category["count"] += 1
         category["total_steps"] += length
@@ -107,29 +144,6 @@ def _target_gaps(
             gaps.append(
                 {"start": start.isoformat(), "end": end.isoformat(), "length": length}
             )
-
-    missing = group[target_col].isna().groupby(group[time_col], sort=True).any()
-    if missing.empty:
-        return gaps, summary
-
-    start = missing.index[0]
-    end = missing.index[-1]
-    for timestamp in missing.index[~missing]:
-        if timestamp > start:
-            record_gap(
-                start=start,
-                end=timestamp - frequency,
-                length=int((timestamp - start) // frequency),
-            )
-        if timestamp == end:
-            return gaps, summary
-        start = timestamp + frequency
-    if start <= end:
-        record_gap(
-            start=start,
-            end=end,
-            length=int((end - start) // frequency + 1),
-        )
     return gaps, summary
 
 
@@ -219,17 +233,88 @@ def _resolve_duplicates(
     return result.mask(missing).reset_index()
 
 
+def _impute_target_gaps(
+    df: pd.DataFrame, use_case: ForecastingUseCase, max_target_gap: int
+) -> tuple[pd.DataFrame, dict[str, object]]:
+    """Fill eligible target gaps and return per-series imputation counts.
+
+    Args:
+        df: Forecast DataFrame.
+        use_case: Forecasting use case.
+        max_target_gap: Max gap to fill.
+
+    Returns:
+        Updated DataFrame and imputation counts.
+    """
+    series_col = use_case.series_column
+    time_col = use_case.time_column
+    target_col = use_case.target_column
+    feature_cols = list(use_case.dynamic_feature_columns)
+    frequency = pd.Timedelta(to_offset(use_case.frequency).nanos, unit="ns")
+    frames = []
+    counts = {}
+    for series, group in df.groupby(series_col, sort=True):
+        group = group.sort_values(time_col).set_index(time_col)
+        inserted: list[dict[str, object]] = []
+        filled_targets = 0
+        filled_features = dict.fromkeys(feature_cols, 0)
+        windows = _target_gap_windows(
+            group.reset_index(), time_col, target_col, frequency
+        )
+        for start, end, length in windows:
+            if length > max_target_gap or start == group.index[0]:
+                continue
+            previous = group.loc[start - frequency]
+            times = pd.date_range(start, end, freq=frequency)
+            existing = times.intersection(group.index)
+            group.loc[existing, target_col] = previous[target_col]
+            absent = times.difference(group.index)
+            for timestamp in absent:
+                row = {
+                    series_col: series,
+                    time_col: timestamp,
+                    target_col: previous[target_col],
+                }
+                for column in feature_cols:
+                    row[column] = previous[column]
+                    if pd.notna(previous[column]):
+                        filled_features[column] += 1
+                inserted.append(row)
+            filled_targets += length
+        if inserted:
+            group = pd.concat(
+                [group.reset_index(), pd.DataFrame(inserted)], ignore_index=True
+            )
+        else:
+            group = group.reset_index()
+        frames.append(group)
+        counts[series] = {
+            "inserted_timestamps": len(inserted),
+            "filled_targets": filled_targets,
+            "filled_features": filled_features,
+        }
+    result = pd.concat(frames, ignore_index=True).loc[:, df.columns]
+    return result, {
+        "strategy": "forward_fill",
+        "max_target_gap": max_target_gap,
+        "series": counts,
+    }
+
+
 def prepare_forecast_frame(
     snapshot_dir: Path,
     use_case: ForecastingUseCase,
     spec: UCIForecastingPreparation,
+    *,
+    max_target_gap: int | None = None,
 ) -> tuple[pd.DataFrame, dict[str, object]]:
-    """Transform and audit an aligned UCI snapshot without filling gaps.
+    """Transform and audit an aligned UCI snapshot with optional gap filling.
 
     Args:
         snapshot_dir: Directory containing the UCI snapshot tables.
         use_case: Forecasting contract.
         spec: Source mappings and preparation policies.
+        max_target_gap: Maximum target gap length to forward-fill, in steps.
 
     Returns:
         The prepared long-format frame and its before-and-after audit.
@@ -239,6 +324,7 @@ def prepare_forecast_frame(
     """
     if spec.use_case != use_case.name:
         raise ValueError("Preparation specification does not match the use case.")
+    preparation = ForecastPreparationConfig(max_target_gap=max_target_gap)
     if set(spec.dynamic_features.values()) != set(use_case.dynamic_feature_columns):
         raise ValueError("Preparation dynamic features must match the use case.")
     inputs, targets = _read_snapshot(snapshot_dir)
@@ -278,15 +364,26 @@ def prepare_forecast_frame(
     if any(item["off_grid_timestamps"] for item in before["series"].values()):
         raise ValueError(f"Timestamps are off-grid: {before}")
     result = _resolve_duplicates(df=source, use_case=use_case, spec=spec)
+    removed_rows = len(source) - len(result)
+    imputation = None
+    if preparation.max_target_gap is not None:
+        result, imputation = _impute_target_gaps(
+            df=result,
+            use_case=use_case,
+            max_target_gap=preparation.max_target_gap,
+        )
     result = _validate_values(df=result, use_case=use_case)
     result = result.sort_values([series_col, time_col]).reset_index(drop=True)
     after = _audit(df=result, use_case=use_case, origin=origin)
-    return result, {
+    audit = {
         "source_rows": len(inputs),
         "before": before,
         "after": after,
-        "removed_rows": len(source) - len(result),
+        "removed_rows": removed_rows,
     }
+    if imputation is not None:
+        audit["imputation"] = imputation
+    return result, audit
 
 
 def write_forecast_snapshot(

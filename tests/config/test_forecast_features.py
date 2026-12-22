@@ -131,6 +131,19 @@ def test_forecast_tuning_defaults_and_validation() -> None:
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize("value", [0, -1, True, 1.5, "12"])
+def test_forecast_preparation_rejects_invalid_gap_limits(value: object) -> None:
+    config = {
+        "use_case": "sample",
+        "model": {"model_alias": "ridge"},
+        "forecast": {"min_history": 3, "season_length": 3, "features": {}},
+        "preparation": {"max_target_gap": value},
+    }
+    with pytest.raises(ValidationError, match="max_target_gap"):
+        ForecastConfig.model_validate(config)
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(
     ("seeds", "expected"),
     [

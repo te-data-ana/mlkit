@@ -42,13 +42,16 @@ def _snapshot(path: Path, *, gap: int = 0) -> pd.DatetimeIndex:
     return times
 
 
-def _prepare(path: Path, cutoff: pd.Timestamp) -> pd.DataFrame:
+def _prepare(
+    path: Path, cutoff: pd.Timestamp, *, max_target_gap: int | None = None
+) -> pd.DataFrame:
     settings = RuntimeSettings(project_root=path)
     prepare_uci_forecasting_snapshot(
         snapshot_dir=path,
         dataset_name="traffic/prepared",
         use_case=TRAFFIC_USE_CASE,
         preparation=TRAFFIC_PREPARATION,
+        max_target_gap=max_target_gap,
         settings=settings,
     )
     prepare_oracle_future(
@@ -114,6 +117,28 @@ def test_gaps_preserved_outside_selected_training_window(tmp_path: Path) -> None
     assert not result.date_time.duplicated().any()
     assert len(pd.read_parquet(tmp_path / "future.parquet")) == 168
     selected = result.loc[result.date_time.between(times[11], times[300])]
+    trained = train_forecast(
+        use_case=TRAFFIC_USE_CASE,
+        df=selected,
+        model_alias="linreg",
+        min_history=24,
+        season_length=24,
+        features=ForecastFeatures(lags=[1, 24]),
+        num_validation_windows=1,
+    )
+    assert trained.cutoff == times[300]
+
+
+@pytest.mark.usecase
+@pytest.mark.integration
+def test_imputed_traffic_history_can_be_trained(tmp_path: Path) -> None:
+    times = _snapshot(tmp_path, gap=1)
+    result = _prepare(tmp_path, times[300], max_target_gap=1)
+    inserted = result.loc[result["date_time"] == times[10]].iloc[0]
+    assert inserted["traffic_volume"] == 9
+    assert inserted["temp"] == 280.0
+    assert inserted["clouds_all"] == 40.0
+    selected = result.loc[result.date_time <= times[300]]
     trained = train_forecast(
         use_case=TRAFFIC_USE_CASE,
         df=selected,
@@ -294,12 +319,19 @@ def test_registration_and_configuration() -> None:
     )
     assert config.use_case == "traffic"
     assert config.forecast.season_length == 168
+    assert config.preparation.max_target_gap == 12
     with Repo(str(root)) as repo:
         stages = {stage.addressing: stage for stage in repo.index.stages}
         prefix = "pipeline/traffic/dvc.yaml:"
         assert "--dataset-id 492" in stages[prefix + "prepare"].cmd
+        assert "--max-target-gap 12" in stages[prefix + "prepare"].cmd
         assert "--future-covariates" in stages[prefix + "predict"].cmd
         assert "mlkit.data.forecast_oracle" in stages[prefix + "oracle"].cmd
+    dvc = yaml.safe_load((root / "pipeline/traffic/dvc.yaml").read_text())
+    assert (
+        "preparation.max_target_gap"
+        in dvc["stages"]["prepare"]["params"][0]["pipeline/traffic/params.yaml"]
+    )
 
 
 @pytest.mark.usecase
