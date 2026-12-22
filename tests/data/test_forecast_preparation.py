@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data import forecast_preparation
 from mlkit.data.forecast_preparation import UCIForecastingPreparation
+from mlkit.data.forecast_preparation_pipeline import _audit
 from mlkit.data.uci import prepare_uci_forecasting_snapshot
 from mlkit.use_cases import ForecastingUseCase
 
@@ -88,6 +89,159 @@ def test_aggregation_validates_and_preserves_missing_values(tmp_path: Path) -> N
     targets.to_parquet(tmp_path / "targets.parquet")
     with pytest.raises(ValueError, match="conflicting"):
         _prepare(tmp_path, _case(), _spec())
+
+
+@pytest.mark.parametrize(
+    ("offsets", "values", "expected"),
+    [
+        ([0, 10, 20], [1, 2, 3], []),
+        ([0, 30], [1, 2], []),
+        (
+            [0, 10, 30, 40, 50, 70],
+            [None, None, None, 4, None, 7],
+            [
+                {
+                    "start": "2020-01-01T00:00:00",
+                    "end": "2020-01-01T00:30:00",
+                    "length": 4,
+                }
+            ],
+        ),
+        (
+            [0, 20],
+            [None, None],
+            [
+                {
+                    "start": "2020-01-01T00:00:00",
+                    "end": "2020-01-01T00:20:00",
+                    "length": 3,
+                }
+            ],
+        ),
+        ([0, 10], [1, None], []),
+        ([0, 5, 20], [1, None, 2], []),
+        ([5, 15], [None, None], []),
+    ],
+)
+def test_target_gap_windows(
+    offsets: list[int],
+    values: list[int | None],
+    expected: list[dict[str, str | int]],
+) -> None:
+    case = replace(_case(), frequency="10min", dynamic_features=None)
+    frame = pd.DataFrame(
+        {
+            "station": "station_a",
+            "time": pd.Timestamp("2020-01-01") + pd.to_timedelta(offsets, unit="min"),
+            "count": values,
+        }
+    )
+    audit = _audit(frame, case, pd.Timestamp("1970-01-01"))
+    assert audit["series"]["station_a"]["target_gaps"] == expected
+
+
+def test_target_gap_summary_threshold_and_totals() -> None:
+    case = replace(_case(), frequency="10min", dynamic_features=None)
+    offsets = [0, 2, 5, 9, 14, 16, 21]
+    frame = pd.DataFrame(
+        {
+            "station": "station_a",
+            "time": pd.Timestamp("2020-01-01")
+            + pd.to_timedelta([offset * 10 for offset in offsets], unit="min"),
+            "count": 1,
+        }
+    )
+    series = _audit(frame, case, pd.Timestamp("1970-01-01"))["series"]["station_a"]
+    assert series["target_gap_summary"] == {
+        "horizon": 2,
+        "short": {"count": 3, "total_steps": 4, "max_length": 2},
+        "long": {"count": 3, "total_steps": 11, "max_length": 4},
+    }
+    assert series["target_gaps"] == [
+        {"start": "2020-01-01T01:00:00", "end": "2020-01-01T01:20:00", "length": 3},
+        {"start": "2020-01-01T01:40:00", "end": "2020-01-01T02:10:00", "length": 4},
+        {"start": "2020-01-01T02:50:00", "end": "2020-01-01T03:20:00", "length": 4},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("offsets", "long_count", "long_steps"),
+    [([0, 10, 20], 0, 0), ([0, 40], 1, 3), ([5, 15], 0, 0)],
+)
+def test_target_gap_summary_empty_categories(
+    offsets: list[int], long_count: int, long_steps: int
+) -> None:
+    case = replace(_case(), frequency="10min", dynamic_features=None)
+    frame = pd.DataFrame(
+        {
+            "station": "station_a",
+            "time": pd.Timestamp("2020-01-01") + pd.to_timedelta(offsets, unit="min"),
+            "count": 1,
+        }
+    )
+    series = _audit(frame, case, pd.Timestamp("1970-01-01"))["series"]["station_a"]
+    assert series["target_gap_summary"] == {
+        "horizon": 2,
+        "short": {"count": 0, "total_steps": 0, "max_length": 0},
+        "long": {
+            "count": long_count,
+            "total_steps": long_steps,
+            "max_length": long_steps,
+        },
+    }
+
+
+def test_target_gap_windows_in_persisted_audit(tmp_path: Path) -> None:
+    features = pd.DataFrame(
+        {
+            "time": [
+                "2020-01-01 04:00",
+                "2020-01-01 00:00",
+                "2020-01-01 02:00",
+                "2020-01-01 02:00",
+                "2020-01-01 05:00",
+                "2020-01-01 07:00",
+            ]
+        }
+    )
+    targets = pd.DataFrame(
+        {
+            "volume": [4, None, None, 2, None, 7],
+            "other": [4, 0, 2, 2, 5, 7],
+        }
+    )
+    features.to_parquet(tmp_path / "features.parquet")
+    targets.to_parquet(tmp_path / "targets.parquet")
+    case = replace(_case(), dynamic_features=None)
+    spec = replace(
+        _spec(),
+        target_series={"volume": "station_a", "other": "station_b"},
+        dynamic_features={},
+        feature_aggregation={},
+    )
+    frame = _prepare(tmp_path, case, spec)
+    audit = json.loads((tmp_path / "data/test/prepared.audit.json").read_text())
+
+    for stage in ("before", "after"):
+        assert audit[stage]["series"]["station_a"]["target_gaps"] == [
+            {"start": "2020-01-01T00:00:00", "end": "2020-01-01T03:00:00", "length": 4}
+        ]
+        assert audit[stage]["series"]["station_a"]["target_gap_summary"] == {
+            "horizon": 2,
+            "short": {"count": 1, "total_steps": 2, "max_length": 2},
+            "long": {"count": 1, "total_steps": 4, "max_length": 4},
+        }
+        assert audit[stage]["series"]["station_b"]["target_gaps"] == []
+        assert audit[stage]["series"]["station_b"]["target_gap_summary"] == {
+            "horizon": 2,
+            "short": {"count": 3, "total_steps": 3, "max_length": 1},
+            "long": {"count": 0, "total_steps": 0, "max_length": 0},
+        }
+        assert audit[stage]["series"]["station_a"]["missing_timestamps"] == 3
+    assert audit["before"]["series"]["station_a"]["missing_values"]["count"] == 3
+    assert audit["after"]["series"]["station_a"]["missing_values"]["count"] == 3
+    assert len(frame) == 10
+    assert frame.loc[frame["station"] == "station_a", "count"].isna().sum() == 3
 
 
 def test_feature_set_changes_and_exact_deduplication(tmp_path: Path) -> None:

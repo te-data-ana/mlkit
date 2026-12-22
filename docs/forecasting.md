@@ -138,7 +138,20 @@ unless the specification explicitly requests exact deduplication or aggregation.
 Exact deduplication compares selected forecasting columns. Aggregation requires an
 explicit rule for each feature and rejects conflicting
 targets; a missing input remains missing in that column. The audit records
-per-series quality before and after resolution. For a different feature set,
+per-series quality before and after resolution. The `target_gap_summary` for
+each series records the forecast `horizon` in frequency steps and separate
+`short` and `long` summaries. Each summary has the number of gap windows
+(`count`), their total missing steps (`total_steps`), and the longest window
+(`max_length`); all are zero for an empty category. Short gaps are no longer
+than the horizon; long gaps are longer. The `target_gaps` list contains only
+long windows, with inclusive ISO timestamp `start` and `end` and `length` in
+frequency steps. Gaps combine absent timestamps and null targets and are limited
+to the first and last observed on-grid timestamps; a duplicate timestamp in the
+before audit is missing if any of its targets is null. The horizon is a reporting
+threshold, not a guarantee that a short gap is suitable for imputation.
+The existing `missing_timestamps` and
+`missing_values` counts remain separate, with `missing_values` counting null
+values in source rows rather than absent timestamps. For a different feature set,
 update both the use-case schema and the specification's feature mapping and
 aggregation rules. Every configured dynamic feature must also be available for
 the whole forecast horizon at prediction time. If all dynamic features are

@@ -81,6 +81,58 @@ def _validate_values(df: pd.DataFrame, use_case: ForecastingUseCase) -> pd.DataF
     return result
 
 
+def _target_gaps(
+    group: pd.DataFrame,
+    time_col: str,
+    target_col: str,
+    frequency: pd.Timedelta,
+    horizon: int,
+) -> tuple[list[dict[str, str | int]], dict[str, int | dict[str, int]]]:
+    """Summarize target gaps and describe windows longer than the horizon."""
+    short = {"count": 0, "total_steps": 0, "max_length": 0}
+    long = {"count": 0, "total_steps": 0, "max_length": 0}
+    summary: dict[str, int | dict[str, int]] = {
+        "horizon": horizon,
+        "short": short,
+        "long": long,
+    }
+    gaps: list[dict[str, str | int]] = []
+
+    def record_gap(start: pd.Timestamp, end: pd.Timestamp, length: int) -> None:
+        category = long if length > horizon else short
+        category["count"] += 1
+        category["total_steps"] += length
+        category["max_length"] = max(category["max_length"], length)
+        if length > horizon:
+            gaps.append(
+                {"start": start.isoformat(), "end": end.isoformat(), "length": length}
+            )
+
+    missing = group[target_col].isna().groupby(group[time_col], sort=True).any()
+    if missing.empty:
+        return gaps, summary
+
+    start = missing.index[0]
+    end = missing.index[-1]
+    for timestamp in missing.index[~missing]:
+        if timestamp > start:
+            record_gap(
+                start=start,
+                end=timestamp - frequency,
+                length=int((timestamp - start) // frequency),
+            )
+        if timestamp == end:
+            return gaps, summary
+        start = timestamp + frequency
+    if start <= end:
+        record_gap(
+            start=start,
+            end=end,
+            length=int((end - start) // frequency + 1),
+        )
+    return gaps, summary
+
+
 def _audit(
     df: pd.DataFrame, use_case: ForecastingUseCase, origin: pd.Timestamp
 ) -> dict[str, object]:
@@ -109,6 +161,13 @@ def _audit(
         if len(on_grid):
             expected_count = (on_grid.max() - on_grid.min()) // frequency + 1
             missing = int(expected_count - len(on_grid))
+        target_gaps, target_gap_summary = _target_gaps(
+            group=group.loc[(times - origin) % frequency == pd.Timedelta(0)],
+            time_col=time_col,
+            target_col=target_col,
+            frequency=frequency,
+            horizon=use_case.horizon,
+        )
         summaries[series] = {
             "rows": len(group),
             "start": times.min().isoformat(),
@@ -121,6 +180,8 @@ def _audit(
                 column: int(group[column].isna().sum())
                 for column in (target_col, *feature_cols)
             },
+            "target_gaps": target_gaps,
+            "target_gap_summary": target_gap_summary,
         }
     return {"rows": len(df), "series": summaries}
 
