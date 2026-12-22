@@ -584,9 +584,6 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--dataset-id", type=int, required=True, help="UCI dataset ID."
     )
     forecast_prepare.add_argument(
-        "--time-format", required=True, help="Format of the source timestamps."
-    )
-    forecast_prepare.add_argument(
         "--snapshot-dir",
         type=Path,
         required=True,
@@ -682,21 +679,25 @@ def main(argv: Sequence[str] | None = None) -> None:
         settings = RuntimeSettings()
 
     if args.command == "forecast-prepare":
+        from .data.forecast_preparation import get_uci_forecasting_preparation
         from .data.uci import fetch_uci_snapshot, prepare_uci_forecasting_snapshot
         from .use_cases import get_forecasting_use_case
 
         if args.dataset_id < 1:
             forecast_prepare.error("--dataset-id must be a positive integer.")
-        if not args.time_format.strip():
-            forecast_prepare.error("--time-format must be nonempty.")
         use_case = get_forecasting_use_case(args.use_case)
+        preparation = get_uci_forecasting_preparation(args.use_case)
 
-        fetch_uci_snapshot(dataset_id=args.dataset_id, snapshot_dir=args.snapshot_dir)
+        fetch_uci_snapshot(
+            dataset_id=args.dataset_id,
+            snapshot_dir=args.snapshot_dir,
+            include_other=preparation.include_other,
+        )
         prepare_uci_forecasting_snapshot(
             snapshot_dir=args.snapshot_dir,
             dataset_name=args.dataset_name,
             use_case=use_case,
-            time_format=args.time_format,
+            preparation=preparation,
         )
         return
 

@@ -25,6 +25,10 @@ winequal = "use_cases.winequal:WINEQUAL_USE_CASE"
 power_cons = "use_cases.power_cons:POWER_CONS_USE_CASE"
 traffic = "use_cases.traffic:TRAFFIC_USE_CASE"
 
+[project.entry-points."mlkit.uci_forecasting_preparations"]
+power_cons = "use_cases.power_cons.preparation:POWER_CONS_PREPARATION"
+traffic = "use_cases.traffic.preparation:TRAFFIC_PREPARATION"
+
 [build-system]
 requires = ["uv_build>=0.12.10,<0.14.0"]
 build-backend = "uv_build"

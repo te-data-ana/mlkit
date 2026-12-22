@@ -126,13 +126,6 @@ class ForecastRegistrationConfig(BaseModel):
     enabled: bool = False
 
 
-class ForecastPreparationConfig(BaseModel):
-    """Optional UCI forecast preparation settings."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    time_format: str = Field(min_length=1, pattern=r"\S")
-
-
 class ForecastSettings(BaseModel):
     """Forecast history, features and rolling evaluation settings."""
 
@@ -157,7 +150,6 @@ class ForecastConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     use_case: str = Field(min_length=1)
     dataset_id: PositiveInt | None = None
-    preparation: ForecastPreparationConfig | None = None
     random_state: StrictInt = 42
     seeds: ForecastSeedOverrides = Field(default_factory=ForecastSeedOverrides)
     model: ForecastModelConfig

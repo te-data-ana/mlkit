@@ -197,15 +197,22 @@ def test_forecast_cli_rejects_invalid_seeds(flag: str) -> None:
 @pytest.mark.unit
 def test_forecast_prepare_cli_dispatch(monkeypatch, forecast_case) -> None:
     import mlkit
+    import mlkit.data.forecast_preparation
     import mlkit.data.uci
     import mlkit.use_cases
 
     fetch = Mock()
     prepare = Mock()
+    preparation = Mock(include_other=("Other",))
     monkeypatch.setattr(mlkit.data.uci, "fetch_uci_snapshot", fetch)
     monkeypatch.setattr(mlkit.data.uci, "prepare_uci_forecasting_snapshot", prepare)
     monkeypatch.setattr(
         mlkit.use_cases, "get_forecasting_use_case", lambda name: forecast_case
+    )
+    monkeypatch.setattr(
+        mlkit.data.forecast_preparation,
+        "get_uci_forecasting_preparation",
+        lambda name: preparation,
     )
     mlkit.main(
         [
@@ -214,20 +221,20 @@ def test_forecast_prepare_cli_dispatch(monkeypatch, forecast_case) -> None:
             "sample",
             "--dataset-id",
             "123",
-            "--time-format",
-            "%Y-%m-%d %H:%M",
             "--snapshot-dir",
             "raw",
             "--dataset-name",
             "prepared",
         ]
     )
-    fetch.assert_called_once_with(dataset_id=123, snapshot_dir=Path("raw"))
+    fetch.assert_called_once_with(
+        dataset_id=123, snapshot_dir=Path("raw"), include_other=("Other",)
+    )
     prepare.assert_called_once_with(
         snapshot_dir=Path("raw"),
         dataset_name="prepared",
         use_case=forecast_case,
-        time_format="%Y-%m-%d %H:%M",
+        preparation=preparation,
     )
 
 
@@ -235,11 +242,9 @@ def test_forecast_prepare_cli_dispatch(monkeypatch, forecast_case) -> None:
 @pytest.mark.parametrize(
     "arguments",
     [
-        ["--use-case", "sample", "--time-format", "%Y"],
-        ["--dataset-id", "123", "--time-format", "%Y"],
-        ["--use-case", "sample", "--dataset-id", "123"],
-        ["--use-case", "sample", "--dataset-id", "0", "--time-format", "%Y"],
-        ["--use-case", "sample", "--dataset-id", "123", "--time-format", " "],
+        ["--use-case", "sample"],
+        ["--dataset-id", "123"],
+        ["--use-case", "sample", "--dataset-id", "0"],
     ],
 )
 def test_forecast_prepare_rejects_invalid_arguments(arguments: list[str]) -> None:

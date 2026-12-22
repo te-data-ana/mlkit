@@ -53,14 +53,15 @@ the selected parameters before the final validation windows. See the
 [forecasting guide](../../docs/forecasting.md#optional-hyperparameter-tuning)
 for the additional history requirements and parameter precedence.
 
-The pipeline uses `dataset_id` and `preparation.time_format` from its parameters
-to fetch the UCI snapshot, records a timestamp audit and reshapes
+The pipeline uses `dataset_id` from its parameters and the registered
+preparation specification to fetch the UCI snapshot, records a timestamp audit and reshapes
 the targets into `(zone, date_time, power)` stored in month-partitioned Parquet
 (`data/power_cons/prepared`). `training.start`/`training.end` and
 `prediction.start`/`prediction.end` select the time ranges read for training and
 batch prediction; the prediction range must cover at least 2016 observations
-per zone and end on or after the fitted cutoff. It validates each series and rejects
-duplicates, gaps and irregular timestamps.
+per zone and end on or after the fitted cutoff. Preparation rejects duplicate
+and off-grid timestamps but preserves gaps and missing values; selected training
+and prediction windows must be complete and regular.
 
 The last three days form three rolling validation windows. Every validation
 forecast uses only observations available at its origin, with a previous-day

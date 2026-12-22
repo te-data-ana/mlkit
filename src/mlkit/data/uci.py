@@ -11,8 +11,12 @@ import pandas as pd
 
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data.deduplication import deduplicate_prepared_data
+from mlkit.data.forecast_preparation import UCIForecastingPreparation
+from mlkit.data.forecast_preparation_pipeline import (
+    prepare_forecast_frame,
+    write_forecast_snapshot,
+)
 from mlkit.data.ingestion import normalize_strings
-from mlkit.data.storage import write_parquet_dataset
 from mlkit.use_cases import ForecastingUseCase, UseCase
 
 logger = logging.getLogger(__name__)
@@ -256,11 +260,10 @@ def prepare_uci_forecasting_snapshot(
     dataset_name: str,
     *,
     use_case: ForecastingUseCase,
-    time_format: str,
+    preparation: UCIForecastingPreparation,
     settings: RuntimeSettings | None = None,
 ) -> None:
-    """Audit and reshape an aligned UCI snapshot into a long format DataFrame containing
-    (multiple) target series with timestamps, ready for forecasting.
+    """Audit and reshape a UCI snapshot into prepared forecasting history.
 
     Args:
         snapshot_dir: Directory with raw snapshot files.
@@ -268,87 +271,22 @@ def prepare_uci_forecasting_snapshot(
             data directory; the audit file is written beside it as
             ``<dataset_name>.audit.json``.
         use_case: Forecasting contract for validation.
-        time_format: Explicit format of the source timestamps.
+        preparation: Source layout and preparation policies.
         settings: Runtime snapshot used to locate the dataset.
 
-    Side effects:
-        Writes processed data and audit file.
+    Raises:
+        ValueError: If the snapshot or preparation specification is invalid.
     """
-    if not isinstance(time_format, str) or not time_format.strip():
-        raise ValueError("Timestamp format must be nonempty.")
-    features = pd.read_parquet(snapshot_dir / "features.parquet")
-    targets = pd.read_parquet(snapshot_dir / "targets.parquet")
-    if features.empty or len(features) != len(targets):
-        raise ValueError("Features and targets must be nonempty and aligned.")
-    features.columns = normalize_strings(features.columns)
-    targets.columns = normalize_strings(targets.columns)
-    series_column = use_case.series_column
-    time_column = use_case.time_column
-    target_column = use_case.target_column
-    if (
-        not features.columns.is_unique
-        or not targets.columns.is_unique
-        or time_column not in features
-    ):
-        raise ValueError("Snapshot has unexpected feature or target columns.")
-    dynamic_columns = list(use_case.dynamic_feature_columns)
-    if not set(dynamic_columns).issubset(features.columns):
-        raise ValueError("Snapshot is missing required dynamic feature columns.")
-    if set(dynamic_columns).intersection(targets.columns):
-        raise ValueError("Dynamic features and target series must not overlap.")
-    times = pd.to_datetime(features[time_column], format=time_format, errors="raise")
-    if times.isna().any():
-        raise ValueError("Timestamps contain null values.")
-    grid = pd.date_range(times.min(), times.max(), freq=use_case.frequency)
-    audit = {
-        "source_rows": len(features),
-        "start": times.min().isoformat(),
-        "end": times.max().isoformat(),
-        "duplicate_timestamps": int(times.duplicated().sum()),
-        "missing_timestamps": len(grid.difference(pd.DatetimeIndex(times))),
-        "off_grid_timestamps": len(pd.DatetimeIndex(times).difference(grid)),
-        "out_of_order": int((times.diff().dropna() < pd.Timedelta(0)).sum()),
-    }
-    logger.info("Timestamp audit: %s", audit)
-    if any(
-        audit[key]
-        for key in (
-            "duplicate_timestamps",
-            "missing_timestamps",
-            "off_grid_timestamps",
-            "out_of_order",
-        )
-    ):
-        raise ValueError(f"Timestamps are irregular: {audit}")
-    wide = targets.reset_index(drop=True).copy()
-    wide.insert(0, time_column, times.reset_index(drop=True))
-    for column in dynamic_columns:
-        wide[column] = features[column].reset_index(drop=True)
-    result = wide.melt(
-        id_vars=[time_column, *dynamic_columns],
-        var_name=series_column,
-        value_name=target_column,
+    result, audit = prepare_forecast_frame(
+        snapshot_dir=snapshot_dir,
+        use_case=use_case,
+        spec=preparation,
     )
-    result[series_column] = result[series_column].map(
-        {
-            name: f"{series_column}_{number}"
-            for number, name in enumerate(targets.columns, 1)
-        }
-    )
-    result = use_case.validate(result)
-    settings = settings or RuntimeSettings()
-    write_parquet_dataset(
+    write_forecast_snapshot(
         df=result,
+        audit=audit,
         dataset_name=dataset_name,
-        timestamp_column=time_column,
-        overwrite_partitions=True,
-        settings=settings,
+        use_case=use_case,
+        settings=settings or RuntimeSettings(),
     )
-    audit_path = settings.data_dir / f"{dataset_name}.audit.json"
-    audit_path.write_text(json.dumps(audit, indent=2) + "\n", encoding="utf-8")
-
-    logger.info(
-        "Prepared UCI snapshot as dataset '%s' with %s rows.",
-        dataset_name,
-        len(result),
-    )
+    logger.info("Prepared UCI dataset '%s' with %s rows.", dataset_name, len(result))

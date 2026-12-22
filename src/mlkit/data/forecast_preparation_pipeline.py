@@ -1,0 +1,284 @@
+"""Reusable transformations for UCI forecasting snapshots."""
+
+import json
+import os
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from pandas.tseries.frequencies import to_offset
+
+from mlkit.config.settings import RuntimeSettings
+from mlkit.data.forecast_preparation import UCIForecastingPreparation
+from mlkit.data.ingestion import normalize_strings
+from mlkit.data.storage import write_parquet_dataset
+from mlkit.use_cases import ForecastingUseCase
+
+
+def _read_snapshot(snapshot_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Read UCI snapshot tables and check alignment.
+
+    Args:
+        snapshot_dir: Directory with features, targets, and optional ids.
+
+    Returns:
+        Inputs and targets dataframes.
+    """
+    features = pd.read_parquet(snapshot_dir / "features.parquet")
+    targets = pd.read_parquet(snapshot_dir / "targets.parquet")
+    ids_path = snapshot_dir / "ids.parquet"
+    ids = pd.read_parquet(ids_path) if ids_path.exists() else None
+    tables = [features, *([ids] if ids is not None else []), targets]
+    if any(table.empty or len(table) != len(features) for table in tables):
+        raise ValueError("UCI snapshot tables must be nonempty and aligned.")
+    for table in tables:
+        if not all(isinstance(name, str) for name in table.columns):
+            raise ValueError("UCI column names must be strings.")
+        table.columns = normalize_strings(table.columns)
+        if not table.columns.is_unique:
+            raise ValueError("Normalized UCI column names must be unique.")
+    names = [name for table in tables for name in table.columns]
+    if len(names) != len(set(names)):
+        raise ValueError("UCI snapshot table column names must not overlap.")
+    inputs = pd.concat([table.reset_index(drop=True) for table in tables[:-1]], axis=1)
+    return inputs, targets.reset_index(drop=True)
+
+
+def _validate_values(df: pd.DataFrame, use_case: ForecastingUseCase) -> pd.DataFrame:
+    """Validate forecast targets and features.
+
+    Args:
+        df: Input dataframe.
+        use_case: Forecasting use case.
+
+    Returns:
+        Validated dataframe.
+
+    Raises:
+        ValueError: If targets or features are invalid.
+    """
+    result = df.copy()
+    target = use_case.target_column
+    try:
+        values = pd.to_numeric(result[target], errors="raise")
+        if not np.isfinite(values.dropna().to_numpy(dtype=float)).all():
+            raise ValueError("Forecast targets must be finite.")
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Forecast targets must be finite numbers.") from exc
+    if use_case.target_type == "count" and (
+        values.dropna().lt(0).any() or values.dropna().mod(1).ne(0).any()
+    ):
+        raise ValueError("Forecast counts must be non-negative integers.")
+    if use_case.target_type == "nonnegative_continuous" and values.dropna().lt(0).any():
+        raise ValueError("Forecast targets must be non-negative.")
+    result[target] = values
+    columns = list(use_case.dynamic_feature_columns)
+    if columns:
+        for column in columns:
+            result[column] = pd.to_numeric(result[column], errors="raise")
+        use_case.validate_dynamic_features(result[columns], allow_missing=True)
+    return result
+
+
+def _audit(
+    df: pd.DataFrame, use_case: ForecastingUseCase, origin: pd.Timestamp
+) -> dict[str, object]:
+    """Audit forecast data.
+
+    Args:
+        df: Input dataframe.
+        use_case: Forecasting use case.
+        origin: Reference timestamp.
+
+    Returns:
+        Audit summary.
+    """
+    series_col = use_case.series_column
+    time_col = use_case.time_column
+    target_col = use_case.target_column
+    feature_cols = use_case.dynamic_feature_columns
+    frequency = pd.Timedelta(to_offset(use_case.frequency).nanos, unit="ns")
+    summaries = {}
+    for series, group in df.groupby(series_col, sort=True):
+        times = pd.DatetimeIndex(group[time_col])
+        unique = times.unique()
+        off_grid = (unique - origin) % frequency != pd.Timedelta(0)
+        on_grid = unique[~off_grid]
+        missing = 0
+        if len(on_grid):
+            expected_count = (on_grid.max() - on_grid.min()) // frequency + 1
+            missing = int(expected_count - len(on_grid))
+        summaries[series] = {
+            "rows": len(group),
+            "start": times.min().isoformat(),
+            "end": times.max().isoformat(),
+            "duplicate_timestamps": int(times.duplicated().sum()),
+            "missing_timestamps": missing,
+            "off_grid_timestamps": int(off_grid.sum()),
+            "out_of_order_rows": int((group[time_col].diff() < pd.Timedelta(0)).sum()),
+            "missing_values": {
+                column: int(group[column].isna().sum())
+                for column in (target_col, *feature_cols)
+            },
+        }
+    return {"rows": len(df), "series": summaries}
+
+
+def _resolve_duplicates(
+    df: pd.DataFrame,
+    use_case: ForecastingUseCase,
+    spec: UCIForecastingPreparation,
+) -> pd.DataFrame:
+    """Resolve duplicate timestamps in the forecast frame.
+
+    Args:
+        df: Input dataframe.
+        use_case: Forecasting use case.
+        spec: Preparation spec.
+
+    Returns:
+        Dataframe with duplicates resolved.
+    """
+    target_col = use_case.target_column
+    keys = [use_case.series_column, use_case.time_column]
+    if spec.duplicates == "exact":
+        df = df.drop_duplicates()
+    if not df.duplicated(keys).any():
+        return df
+    if spec.duplicates != "aggregate":
+        raise ValueError("Forecast history has duplicate series timestamps.")
+    grouped = df.groupby(keys, sort=False, dropna=False)
+    if grouped[target_col].nunique().gt(1).any():
+        raise ValueError("Duplicate series timestamps have conflicting targets.")
+    aggregations = {target_col: "first", **spec.feature_aggregation}
+    result = grouped.agg(aggregations)
+    value_columns = list(aggregations)
+    missing = grouped[value_columns].agg(lambda values: values.isna().any())
+    return result.mask(missing).reset_index()
+
+
+def prepare_forecast_frame(
+    snapshot_dir: Path,
+    use_case: ForecastingUseCase,
+    spec: UCIForecastingPreparation,
+) -> tuple[pd.DataFrame, dict[str, object]]:
+    """Transform and audit an aligned UCI snapshot without filling gaps.
+
+    Args:
+        snapshot_dir: Directory containing the UCI snapshot tables.
+        use_case: Forecasting contract.
+        spec: Source mappings and preparation policies.
+
+    Returns:
+        The prepared long-format frame and its before-and-after audit.
+
+    Raises:
+        ValueError: If the source data or preparation specification is invalid.
+    """
+    if spec.use_case != use_case.name:
+        raise ValueError("Preparation specification does not match the use case.")
+    if set(spec.dynamic_features.values()) != set(use_case.dynamic_feature_columns):
+        raise ValueError("Preparation dynamic features must match the use case.")
+    inputs, targets = _read_snapshot(snapshot_dir)
+    required = {spec.time_column, *spec.dynamic_features}
+    if not required.issubset(inputs.columns):
+        raise ValueError("Snapshot is missing timestamp or dynamic feature columns.")
+    if not set(spec.target_series).issubset(targets.columns):
+        raise ValueError("Snapshot is missing configured target columns.")
+    if spec.time_column in spec.dynamic_features:
+        raise ValueError("Timestamp and dynamic feature source columns must differ.")
+    times = pd.to_datetime(
+        inputs[spec.time_column], format=spec.time_format, errors="raise"
+    )
+    if times.isna().any() or not pd.api.types.is_datetime64_dtype(times.dtype):
+        raise ValueError("Timestamps must be non-null and timezone-naive.")
+    origin = pd.Timestamp(spec.grid_origin)
+    if pd.isna(origin) or origin.tz is not None:
+        raise ValueError("Grid origin must be a timezone-naive timestamp.")
+    features = inputs.loc[:, list(spec.dynamic_features)].rename(
+        columns=spec.dynamic_features
+    )
+    target_col = use_case.target_column
+    time_col = use_case.time_column
+    series_col = use_case.series_column
+    frames = []
+    for source, series_id in spec.target_series.items():
+        df = features.copy()
+        df.insert(0, target_col, targets[source])
+        df.insert(0, time_col, times)
+        df.insert(0, series_col, series_id)
+        frames.append(df)
+    source = _validate_values(
+        df=pd.concat(frames, ignore_index=True),
+        use_case=use_case,
+    )
+    before = _audit(df=source, use_case=use_case, origin=origin)
+    if any(item["off_grid_timestamps"] for item in before["series"].values()):
+        raise ValueError(f"Timestamps are off-grid: {before}")
+    result = _resolve_duplicates(df=source, use_case=use_case, spec=spec)
+    result = _validate_values(df=result, use_case=use_case)
+    result = result.sort_values([series_col, time_col]).reset_index(drop=True)
+    after = _audit(df=result, use_case=use_case, origin=origin)
+    return result, {
+        "source_rows": len(inputs),
+        "before": before,
+        "after": after,
+        "removed_rows": len(source) - len(result),
+    }
+
+
+def write_forecast_snapshot(
+    df: pd.DataFrame,
+    audit: dict[str, object],
+    dataset_name: str,
+    use_case: ForecastingUseCase,
+    settings: RuntimeSettings,
+) -> None:
+    """Replace a prepared snapshot and write its audit without old partitions.
+
+    Args:
+        df: Prepared forecasting observations.
+        audit: Before-and-after source quality audit.
+        dataset_name: Relative destination below the data directory.
+        use_case: Forecasting contract containing the timestamp column.
+        settings: Runtime data-directory settings.
+
+    Raises:
+        ValueError: If the destination is outside the data directory.
+    """
+    name = Path(dataset_name)
+    if (
+        name.is_absolute()
+        or not name.parts
+        or any(part in (".", "..") for part in name.parts)
+    ):
+        raise ValueError(
+            "Dataset name must be a relative path below the data directory."
+        )
+    root = settings.data_dir.resolve()
+    destination = root / name
+    if not destination.resolve().is_relative_to(root) or destination.is_symlink():
+        raise ValueError("Dataset path must remain below the data directory.")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=destination.parent) as temp:
+        temp_dir = Path(temp)
+        staging_settings = settings.model_copy(update={"data_dir": temp_dir})
+        write_parquet_dataset(
+            df=df,
+            dataset_name="snapshot",
+            timestamp_column=use_case.time_column,
+            settings=staging_settings,
+        )
+        staged = temp_dir / "snapshot"
+        backup = temp_dir / "previous"
+        if destination.exists():
+            os.replace(src=destination, dst=backup)
+        try:
+            os.replace(src=staged, dst=destination)
+        except OSError:
+            if backup.exists():
+                os.replace(src=backup, dst=destination)
+            raise
+    audit_path = root / f"{dataset_name}.audit.json"
+    audit_path.write_text(json.dumps(audit, indent=2) + "\n", encoding="utf-8")

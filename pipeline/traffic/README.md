@@ -22,7 +22,8 @@ rejects missing values and timestamp gaps in the selected history.
 The default training period is 2018-06-02 03:00 through 2018-07-30 23:00,
 with three prior weekly validation windows and the following week reserved
 for the prediction example. The prediction history starts on 2018-07-01.
-The future weather file contains only `station`, `date_time`, `temp` (Kelvin)
+The separate `oracle` stage generates the future weather file from prepared
+observations. The file contains only `station`, `date_time`, `temp` (Kelvin)
 and `clouds_all` (percent), not traffic targets. Timestamps are timezone-naive:
 UCI describes local CST but does not establish a DST policy.
 

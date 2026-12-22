@@ -10,6 +10,7 @@ import pytest
 import yaml
 from dvc.repo import Repo
 from use_cases.power_cons import POWER_CONS_USE_CASE
+from use_cases.power_cons.preparation import POWER_CONS_PREPARATION
 
 from mlkit.config.schemas import ForecastConfig, TuningConfig
 from mlkit.config.settings import RuntimeSettings
@@ -39,7 +40,7 @@ def test_prepare_reshapes_zone_targets_and_excludes_weather(tmp_path) -> None:
         snapshot_dir=tmp_path,
         dataset_name="prepared",
         use_case=use_case,
-        time_format="%m/%d/%Y %H:%M",
+        preparation=POWER_CONS_PREPARATION,
         settings=RuntimeSettings(project_root=tmp_path),
     )
     result = pd.read_parquet(tmp_path / "data" / "prepared").drop(
@@ -66,13 +67,9 @@ def test_pipeline_tracks_experiment_settings_and_metrics() -> None:
         predict = stages[prefix + "predict"]
         args = shlex.split(prepare.cmd)
         assert args[args.index("--dataset-id") + 1] == str(params["dataset_id"])
-        assert (
-            args[args.index("--time-format") + 1]
-            == params["preparation"]["time_format"]
-        )
         assert args[args.index("--use-case") + 1] == params["use_case"]
         for stage, expected in (
-            (prepare, {"use_case", "dataset_id", "preparation"}),
+            (prepare, {"use_case", "dataset_id"}),
             (
                 train,
                 {

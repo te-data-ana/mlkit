@@ -62,7 +62,6 @@ def test_dvc_tracks_forecast_preparation_parameters(tmp_path: Path) -> None:
     params = {
         "use_case": "synthetic",
         "dataset_id": 123,
-        "preparation": {"time_format": "%Y-%m-%d %H:%M"},
     }
     params_path = tmp_path / "params.yaml"
     params_path.write_text(yaml.safe_dump(params), encoding="utf-8")
@@ -71,11 +70,13 @@ def test_dvc_tracks_forecast_preparation_parameters(tmp_path: Path) -> None:
         "from pathlib import Path\n"
         "parser = argparse.ArgumentParser()\n"
         "parser.add_argument('--dataset-id', type=int)\n"
-        "parser.add_argument('--time-format')\n"
         "parser.add_argument('--use-case')\n"
-        "Path('prepared.json').write_text(json.dumps(vars(parser.parse_args())))\n",
+        "result = vars(parser.parse_args())\n"
+        "result['time_format'] = Path('preparation.txt').read_text()\n"
+        "Path('prepared.json').write_text(json.dumps(result))\n",
         encoding="utf-8",
     )
+    (tmp_path / "preparation.txt").write_text("%Y-%m-%d %H:%M", encoding="utf-8")
     (tmp_path / "dvc.yaml").write_text(
         yaml.safe_dump(
             {
@@ -84,11 +85,10 @@ def test_dvc_tracks_forecast_preparation_parameters(tmp_path: Path) -> None:
                     "prepare": {
                         "cmd": (
                             f"{sys.executable} prepare.py --use-case ${{use_case}} "
-                            "--dataset-id ${dataset_id} "
-                            "--time-format '${preparation.time_format}'"
+                            "--dataset-id ${dataset_id}"
                         ),
-                        "deps": ["prepare.py"],
-                        "params": ["use_case", "dataset_id", "preparation"],
+                        "deps": ["prepare.py", "preparation.txt"],
+                        "params": ["use_case", "dataset_id"],
                         "outs": ["prepared.json"],
                     }
                 },
@@ -106,9 +106,9 @@ def test_dvc_tracks_forecast_preparation_parameters(tmp_path: Path) -> None:
     for key, value in (("dataset_id", 456), ("time_format", "%d/%m/%Y %H:%M")):
         if key == "dataset_id":
             params[key] = value
+            params_path.write_text(yaml.safe_dump(params), encoding="utf-8")
         else:
-            params["preparation"][key] = value
-        params_path.write_text(yaml.safe_dump(params), encoding="utf-8")
+            (tmp_path / "preparation.txt").write_text(value, encoding="utf-8")
         assert "prepare" in json.loads(run("dvc", "status", "--json"))
         run("dvc", "repro", "prepare")
         assert json.loads((tmp_path / "prepared.json").read_text())[key] == value

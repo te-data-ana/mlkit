@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 import mlkit
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data import uci
+from mlkit.data.forecast_preparation import UCIForecastingPreparation
 from mlkit.data.uci import fetch_uci_snapshot, prepare_uci_snapshot
 from mlkit.models import IdentityFeatureBuilder
 from mlkit.use_cases import ForecastingUseCase, UseCase
@@ -19,6 +20,18 @@ from mlkit.use_cases import ForecastingUseCase, UseCase
 
 class WeatherFeatures(BaseModel):
     temperature: Annotated[float, Field(ge=0)]
+
+
+def _forecast_preparation(
+    *, time_format: str = "%Y-%m-%d %H:%M", dynamic: bool = False
+) -> UCIForecastingPreparation:
+    return UCIForecastingPreparation(
+        use_case="sample",
+        time_column="time",
+        time_format=time_format,
+        target_series={"first": "zone_1", "second": "zone_2"},
+        dynamic_features={"temperature": "temperature"} if dynamic else {},
+    )
 
 
 @pytest.mark.unit
@@ -37,7 +50,7 @@ def test_prepare_uci_forecast_broadcasts_dynamic_features(
         snapshot_dir=tmp_path,
         dataset_name="prepared",
         use_case=replace(forecast_case, dynamic_features=WeatherFeatures),
-        time_format="%Y-%m-%d %H:%M",
+        preparation=_forecast_preparation(dynamic=True),
         settings=RuntimeSettings(project_root=tmp_path),
     )
     result = pd.read_parquet(tmp_path / "data/prepared")
@@ -57,7 +70,7 @@ def test_prepare_uci_forecast_broadcasts_dynamic_features(
             snapshot_dir=tmp_path,
             dataset_name="prepared",
             use_case=replace(forecast_case, dynamic_features=WeatherFeatures),
-            time_format="%Y-%m-%d %H:%M",
+            preparation=_forecast_preparation(dynamic=True),
             settings=RuntimeSettings(project_root=tmp_path),
         )
 
@@ -79,7 +92,7 @@ def test_prepare_uci_forecast_supports_explicit_time_formats(
         snapshot_dir=tmp_path,
         dataset_name="prepared",
         use_case=forecast_case,
-        time_format=time_format,
+        preparation=_forecast_preparation(time_format=time_format),
         settings=settings,
     )
     result = pd.read_parquet(tmp_path / "data" / "prepared")
@@ -90,13 +103,13 @@ def test_prepare_uci_forecast_supports_explicit_time_formats(
     }
     audit = json.loads((tmp_path / "data/prepared.audit.json").read_text())
     assert audit["source_rows"] == 3
-    assert audit["missing_timestamps"] == 0
+    assert audit["after"]["series"]["zone_1"]["missing_timestamps"] == 0
     with pytest.raises(ValueError):
         uci.prepare_uci_forecasting_snapshot(
             snapshot_dir=tmp_path,
             dataset_name="prepared",
             use_case=forecast_case,
-            time_format="%Y",
+            preparation=_forecast_preparation(time_format="%Y"),
             settings=settings,
         )
 
@@ -105,29 +118,32 @@ def test_prepare_uci_forecast_supports_explicit_time_formats(
 def test_prepare_uci_forecast_rejects_empty_format(
     tmp_path: Path, forecast_case: ForecastingUseCase
 ) -> None:
-    with pytest.raises(ValueError, match="format must be nonempty"):
-        uci.prepare_uci_forecasting_snapshot(
-            snapshot_dir=tmp_path,
-            dataset_name="out",
-            use_case=forecast_case,
-            time_format=" ",
-        )
+    with pytest.raises(ValueError, match="nonempty"):
+        _forecast_preparation(time_format=" ")
 
 
 @pytest.mark.unit
-def test_prepare_uci_forecast_rejects_irregular_grid(
+def test_prepare_uci_forecast_preserves_gaps(
     tmp_path: Path, forecast_case: ForecastingUseCase
 ) -> None:
     pd.DataFrame({"time": ["2020-02-01 00:00", "2020-02-01 00:20"]}).to_parquet(
         tmp_path / "features.parquet"
     )
-    pd.DataFrame({"series": [1, 2]}).to_parquet(tmp_path / "targets.parquet")
-    with pytest.raises(ValueError, match="Timestamps are irregular"):
-        uci.prepare_uci_forecasting_snapshot(
-            snapshot_dir=tmp_path,
-            dataset_name="out",
-            use_case=forecast_case,
-            time_format="%Y-%m-%d %H:%M",
+    pd.DataFrame({"first": [1, 2], "second": [3, 4]}).to_parquet(
+        tmp_path / "targets.parquet"
+    )
+    uci.prepare_uci_forecasting_snapshot(
+        snapshot_dir=tmp_path,
+        dataset_name="out",
+        use_case=forecast_case,
+        preparation=_forecast_preparation(),
+        settings=RuntimeSettings(project_root=tmp_path),
+    )
+    audit = json.loads((tmp_path / "data/out.audit.json").read_text())
+    assert audit["after"]["series"]["zone_1"]["missing_timestamps"] == 1
+    with pytest.raises(ValueError, match="gap"):
+        forecast_case.validate(
+            pd.read_parquet(tmp_path / "data/out").drop(columns=["year", "month"])
         )
 
 

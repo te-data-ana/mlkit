@@ -5,12 +5,11 @@ stages:
   prepare:
     wdir: ../..
     cmd: >-
-      uv run --extra datasets python -m use_cases.traffic.prepare
+      uv run --extra datasets mlkit forecast-prepare
+      --use-case ${use_case}
       --dataset-id ${dataset_id}
       --snapshot-dir data/${use_case}/raw/uci
       --dataset-name ${use_case}/prepared
-      --future data/${use_case}/future_weather.parquet
-      --cutoff '${training.end}'
     deps:
       - src/mlkit
       - use_cases/src/use_cases/${use_case}
@@ -21,11 +20,28 @@ stages:
       - pipeline/traffic/params.yaml:
           - use_case
           - dataset_id
-          - training.end
     outs:
       - data/${use_case}/raw/uci
       - data/${use_case}/prepared
       - data/${use_case}/prepared.audit.json
+  oracle:
+    wdir: ../..
+    cmd: >-
+      uv run python -m use_cases.traffic.future
+      --dataset-name ${use_case}/prepared
+      --future data/${use_case}/future_weather.parquet
+      --cutoff '${training.end}'
+    deps:
+      - src/mlkit
+      - use_cases/src/use_cases/${use_case}
+      - data/${use_case}/prepared
+      - pyproject.toml
+      - uv.lock
+    params:
+      - pipeline/traffic/params.yaml:
+          - use_case
+          - training.end
+    outs:
       - data/${use_case}/future_weather.parquet
   train:
     wdir: ../..

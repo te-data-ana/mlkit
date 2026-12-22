@@ -8,7 +8,6 @@ stages:
       uv run --extra datasets mlkit forecast-prepare
       --use-case ${use_case}
       --dataset-id ${dataset_id}
-      --time-format '${preparation.time_format}'
       --snapshot-dir data/${use_case}/raw/uci
       --dataset-name ${use_case}/prepared
     deps:
@@ -21,7 +20,6 @@ stages:
       - pipeline/power_cons/params.yaml:
           - use_case
           - dataset_id
-          - preparation
     outs:
       - data/${use_case}/raw/uci
       - data/${use_case}/prepared

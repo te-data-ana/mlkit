@@ -94,13 +94,32 @@ not contain targets. Features must genuinely be available at the origin.
 
 ## Training and batch prediction
 
-Prepare a month-partitioned Parquet dataset (see `write_parquet_dataset`)
-satisfying the contract. The `forecast-prepare` command
-fetches a UCI snapshot with timestamp features and wide target columns, audits
-the shared regular grid, and reshapes targets into numbered series. Declared
-dynamic features are copied from each source timestamp to every target series.
-Supply the dataset ID, timestamp format, and registered forecasting use case explicitly;
-other source layouts may need their own preparation. The dataset lives under
+The `forecast-prepare` command fetches a UCI snapshot and uses a registered
+`UCIForecastingPreparation` specification to map normalized source columns and
+target columns to stable series IDs. A single target maps to one series; multiple
+targets become long-format series with shared timestamp-level features. Specify
+the dataset ID and registered use case on the command line. The specification
+contains the explicit timestamp format, optional UCI Other-role columns,
+dynamic-feature mappings and duplicate policy. Register it under
+`mlkit.uci_forecasting_preparations` with the same name as the forecasting use
+case; see the [power](../use_cases/src/use_cases/power_cons/preparation.py) and
+[traffic](../use_cases/src/use_cases/traffic/preparation.py) specifications for
+examples. Import the class from `mlkit.data.forecast_preparation`.
+
+Preparation validates non-missing values, rejects off-grid timestamps and
+preserves gaps and nulls without imputation. Duplicate timestamps are rejected
+unless the specification explicitly requests exact deduplication or aggregation.
+Exact deduplication compares selected forecasting columns. Aggregation requires an
+explicit rule for each feature and rejects conflicting
+targets; a missing input remains missing in that column. The audit records
+per-series quality before and after resolution. For a different feature set,
+update both the use-case schema and the specification's feature mapping and
+aggregation rules. Every configured dynamic feature must also be available for
+the whole forecast horizon at prediction time. If all dynamic features are
+removed, remove the future-covariate stage and arguments from that pipeline.
+
+The prepared dataset may be incomplete; training and prediction validate the
+selected history strictly and reject gaps or missing values. The dataset lives under
 `DATA_DIR/<dataset-name>` with `year=/month=` partitions, and the timestamp audit
 is written to `DATA_DIR/<dataset-name>.audit.json`; pass `--dataset-name` to
 `forecast-prepare`, `forecast-train` and `forecast-predict`.
@@ -150,8 +169,9 @@ forecast:
       - name: LocalStandardScaler
 ```
 
-For a UCI-backed pipeline, `dataset_id` and `preparation.time_format` may also
-be included for DVC; forecast training does not require either.
+For a UCI-backed pipeline, `dataset_id` may also be included for DVC;
+forecast training does not require it. Track the preparation specification as
+a pipeline dependency.
 
 For a use case with dynamic features, pass `--future-covariates` to
 `forecast-train` to supply the future-frame example logged with the model.

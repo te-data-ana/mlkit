@@ -10,11 +10,13 @@ import yaml
 from dvc.repo import Repo
 from pydantic import ValidationError
 from use_cases.traffic import TRAFFIC_USE_CASE
-from use_cases.traffic.prepare import prepare_traffic
+from use_cases.traffic.future import prepare_oracle_future
+from use_cases.traffic.preparation import TRAFFIC_PREPARATION
 
 from mlkit.config.forecasting import ForecastFeatures
 from mlkit.config.schemas import ForecastConfig
 from mlkit.config.settings import RuntimeSettings
+from mlkit.data.uci import prepare_uci_forecasting_snapshot
 from mlkit.tracking.forecasting import _forecast_shap_inputs
 from mlkit.training.forecasting import predict_forecast, train_forecast
 from mlkit.use_cases import get_forecasting_use_case
@@ -38,13 +40,20 @@ def _snapshot(path: Path, *, gap: int = 0) -> pd.DatetimeIndex:
 
 
 def _prepare(path: Path, cutoff: pd.Timestamp) -> pd.DataFrame:
-    prepare_traffic(
-        path,
-        "traffic/prepared",
-        path / "future.parquet",
-        cutoff.isoformat(),
+    settings = RuntimeSettings(project_root=path)
+    prepare_uci_forecasting_snapshot(
+        snapshot_dir=path,
+        dataset_name="traffic/prepared",
         use_case=TRAFFIC_USE_CASE,
-        settings=RuntimeSettings(project_root=path),
+        preparation=TRAFFIC_PREPARATION,
+        settings=settings,
+    )
+    prepare_oracle_future(
+        dataset_name="traffic/prepared",
+        output_path=path / "future.parquet",
+        cutoff=cutoff.isoformat(),
+        use_case=TRAFFIC_USE_CASE,
+        settings=settings,
     )
     result = pd.read_parquet(path / "data/traffic/prepared").drop(
         columns=["year", "month"]
@@ -90,7 +99,7 @@ def test_duplicate_weather_and_conflicting_targets(tmp_path: Path) -> None:
     targets = pd.read_parquet(tmp_path / "targets.parquet")
     targets.iloc[-1, 0] += 1
     targets.to_parquet(tmp_path / "targets.parquet")
-    with pytest.raises(ValueError, match="conflicting counts"):
+    with pytest.raises(ValueError, match="conflicting targets"):
         _prepare(tmp_path, times[300])
 
 
@@ -248,6 +257,7 @@ def test_registration_and_configuration() -> None:
         prefix = "pipeline/traffic/dvc.yaml:"
         assert "--dataset-id 492" in stages[prefix + "prepare"].cmd
         assert "--future-covariates" in stages[prefix + "predict"].cmd
+        assert "use_cases.traffic.future" in stages[prefix + "oracle"].cmd
 
 
 @pytest.mark.usecase

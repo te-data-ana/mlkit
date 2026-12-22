@@ -1,0 +1,99 @@
+"""Configuration and discovery for UCI forecasting preparation."""
+
+from dataclasses import dataclass, field
+from importlib.metadata import entry_points
+from typing import Literal
+
+
+@dataclass(frozen=True)
+class UCIForecastingPreparation:
+    """Defines how an aligned UCI snapshot becomes forecasting history.
+
+    All source column names refer to normalized UCI names. Target and feature
+    mappings associate source names with output series IDs and feature names.
+
+    Args:
+        use_case: Name of the associated forecasting contract.
+        time_column: Normalized source timestamp column.
+        time_format: Explicit source timestamp format.
+        target_series: Source target names mapped to stable series IDs.
+        dynamic_features: Source feature names mapped to forecast feature names.
+        include_other: Original UCI Other-role names to fetch as features.
+        duplicates: Reject duplicate keys, drop exact selected rows, or aggregate.
+        feature_aggregation: Aggregation rule for each dynamic feature.
+        grid_origin: Timezone-naive origin of the expected sampling grid.
+
+    Raises:
+        ValueError: If the specification is ambiguous or invalid.
+    """
+
+    use_case: str
+    time_column: str
+    time_format: str
+    target_series: dict[str, str]
+    dynamic_features: dict[str, str] = field(default_factory=dict)
+    include_other: tuple[str, ...] = ()
+    duplicates: Literal["reject", "exact", "aggregate"] = "reject"
+    feature_aggregation: dict[str, Literal["mean", "first"]] = field(
+        default_factory=dict
+    )
+    grid_origin: str = "1970-01-01"
+
+    def __post_init__(self) -> None:
+        """Reject ambiguous or unsupported preparation specifications."""
+        names = [self.use_case, self.time_column, self.time_format, self.grid_origin]
+        names.extend(self.target_series)
+        names.extend(self.target_series.values())
+        names.extend(self.dynamic_features)
+        names.extend(self.dynamic_features.values())
+        names.extend(self.include_other)
+        if any(not isinstance(value, str) or not value.strip() for value in names):
+            raise ValueError("Preparation names and timestamp format must be nonempty.")
+        if not self.target_series or len(set(self.target_series.values())) != len(
+            self.target_series
+        ):
+            raise ValueError("Target mappings require distinct nonempty series IDs.")
+        if len(set(self.dynamic_features.values())) != len(self.dynamic_features):
+            raise ValueError("Dynamic feature output names must be distinct.")
+        if len(set(self.include_other)) != len(self.include_other):
+            raise ValueError("UCI Other columns must be distinct.")
+        if self.duplicates not in ("reject", "exact", "aggregate"):
+            raise ValueError("Unknown duplicate policy.")
+        if self.duplicates == "aggregate":
+            if set(self.feature_aggregation) != set(self.dynamic_features.values()):
+                raise ValueError("Every dynamic feature requires an aggregation rule.")
+            if any(
+                rule not in ("mean", "first")
+                for rule in self.feature_aggregation.values()
+            ):
+                raise ValueError("Unknown dynamic feature aggregation rule.")
+        elif self.feature_aggregation:
+            raise ValueError("Feature aggregation requires the aggregate policy.")
+
+
+ENTRY_POINT_GROUP = "mlkit.uci_forecasting_preparations"
+
+
+def get_uci_forecasting_preparation(name: str) -> UCIForecastingPreparation:
+    """Load the unique registered UCI preparation specification for a use case.
+
+    Args:
+        name: Forecasting use-case name and entry-point name.
+
+    Returns:
+        The registered preparation specification.
+
+    Raises:
+        ValueError: If the entry point is missing, duplicated or invalid.
+    """
+    matches = [
+        entry_point
+        for entry_point in entry_points(group=ENTRY_POINT_GROUP)
+        if entry_point.name == name
+    ]
+    if len(matches) != 1:
+        raise ValueError(f"Expected one UCI preparation specification for {name!r}.")
+    spec = matches[0].load()
+    if not isinstance(spec, UCIForecastingPreparation) or spec.use_case != name:
+        raise ValueError(f"Invalid UCI preparation specification for {name!r}.")
+    return spec
