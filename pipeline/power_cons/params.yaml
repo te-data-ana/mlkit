@@ -15,7 +15,7 @@ model:
 training:
   n_jobs: 8
   start: "2017-01-01"
-  end: "2017-12-30"
+  end: "2017-12-29 23:50:00"
 
 tuning:
   enabled: true
@@ -25,7 +25,7 @@ tuning:
 
 prediction:
   start: "2017-12-01"
-  end: "2017-12-30"
+  end: "2017-12-29 23:50:00"
 
 registration:
   enabled: false

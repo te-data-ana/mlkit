@@ -26,6 +26,9 @@ The separate `oracle` stage generates the future weather file from prepared
 observations. The file contains only `station`, `date_time`, `temp` (Kelvin)
 and `clouds_all` (percent), not traffic targets. Timestamps are timezone-naive:
 UCI describes local CST but does not establish a DST policy.
+The stage uses the shared evaluation-only oracle CLI with `--use-case traffic`,
+as described in the
+[forecasting guide](../../docs/forecasting.md#training-and-batch-prediction).
 
 ```bash
 uv sync --extra datasets

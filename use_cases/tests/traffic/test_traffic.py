@@ -1,5 +1,8 @@
 """Tests for traffic preparation and forecasting."""
 
+import shlex
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -10,12 +13,12 @@ import yaml
 from dvc.repo import Repo
 from pydantic import ValidationError
 from use_cases.traffic import TRAFFIC_USE_CASE
-from use_cases.traffic.future import prepare_oracle_future
 from use_cases.traffic.preparation import TRAFFIC_PREPARATION
 
 from mlkit.config.forecasting import ForecastFeatures
 from mlkit.config.schemas import ForecastConfig
 from mlkit.config.settings import RuntimeSettings
+from mlkit.data.forecast_oracle import prepare_oracle_future
 from mlkit.data.uci import prepare_uci_forecasting_snapshot
 from mlkit.tracking.forecasting import _forecast_shap_inputs
 from mlkit.training.forecasting import predict_forecast, train_forecast
@@ -59,6 +62,44 @@ def _prepare(path: Path, cutoff: pd.Timestamp) -> pd.DataFrame:
         columns=["year", "month"]
     )
     return result.sort_values("date_time").reset_index(drop=True)
+
+
+@pytest.mark.usecase
+@pytest.mark.integration
+def test_traffic_oracle_stage_cli(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    times = _snapshot(tmp_path)
+    prepare_uci_forecasting_snapshot(
+        snapshot_dir=tmp_path,
+        dataset_name="traffic/prepared",
+        use_case=TRAFFIC_USE_CASE,
+        preparation=TRAFFIC_PREPARATION,
+        settings=RuntimeSettings(project_root=tmp_path),
+    )
+    root = Path(__file__).resolve().parents[3]
+    with Repo(str(root)) as repo:
+        stage = next(
+            stage
+            for stage in repo.index.stages
+            if stage.addressing == "pipeline/traffic/dvc.yaml:oracle"
+        )
+        args = shlex.split(stage.cmd)
+    assert args[:4] == ["uv", "run", "python", "-m"]
+    assert args[4] == "mlkit.data.forecast_oracle"
+    assert args[args.index("--use-case") + 1] == "traffic"
+    output = tmp_path / "future.parquet"
+    args[args.index("--future") + 1] = str(output)
+    args[args.index("--cutoff") + 1] = times[300].isoformat()
+    monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
+    subprocess.run([sys.executable, *args[3:]], check=True)
+    future = pd.read_parquet(output)
+    assert list(future.columns) == ["station", "date_time", "temp", "clouds_all"]
+    assert len(future) == TRAFFIC_USE_CASE.horizon
+    assert future["station"].eq("i94_westbound_301").all()
+    assert future["date_time"].tolist() == times[301:469].tolist()
+    assert future["temp"].eq(280.0).all()
+    assert future["clouds_all"].eq(40.0).all()
 
 
 @pytest.mark.usecase
@@ -257,7 +298,7 @@ def test_registration_and_configuration() -> None:
         prefix = "pipeline/traffic/dvc.yaml:"
         assert "--dataset-id 492" in stages[prefix + "prepare"].cmd
         assert "--future-covariates" in stages[prefix + "predict"].cmd
-        assert "use_cases.traffic.future" in stages[prefix + "oracle"].cmd
+        assert "mlkit.data.forecast_oracle" in stages[prefix + "oracle"].cmd
 
 
 @pytest.mark.usecase

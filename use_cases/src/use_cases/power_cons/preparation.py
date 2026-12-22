@@ -11,4 +11,5 @@ POWER_CONS_PREPARATION = UCIForecastingPreparation(
         "zone_2_power_consumption": "zone_2",
         "zone_3_power_consumption": "zone_3",
     },
+    dynamic_features={"temperature": "temperature", "wind_speed": "wind_speed"},
 )

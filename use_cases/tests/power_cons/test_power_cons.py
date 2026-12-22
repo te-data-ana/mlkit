@@ -20,14 +20,19 @@ from mlkit.training.forecasting import predict_forecast, train_forecast
 
 @pytest.mark.usecase
 @pytest.mark.unit
-def test_prepare_reshapes_zone_targets_and_excludes_weather(tmp_path) -> None:
+def test_prepare_reshapes_zone_targets_and_broadcasts_weather(tmp_path: Path) -> None:
     use_case = POWER_CONS_USE_CASE
     series_column = use_case.series_column
     time_column = use_case.time_column
     target_column = use_case.target_column
     times = pd.date_range("2017-01-01", periods=4, freq="10min")
     pd.DataFrame(
-        {"DateTime": times.strftime("%m/%d/%Y %H:%M"), "Temperature": [1, 2, 3, 4]}
+        {
+            "DateTime": times.strftime("%m/%d/%Y %H:%M"),
+            "Temperature": [1, 2, 3, 4],
+            "Wind Speed": [5, 6, 7, 8],
+            "Humidity": [9, 10, 11, 12],
+        }
     ).to_parquet(tmp_path / "features.parquet")
     pd.DataFrame(
         {
@@ -46,12 +51,22 @@ def test_prepare_reshapes_zone_targets_and_excludes_weather(tmp_path) -> None:
     result = pd.read_parquet(tmp_path / "data" / "prepared").drop(
         columns=["year", "month"]
     )
-    assert list(result.columns) == [series_column, time_column, target_column]
+    assert list(result.columns) == [
+        series_column,
+        time_column,
+        target_column,
+        "temperature",
+        "wind_speed",
+    ]
     assert result.groupby(series_column)[target_column].apply(list).to_dict() == {
         "zone_1": [1, 2, 3, 4],
         "zone_2": [5, 6, 7, 8],
         "zone_3": [9, 10, 11, 12],
     }
+    for zone in ("zone_1", "zone_2", "zone_3"):
+        features = result.loc[result[series_column] == zone]
+        assert features["temperature"].tolist() == [1, 2, 3, 4]
+        assert features["wind_speed"].tolist() == [5, 6, 7, 8]
 
 
 @pytest.mark.usecase
@@ -63,6 +78,7 @@ def test_pipeline_tracks_experiment_settings_and_metrics() -> None:
         stages = {stage.addressing: stage for stage in repo.index.stages}
         prefix = "pipeline/power_cons/dvc.yaml:"
         prepare = stages[prefix + "prepare"]
+        oracle = stages[prefix + "oracle"]
         train = stages[prefix + "train"]
         predict = stages[prefix + "predict"]
         args = shlex.split(prepare.cmd)
@@ -70,6 +86,7 @@ def test_pipeline_tracks_experiment_settings_and_metrics() -> None:
         assert args[args.index("--use-case") + 1] == params["use_case"]
         for stage, expected in (
             (prepare, {"use_case", "dataset_id"}),
+            (oracle, {"use_case", "training.end"}),
             (
                 train,
                 {
@@ -91,6 +108,10 @@ def test_pipeline_tracks_experiment_settings_and_metrics() -> None:
             )
             assert expected <= set(dep.params)
         assert "data/power_cons/metrics/forecast.json" in train.cmd
+        assert "mlkit.data.forecast_oracle" in oracle.cmd
+        assert "--future-covariates" in train.cmd
+        assert "--future-covariates" in predict.cmd
+        assert params["training"]["end"] == params["prediction"]["end"]
     config = ForecastConfig.model_validate(params)
     assert config.tuning.metric == "mae"
 
@@ -112,6 +133,8 @@ def test_tuning_power_forecast_with_configured_transforms() -> None:
                     case.series_column: zone,
                     case.time_column: times,
                     case.target_column: 100 + i + np.sin(np.arange(count) / 20),
+                    "temperature": 15 + np.sin(np.arange(count) / 30),
+                    "wind_speed": 2 + np.cos(np.arange(count) / 40),
                 }
             )
             for i, zone in enumerate(("zone_1", "zone_2"))
@@ -177,9 +200,11 @@ def test_power_forecast_with_transforms() -> None:
                     case.series_column: zone,
                     case.time_column: times,
                     case.target_column: 100 + i + np.sin(np.arange(count) / 20),
+                    "temperature": 15 + np.sin(np.arange(count) / 30),
+                    "wind_speed": 2 + np.cos(np.arange(count) / 40),
                 }
             )
-            for i, zone in enumerate(("zone_1", "zone_2"))
+            for i, zone in enumerate(("zone_1", "zone_2", "zone_3"))
         ],
         ignore_index=True,
     )
@@ -196,6 +221,25 @@ def test_power_forecast_with_transforms() -> None:
     minimum_df = observed_df.groupby(case.series_column).tail(
         config.forecast.min_history
     )
+    future_times = pd.date_range(
+        observed_df[case.time_column].max() + pd.Timedelta(minutes=10),
+        periods=case.horizon,
+        freq=case.frequency,
+    )
+    future_df = pd.concat(
+        [
+            pd.DataFrame(
+                {
+                    case.series_column: zone,
+                    case.time_column: future_times,
+                    "temperature": 15.0,
+                    "wind_speed": 2.0,
+                }
+            )
+            for zone in result.series_ids
+        ],
+        ignore_index=True,
+    )
     predictions = predict_forecast(
         model=result.model,
         use_case=case,
@@ -203,9 +247,29 @@ def test_power_forecast_with_transforms() -> None:
         min_history=config.forecast.min_history,
         series_ids=result.series_ids,
         fitted_cutoff=result.cutoff,
+        future_df=future_df,
     )
-    assert len(predictions) == 2 * case.horizon
+    assert len(predictions) == 3 * case.horizon
     assert np.isfinite(predictions["prediction"]).all()
+    with pytest.raises(ValueError, match="Future covariates are required"):
+        predict_forecast(
+            model=result.model,
+            use_case=case,
+            history_df=minimum_df,
+            min_history=config.forecast.min_history,
+            series_ids=result.series_ids,
+            fitted_cutoff=result.cutoff,
+        )
+    with pytest.raises(ValueError, match="exactly the forecast horizon"):
+        predict_forecast(
+            model=result.model,
+            use_case=case,
+            history_df=minimum_df,
+            min_history=config.forecast.min_history,
+            series_ids=result.series_ids,
+            fitted_cutoff=result.cutoff,
+            future_df=future_df.iloc[:-1],
+        )
     restored = pickle.loads(pickle.dumps(result.model))
     pd.testing.assert_frame_equal(
         predict_forecast(
@@ -215,6 +279,7 @@ def test_power_forecast_with_transforms() -> None:
             min_history=config.forecast.min_history,
             series_ids=result.series_ids,
             fitted_cutoff=result.cutoff,
+            future_df=future_df,
         ),
         predictions,
     )
@@ -228,4 +293,5 @@ def test_power_forecast_with_transforms() -> None:
             min_history=config.forecast.min_history,
             series_ids=result.series_ids,
             fitted_cutoff=result.cutoff,
+            future_df=future_df,
         )

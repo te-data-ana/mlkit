@@ -27,7 +27,8 @@ stages:
   oracle:
     wdir: ../..
     cmd: >-
-      uv run python -m use_cases.traffic.future
+      uv run python -m mlkit.data.forecast_oracle
+      --use-case ${use_case}
       --dataset-name ${use_case}/prepared
       --future data/${use_case}/future_weather.parquet
       --cutoff '${training.end}'

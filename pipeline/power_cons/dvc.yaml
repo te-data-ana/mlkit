@@ -24,12 +24,33 @@ stages:
       - data/${use_case}/raw/uci
       - data/${use_case}/prepared
       - data/${use_case}/prepared.audit.json
+  oracle:
+    wdir: ../..
+    cmd: >-
+      uv run python -m mlkit.data.forecast_oracle
+      --use-case ${use_case}
+      --dataset-name ${use_case}/prepared
+      --future data/${use_case}/future_weather.parquet
+      --cutoff '${training.end}'
+    deps:
+      - src/mlkit
+      - use_cases/src/use_cases/${use_case}
+      - data/${use_case}/prepared
+      - pyproject.toml
+      - uv.lock
+    params:
+      - pipeline/power_cons/params.yaml:
+          - use_case
+          - training.end
+    outs:
+      - data/${use_case}/future_weather.parquet
   train:
     wdir: ../..
     cmd: >-
       uv run mlkit forecast-train
       --config pipeline/${use_case}/params.yaml
       --dataset-name ${use_case}/prepared
+      --future-covariates data/${use_case}/future_weather.parquet
       --manifest data/${use_case}/manifests/forecast.json
       --metrics data/${use_case}/metrics/forecast.json
     deps:
@@ -37,6 +58,7 @@ stages:
       - use_cases/src/use_cases/${use_case}
       - data/${use_case}/prepared
       - data/${use_case}/prepared.audit.json
+      - data/${use_case}/future_weather.parquet
       - pyproject.toml
       - uv.lock
     params:
@@ -63,12 +85,14 @@ stages:
       --dataset-name ${use_case}/prepared
       --start '${prediction.start}'
       --end '${prediction.end}'
+      --future-covariates data/${use_case}/future_weather.parquet
       --manifest data/${use_case}/manifests/forecast.json
       --output data/${use_case}/predictions/forecast.parquet
     deps:
       - src/mlkit
       - use_cases/src/use_cases/${use_case}
       - data/${use_case}/prepared
+      - data/${use_case}/future_weather.parquet
       - data/${use_case}/manifests/forecast.json
       - pyproject.toml
       - uv.lock

@@ -24,9 +24,15 @@ The feature and transform choices and the minimum history are defined in
 [`params.yaml`](params.yaml); the sampling frequency and horizon belong to
 the registered use case.
 
-Zone IDs identify series but are not model features. Weather, wind and diffuse
-flows are observed at the time and are not assumed available in the future; they
-are excluded.
+Zone IDs identify series but are not model features. Temperature and wind speed
+are dynamic features shared across the three zones; the source does not specify
+their units. Other weather and diffuse-flow measurements are excluded.
+
+The source contains observed weather, not historical weather forecasts. Rolling
+validation and the held-out prediction use observed temperature and wind speed
+as a **perfect-weather proxy**; their metrics do not measure operational forecast
+skill. Real forecasts require independently supplied future values available at
+the forecast origin for every zone and ten-minute step.
 
 ```bash
 uv sync --extra datasets
@@ -54,18 +60,23 @@ the selected parameters before the final validation windows. See the
 for the additional history requirements and parameter precedence.
 
 The pipeline uses `dataset_id` from its parameters and the registered
-preparation specification to fetch the UCI snapshot, records a timestamp audit and reshapes
-the targets into `(zone, date_time, power)` stored in month-partitioned Parquet
-(`data/power_cons/prepared`). `training.start`/`training.end` and
-`prediction.start`/`prediction.end` select the time ranges read for training and
-batch prediction; the prediction range must cover at least 2016 observations
+preparation specification to fetch the UCI snapshot, records a timestamp audit
+and reshapes the targets into `(zone, date_time, power, temperature, wind_speed)`
+stored in month-partitioned Parquet (`data/power_cons/prepared`).
+`training.start`/`training.end` and `prediction.start`/`prediction.end` select
+the time ranges read for training and batch prediction;
+the prediction range must cover at least 2016 observations
 per zone and end on or after the fitted cutoff. Preparation rejects duplicate
 and off-grid timestamps but preserves gaps and missing values; selected training
 and prediction windows must be complete and regular.
 
-The last three days form three rolling validation windows. Every validation
-forecast uses only observations available at its origin, with a previous-day
-seasonal-naive baseline. The logged model is fitted on all training data after
+The default training and prediction history ends at 2017-12-29 23:50; the
+following day is reserved for the prediction example. The separate `oracle`
+stage extracts observed future weather into a Parquet file with `zone`,
+`date_time`, `temperature` and `wind_speed`, without power targets. Each zone has
+144 future rows. The last three days of training form three rolling validation
+windows with a previous-day seasonal-naive baseline. Those windows also use
+observed future weather. The logged model is fitted on all training data after
 validation. MLflow records the configuration, contract, aggregate metrics,
 per-window/per-zone metrics and predictions. The prediction file contains
 `(zone, date_time, prediction)`.

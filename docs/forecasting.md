@@ -183,6 +183,22 @@ target is null. Training requires complete, regularly spaced history with no
 missing targets or dynamic features; select a suitable time range in the
 training configuration.
 
+For an evaluation-only perfect-information experiment, extract observed future
+features from a prepared dataset with the shared oracle:
+
+```bash
+uv run python -m mlkit.data.forecast_oracle \
+  --use-case demand \
+  --dataset-name demand/prepared \
+  --cutoff '2017-11-30 23:00:00' \
+  --future data/demand/future_weather.parquet
+```
+
+The cutoff is the exact last historical timestamp, not a date-only inclusive
+end bound. The output contains only series, timestamps and dynamic features for
+the complete configured horizon. It uses future observations and must not be
+treated as an operational weather forecast.
+
 For each lag-transform type, each group expands the Cartesian product of its
 `lags` and `grid` values. Use `params` for fixed constructor arguments;
 without `grid` a group creates one parameter set. Multiple groups express

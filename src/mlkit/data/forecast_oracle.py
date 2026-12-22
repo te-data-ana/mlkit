@@ -1,4 +1,4 @@
-"""Generate an observed-weather oracle for the traffic example."""
+"""Generate evaluation-only future covariates from observed forecast history."""
 
 import argparse
 import logging
@@ -9,8 +9,7 @@ from pandas.tseries.frequencies import to_offset
 
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data.forecasting import read_forecast_history
-from mlkit.use_cases import ForecastingUseCase
-from use_cases.traffic import TRAFFIC_USE_CASE
+from mlkit.use_cases import ForecastingUseCase, get_forecasting_use_case
 
 logger = logging.getLogger(__name__)
 
@@ -62,21 +61,31 @@ def prepare_oracle_future(
     future = use_case.validate_future(future, series_ids=series_ids, cutoff=cutoff_time)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     future.to_parquet(output_path, index=False)
-    logger.info("Wrote observed-weather oracle proxy to '%s'.", output_path)
+    logger.info("Wrote observed-feature oracle proxy to '%s'.", output_path)
 
 
 def main() -> None:
-    """Write the traffic example's observed-weather oracle."""
+    """Write an evaluation-only oracle for a registered forecasting use case."""
     parser = argparse.ArgumentParser()
-    parser.add_argument("--dataset-name", required=True)
-    parser.add_argument("--future", type=Path, required=True)
-    parser.add_argument("--cutoff", required=True)
+    parser.add_argument("--use-case", required=True, help="Use case name.")
+    parser.add_argument(
+        "--dataset-name", required=True, help="Name of prepared forecasting dataset."
+    )
+    parser.add_argument(
+        "--future",
+        type=Path,
+        required=True,
+        help="Path to destination Parquet file containing future features.",
+    )
+    parser.add_argument(
+        "--cutoff", required=True, help="Last observed timestamp for the forecast."
+    )
     args = parser.parse_args()
     prepare_oracle_future(
         dataset_name=args.dataset_name,
         output_path=args.future,
         cutoff=args.cutoff,
-        use_case=TRAFFIC_USE_CASE,
+        use_case=get_forecasting_use_case(args.use_case),
     )
 
 
