@@ -18,14 +18,16 @@ from mlkit.data.storage import write_parquet_dataset
 from mlkit.use_cases import ForecastingUseCase
 
 
-def _read_snapshot(snapshot_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+def _read_snapshot(
+    snapshot_dir: Path,
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Read UCI snapshot tables and check alignment.
 
     Args:
         snapshot_dir: Directory with features, targets, and optional ids.
 
     Returns:
-        Inputs and targets dataframes.
+        Inputs, features and targets dataframes.
     """
     features = pd.read_parquet(snapshot_dir / "features.parquet")
     targets = pd.read_parquet(snapshot_dir / "targets.parquet")
@@ -44,7 +46,7 @@ def _read_snapshot(snapshot_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     if len(names) != len(set(names)):
         raise ValueError("UCI snapshot table column names must not overlap.")
     inputs = pd.concat([table.reset_index(drop=True) for table in tables[:-1]], axis=1)
-    return inputs, targets.reset_index(drop=True)
+    return inputs, features.reset_index(drop=True), targets.reset_index(drop=True)
 
 
 def _validate_values(df: pd.DataFrame, use_case: ForecastingUseCase) -> pd.DataFrame:
@@ -327,11 +329,12 @@ def prepare_forecast_frame(
     preparation = ForecastPreparationConfig(max_target_gap=max_target_gap)
     if set(spec.dynamic_features.values()) != set(use_case.dynamic_feature_columns):
         raise ValueError("Preparation dynamic features must match the use case.")
-    inputs, targets = _read_snapshot(snapshot_dir)
+    inputs, source_features, targets = _read_snapshot(snapshot_dir)
     required = {spec.time_column, *spec.dynamic_features}
     if not required.issubset(inputs.columns):
         raise ValueError("Snapshot is missing timestamp or dynamic feature columns.")
-    if not set(spec.target_series).issubset(targets.columns):
+    target_table = targets if spec.target_source == "targets" else source_features
+    if not set(spec.target_series).issubset(target_table.columns):
         raise ValueError("Snapshot is missing configured target columns.")
     if spec.time_column in spec.dynamic_features:
         raise ValueError("Timestamp and dynamic feature source columns must differ.")
@@ -352,7 +355,7 @@ def prepare_forecast_frame(
     frames = []
     for source, series_id in spec.target_series.items():
         df = features.copy()
-        df.insert(0, target_col, targets[source])
+        df.insert(0, target_col, target_table[source])
         df.insert(0, time_col, times)
         df.insert(0, series_col, series_id)
         frames.append(df)

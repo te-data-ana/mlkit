@@ -22,6 +22,7 @@ class UCIForecastingPreparation:
         duplicates: Reject duplicate keys, drop exact selected rows, or aggregate.
         feature_aggregation: Aggregation rule for each dynamic feature.
         grid_origin: Timezone-naive origin of the expected sampling grid.
+        target_source: Snapshot table containing the configured target columns.
 
     Raises:
         ValueError: If the specification is ambiguous or invalid.
@@ -38,6 +39,7 @@ class UCIForecastingPreparation:
         default_factory=dict
     )
     grid_origin: str = "1970-01-01"
+    target_source: Literal["targets", "features"] = "targets"
 
     def __post_init__(self) -> None:
         """Reject ambiguous or unsupported preparation specifications."""
@@ -57,6 +59,12 @@ class UCIForecastingPreparation:
             raise ValueError("Dynamic feature output names must be distinct.")
         if len(set(self.include_other)) != len(self.include_other):
             raise ValueError("UCI Other columns must be distinct.")
+        if self.target_source not in ("targets", "features"):
+            raise ValueError("Target source must be 'targets' or 'features'.")
+        if self.target_source == "features" and set(self.target_series).intersection(
+            (self.time_column, *self.dynamic_features)
+        ):
+            raise ValueError("Target sources must differ from timestamp and features.")
         if self.duplicates not in ("reject", "exact", "aggregate"):
             raise ValueError("Unknown duplicate policy.")
         if self.duplicates == "aggregate":

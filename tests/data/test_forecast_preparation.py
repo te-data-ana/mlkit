@@ -380,6 +380,43 @@ def test_optional_ids_and_explicit_target_mapping(tmp_path: Path) -> None:
     assert frame["count"].tolist() == [3]
 
 
+def test_target_can_be_selected_only_from_declared_feature_table(
+    tmp_path: Path,
+) -> None:
+    pd.DataFrame(
+        {"time": ["2020-01-01 01:00", "2020-01-01 00:00"], "volume": [2, 1]}
+    ).to_parquet(tmp_path / "features.parquet")
+    pd.DataFrame({"label": ["a", "b"]}).to_parquet(tmp_path / "targets.parquet")
+    pd.DataFrame({"identifier": [10, 11]}).to_parquet(tmp_path / "ids.parquet")
+    case = replace(_case(), dynamic_features=None)
+    spec = replace(
+        _spec(),
+        target_source="features",
+        dynamic_features={},
+        duplicates="reject",
+        feature_aggregation={},
+    )
+    frame = _prepare(tmp_path, case, spec)
+    assert list(frame.columns) == ["station", "time", "count"]
+    assert frame["count"].tolist() == [1, 2]
+    with pytest.raises(ValueError, match="missing configured target"):
+        _prepare(tmp_path, case, replace(spec, target_source="targets"))
+    with pytest.raises(ValueError, match="missing configured target"):
+        _prepare(tmp_path, case, replace(spec, target_series={"identifier": "x"}))
+    pd.DataFrame({"label": ["a"]}).to_parquet(tmp_path / "targets.parquet")
+    with pytest.raises(ValueError, match="aligned"):
+        _prepare(tmp_path, case, spec)
+
+
+def test_feature_target_source_rejects_ambiguous_mappings() -> None:
+    with pytest.raises(ValueError, match="Target source"):
+        replace(_spec(), target_source="ids")
+    with pytest.raises(ValueError, match="must differ"):
+        replace(_spec(), target_source="features", target_series={"time": "a"})
+    with pytest.raises(ValueError, match="must differ"):
+        replace(_spec(), target_source="features", target_series={"temp": "a"})
+
+
 def test_reprepare_replaces_old_partitions(tmp_path: Path) -> None:
     features = pd.DataFrame({"time": ["2020-01-01 00:00"], "temp": [1], "rain": [1]})
     pd.DataFrame({"volume": [3]}).to_parquet(tmp_path / "targets.parquet")

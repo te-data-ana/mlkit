@@ -1,0 +1,212 @@
+schema: '2.0'
+stages:
+  prepare:
+    cmd: uv run --extra datasets mlkit forecast-prepare --use-case energy
+      --dataset-id 851 --snapshot-dir data/energy/raw/uci --dataset-name
+      energy/prepared
+    deps:
+    - path: pyproject.toml
+      hash: md5
+      md5: 6e75da53529a538e35c3e0e9bac8b3b1
+      size: 2657
+    - path: src/mlkit
+      hash: md5
+      md5: 0b8df708bddac93e1ac55949b2cea8d3.dir
+      size: 594697
+      nfiles: 74
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: 69643027dfab4daf5d7574d77f8ee845
+      size: 1498
+    - path: use_cases/src/use_cases/energy
+      hash: md5
+      md5: ceb3129b774bb7745b4489c514fec897.dir
+      size: 857
+      nfiles: 2
+    - path: uv.lock
+      hash: md5
+      md5: 5137d577568b94a554547c0171454678
+      size: 411219
+    params:
+      pipeline/energy/params.yaml:
+        dataset_id: 851
+        use_case: energy
+    outs:
+    - path: data/energy/prepared
+      hash: md5
+      md5: 467564f442de094cf697e284c9f5cd0b.dir
+      size: 412615
+      nfiles: 12
+    - path: data/energy/prepared.audit.json
+      hash: md5
+      md5: 45b7f7d1b1a9c1ade50ba0f76317da02
+      size: 1485
+    - path: data/energy/raw/uci
+      hash: md5
+      md5: 7bc7b6bbf780ff0880e32a1fa7920e6d.dir
+      size: 477091
+      nfiles: 4
+  train:
+    cmd: uv run mlkit forecast-train --config pipeline/energy/params.yaml
+      --dataset-name energy/prepared --manifest
+      data/energy/manifests/energy-lgbm-forecast.json --metrics
+      data/energy/metrics/forecast.json
+    deps:
+    - path: data/energy/prepared
+      hash: md5
+      md5: 467564f442de094cf697e284c9f5cd0b.dir
+      size: 412615
+      nfiles: 12
+    - path: data/energy/prepared.audit.json
+      hash: md5
+      md5: 45b7f7d1b1a9c1ade50ba0f76317da02
+      size: 1485
+    - path: pyproject.toml
+      hash: md5
+      md5: 6e75da53529a538e35c3e0e9bac8b3b1
+      size: 2657
+    - path: src/mlkit
+      hash: md5
+      md5: 0b8df708bddac93e1ac55949b2cea8d3.dir
+      size: 594697
+      nfiles: 74
+    - path: use_cases/src/use_cases/energy
+      hash: md5
+      md5: ceb3129b774bb7745b4489c514fec897.dir
+      size: 857
+      nfiles: 2
+    - path: uv.lock
+      hash: md5
+      md5: 5137d577568b94a554547c0171454678
+      size: 411219
+    params:
+      pipeline/energy/params.yaml:
+        forecast:
+          min_history: 2689
+          season_length: 672
+          num_validation_windows: 4
+          step_size: 4032
+          refit_every: 1
+          features:
+            lags:
+            - 1
+            - 4
+            - 96
+            - 192
+            - 672
+            date_features:
+            - hour
+            - dayofweek
+            lag_transforms:
+              RollingMean:
+              - lags:
+                - 1
+                grid:
+                  window_size:
+                  - 4
+                  - 96
+                  - 672
+              - lags:
+                - 96
+                grid:
+                  window_size:
+                  - 4
+                  - 96
+              - lags:
+                - 192
+                grid:
+                  window_size:
+                  - 4
+                  - 96
+              - lags:
+                - 672
+                grid:
+                  window_size:
+                  - 4
+                  - 96
+              SeasonalRollingMean:
+              - lags:
+                - 1
+                params:
+                  season_length: 672
+                  window_size: 4
+            target_transforms:
+            - name: Differences
+              params:
+                differences:
+                - 672
+            - name: LocalStandardScaler
+        model:
+          model_alias: lgbm
+          model_params:
+            n_estimators: 100
+            verbosity: -1
+        random_state: 42
+        registration:
+          enabled: false
+        seeds.model: inherit
+        seeds.training: inherit
+        training:
+          n_jobs: 8
+          start: '2018-01-01 00:00:00'
+          end: '2018-12-24 23:45:00'
+        tuning:
+          enabled: true
+          n_trials: 64
+          n_splits: 4
+          metric: mae
+        use_case: energy
+    outs:
+    - path: data/energy/manifests
+      hash: md5
+      md5: 00e0d3524ef38ec47f009f68464c58d8.dir
+      size: 752
+      nfiles: 1
+    - path: data/energy/metrics/forecast.json
+      hash: md5
+      md5: 3f9274186e7acc1739f93a5591713550
+      size: 265
+  predict:
+    cmd: uv run mlkit forecast-predict --use-case energy --dataset-name
+      energy/prepared --start '2018-10-01 00:00:00' --end '2018-12-24 23:45:00'
+      --manifest data/energy/manifests/energy-lgbm-forecast.json --output
+      data/energy/predictions/forecast.parquet
+    deps:
+    - path: data/energy/manifests/energy-lgbm-forecast.json
+      hash: md5
+      md5: e249f5b63bdc8367972a7b4bd27d28c3
+      size: 752
+    - path: data/energy/prepared
+      hash: md5
+      md5: 467564f442de094cf697e284c9f5cd0b.dir
+      size: 412615
+      nfiles: 12
+    - path: pyproject.toml
+      hash: md5
+      md5: 6e75da53529a538e35c3e0e9bac8b3b1
+      size: 2657
+    - path: src/mlkit
+      hash: md5
+      md5: 0b8df708bddac93e1ac55949b2cea8d3.dir
+      size: 594697
+      nfiles: 74
+    - path: use_cases/src/use_cases/energy
+      hash: md5
+      md5: ceb3129b774bb7745b4489c514fec897.dir
+      size: 857
+      nfiles: 2
+    - path: uv.lock
+      hash: md5
+      md5: 5137d577568b94a554547c0171454678
+      size: 411219
+    params:
+      pipeline/energy/params.yaml:
+        prediction:
+          start: '2018-10-01 00:00:00'
+          end: '2018-12-24 23:45:00'
+        use_case: energy
+    outs:
+    - path: data/energy/predictions/forecast.parquet
+      hash: md5
+      md5: f6d53adcf41f0178a002ddf3f3ac5c65
+      size: 13232

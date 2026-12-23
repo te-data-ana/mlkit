@@ -22,10 +22,12 @@ students = "use_cases.students:STUDENTS_USE_CASE"
 winequal = "use_cases.winequal:WINEQUAL_USE_CASE"
 
 [project.entry-points."mlkit.forecasting_use_cases"]
+energy = "use_cases.energy:ENERGY_USE_CASE"
 power_cons = "use_cases.power_cons:POWER_CONS_USE_CASE"
 traffic = "use_cases.traffic:TRAFFIC_USE_CASE"
 
 [project.entry-points."mlkit.uci_forecasting_preparations"]
+energy = "use_cases.energy.preparation:ENERGY_PREPARATION"
 power_cons = "use_cases.power_cons.preparation:POWER_CONS_PREPARATION"
 traffic = "use_cases.traffic.preparation:TRAFFIC_PREPARATION"
 

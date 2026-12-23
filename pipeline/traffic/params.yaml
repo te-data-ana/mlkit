@@ -60,7 +60,7 @@ forecast:
         - lags: [1]
           params:
             season_length: 168
-            window_size: 1
+            window_size: 4
     target_transforms:
       - name: Differences
         params:

@@ -49,11 +49,12 @@ index and happens before target mapping and use case filtering; the first
 occurrence is retained. A fresh fetch does not necessarily reproduce an older
 snapshot; see [DVC reproducibility](../../../pipeline/README.md#data-and-reproducibility).
 
-For a UCI forecast snapshot with a timestamp feature and wide target columns,
-`forecast-prepare` requires `--dataset-id`, `--use-case`, `--time-format` and
-`--dataset-name` (a month-partitioned dataset under `DATA_DIR`) in addition to
-the snapshot path. It audits the common time grid and assigns numbered series IDs.
-See the [forecasting guide](../../../docs/forecasting.md).
+For UCI forecasting, `forecast-prepare` uses `--dataset-id`, `--use-case`,
+`--snapshot-dir`, and `--dataset-name` (a month-partitioned dataset under
+`DATA_DIR`). A registered specification supplies the timestamp format, source
+columns and stable series IDs. It audits the time grid and can explicitly
+select targets from either the target or feature table. See the
+[forecasting guide](../../../docs/forecasting.md).
 
 ## Prepare CSV data
 

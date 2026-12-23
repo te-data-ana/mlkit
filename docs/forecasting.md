@@ -126,7 +126,11 @@ target columns to stable series IDs. A single target maps to one series; multipl
 targets become long-format series with shared timestamp-level features. Specify
 the dataset ID and registered use case on the command line. The specification
 contains the explicit timestamp format, optional UCI Other-role columns,
-dynamic-feature mappings and duplicate policy. Register it under
+dynamic-feature mappings and duplicate policy. Its `target_source` selects
+the UCI targets table by default, or the features table explicitly when the
+forecast target is a UCI feature, as in the
+[energy example](../use_cases/src/use_cases/energy/preparation.py).
+Register it under
 `mlkit.uci_forecasting_preparations` with the same name as the forecasting use
 case; see the [power](../use_cases/src/use_cases/power_cons/preparation.py) and
 [traffic](../use_cases/src/use_cases/traffic/preparation.py) specifications for

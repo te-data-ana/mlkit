@@ -1,0 +1,65 @@
+use_case: energy
+dataset_id: 851
+random_state: 42
+
+seeds:
+  training: inherit
+  model: inherit
+
+model:
+  model_alias: lgbm
+  model_params:
+    n_estimators: 100
+    verbosity: -1
+
+training:
+  n_jobs: 8
+  start: "2018-01-01 00:00:00"
+  end: "2018-12-24 23:45:00"
+
+tuning:
+  enabled: true
+  n_trials: 64
+  n_splits: 4
+  metric: mae
+
+prediction:
+  start: "2018-10-01 00:00:00"
+  end: "2018-12-24 23:45:00"
+
+registration:
+  enabled: false
+
+forecast:
+  min_history: 2689
+  season_length: 672
+  num_validation_windows: 4
+  step_size: 4032
+  refit_every: 1
+  features:
+    lags: [1, 4, 96, 192, 672]
+    date_features: [hour, dayofweek]
+    lag_transforms:
+      RollingMean:
+        - lags: [1]
+          grid:
+            window_size: [4, 96, 672]
+        - lags: [96]
+          grid:
+            window_size: [4, 96]
+        - lags: [192]
+          grid:
+            window_size: [4, 96]
+        - lags: [672]
+          grid:
+            window_size: [4, 96]
+      SeasonalRollingMean:
+        - lags: [1]
+          params:
+            season_length: 672
+            window_size: 4
+    target_transforms:
+      - name: Differences
+        params:
+          differences: [672]
+      - name: LocalStandardScaler
