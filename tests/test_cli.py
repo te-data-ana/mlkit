@@ -171,6 +171,20 @@ def test_forecast_cli_dispatches_dynamic_inputs(monkeypatch) -> None:
 
 
 @pytest.mark.unit
+def test_forecast_train_cli_allows_default_manifest(monkeypatch) -> None:
+    import mlkit
+
+    callback = Mock()
+    monkeypatch.setattr(
+        importlib.import_module("mlkit.train"), "train_forecasting_job", callback
+    )
+    mlkit.main(
+        ["forecast-train", "--config", "config.yaml", "--dataset-name", "prepared"]
+    )
+    assert callback.call_args.kwargs["manifest_path"] is None
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(
     "flag", ["--random_state", "--training_random_state", "--model_random_state"]
 )

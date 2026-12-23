@@ -11,9 +11,9 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: ec8f018873a8480aa762b5b02d2dc778.dir
-      size: 582495
-      nfiles: 73
+      md5: 2c1574fc70e35c238c7c39e20b630bc6.dir
+      size: 593942
+      nfiles: 74
     - path: use_cases/pyproject.toml
       hash: md5
       md5: cff6ca9571b8b9542ee1f0cdcc0ac334
@@ -35,7 +35,7 @@ stages:
     outs:
     - path: data/traffic/prepared
       hash: md5
-      md5: f16c5c76e92a4d0eaeda64fad8cf9241.dir
+      md5: ecfbc9d532d849bfda70b1bf1bc4df8e.dir
       size: 1077458
       nfiles: 63
     - path: data/traffic/prepared.audit.json
@@ -51,7 +51,7 @@ stages:
     cmd: uv run mlkit forecast-train --config pipeline/traffic/params.yaml
       --dataset-name traffic/prepared --future-covariates
       data/traffic/future_weather.parquet --manifest
-      data/traffic/manifests/forecast.json --metrics
+      data/traffic/manifests/traffic-lgbm-forecast.json --metrics
       data/traffic/metrics/forecast.json
     deps:
     - path: data/traffic/future_weather.parquet
@@ -60,7 +60,7 @@ stages:
       size: 5422
     - path: data/traffic/prepared
       hash: md5
-      md5: f16c5c76e92a4d0eaeda64fad8cf9241.dir
+      md5: ecfbc9d532d849bfda70b1bf1bc4df8e.dir
       size: 1077458
       nfiles: 63
     - path: data/traffic/prepared.audit.json
@@ -73,9 +73,9 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: ec8f018873a8480aa762b5b02d2dc778.dir
-      size: 582495
-      nfiles: 73
+      md5: 2c1574fc70e35c238c7c39e20b630bc6.dir
+      size: 593942
+      nfiles: 74
     - path: use_cases/src/use_cases/traffic
       hash: md5
       md5: 543f6de99e83bf6c821a4b6197f7e0e9.dir
@@ -88,27 +88,58 @@ stages:
     params:
       pipeline/traffic/params.yaml:
         forecast:
-          min_history: 337
+          min_history: 8905
           season_length: 168
-          num_validation_windows: 3
-          step_size: 168
+          num_validation_windows: 5
+          step_size: 1586
           refit_every: 1
           features:
             lags:
             - 1
+            - 2
+            - 23
             - 24
             - 168
+            - 8736
             date_features:
             - hour
             - dayofweek
+            - week
+            - month
             lag_transforms:
               RollingMean:
               - lags:
                 - 1
                 grid:
                   window_size:
+                  - 2
+                  - 3
                   - 24
                   - 168
+              - lags:
+                - 24
+                grid:
+                  window_size:
+                  - 2
+                  - 24
+              - lags:
+                - 48
+                grid:
+                  window_size:
+                  - 2
+                  - 24
+              - lags:
+                - 168
+                grid:
+                  window_size:
+                  - 2
+                  - 24
+              SeasonalRollingMean:
+              - lags:
+                - 1
+                params:
+                  season_length: 168
+                  window_size: 1
             target_transforms:
             - name: Differences
               params:
@@ -136,32 +167,33 @@ stages:
           metric: mae
         use_case: traffic
     outs:
-    - path: data/traffic/manifests/forecast.json
+    - path: data/traffic/manifests/
       hash: md5
-      md5: ca1fbc7ae19a86cd2a9d568888f57b5e
-      size: 805
+      md5: fceb7af1fbec2473a3cbfcd0c59c8e7e.dir
+      size: 806
+      nfiles: 1
     - path: data/traffic/metrics/forecast.json
       hash: md5
-      md5: 1ba6f089e197418be31d860e55c3c5d2
-      size: 335
+      md5: a86c18b5cb4ced7e8d935fa6ff29647f
+      size: 275
   predict:
     cmd: uv run mlkit forecast-predict --use-case traffic --dataset-name
-      traffic/prepared --start '2018-07-01' --end '2018-07-30'
+      traffic/prepared --start '2016-08-01' --end '2018-07-30'
       --future-covariates data/traffic/future_weather.parquet --manifest
-      data/traffic/manifests/forecast.json --output
+      data/traffic/manifests/traffic-lgbm-forecast.json --output
       data/traffic/predictions/forecast.parquet
     deps:
     - path: data/traffic/future_weather.parquet
       hash: md5
       md5: 57c29b30220f92c82133b31684107db9
       size: 5422
-    - path: data/traffic/manifests/forecast.json
+    - path: data/traffic/manifests/traffic-lgbm-forecast.json
       hash: md5
-      md5: ca1fbc7ae19a86cd2a9d568888f57b5e
-      size: 805
+      md5: 38fe5bb0f8c7be748609a00b9b34eca1
+      size: 806
     - path: data/traffic/prepared
       hash: md5
-      md5: f16c5c76e92a4d0eaeda64fad8cf9241.dir
+      md5: ecfbc9d532d849bfda70b1bf1bc4df8e.dir
       size: 1077458
       nfiles: 63
     - path: pyproject.toml
@@ -170,9 +202,9 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: ec8f018873a8480aa762b5b02d2dc778.dir
-      size: 582495
-      nfiles: 73
+      md5: 2c1574fc70e35c238c7c39e20b630bc6.dir
+      size: 593942
+      nfiles: 74
     - path: use_cases/src/use_cases/traffic
       hash: md5
       md5: 543f6de99e83bf6c821a4b6197f7e0e9.dir
@@ -185,14 +217,14 @@ stages:
     params:
       pipeline/traffic/params.yaml:
         prediction:
-          start: '2018-07-01'
+          start: '2016-08-01'
           end: '2018-07-30'
         use_case: traffic
     outs:
     - path: data/traffic/predictions/forecast.parquet
       hash: md5
-      md5: daa216f4119386f9f01e467bfc2ae99c
-      size: 5443
+      md5: 99c5be6a2f2815d97f9032a909f0717d
+      size: 5441
   oracle:
     cmd: uv run python -m mlkit.data.forecast_oracle --use-case traffic
       --dataset-name traffic/prepared --future
@@ -200,7 +232,7 @@ stages:
     deps:
     - path: data/traffic/prepared
       hash: md5
-      md5: f16c5c76e92a4d0eaeda64fad8cf9241.dir
+      md5: ecfbc9d532d849bfda70b1bf1bc4df8e.dir
       size: 1077458
       nfiles: 63
     - path: pyproject.toml
@@ -209,9 +241,9 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: ec8f018873a8480aa762b5b02d2dc778.dir
-      size: 582495
-      nfiles: 73
+      md5: 2c1574fc70e35c238c7c39e20b630bc6.dir
+      size: 593942
+      nfiles: 74
     - path: use_cases/src/use_cases/traffic
       hash: md5
       md5: 543f6de99e83bf6c821a4b6197f7e0e9.dir

@@ -19,6 +19,11 @@ from utilsforecast.plotting import plot_series
 
 from mlkit.data.forecast_fourier import add_fourier_features
 from mlkit.evaluation import BeeswarmPlot, shap_beeswarm_regressor
+from mlkit.tracking.forecast_model_card import (
+    ForecastModelCardContext,
+    build_forecast_model_card,
+    forecast_training_facts,
+)
 from mlkit.tracking.manifest import (
     ForecastingManifest,
     LoggedModelReference,
@@ -460,26 +465,61 @@ def log_forecast(
         )
 
         model_name = f"{use_case.name}-forecast-model"
+        registry = ModelRegistry() if register_model else None
         version = (
-            ModelRegistry().register_model(
+            registry.register_model(
                 model_info=model_info,
                 model_name=model_name,
             )
-            if register_model
+            if registry is not None
             else None
         )
+        try:
+            model_version = int(version.version) if version is not None else None
+            facts = forecast_training_facts(
+                ForecastModelCardContext(
+                    result=result,
+                    run_id=tracker.run_id,
+                    run_name=tracker.run_name,
+                    run_start=tracker.run_start,
+                    model_uri=model_info.model_uri,
+                    model_name=model_name,
+                    model_version=model_version,
+                    dataset_name=provenance.get("dataset_name")
+                    if provenance is not None
+                    else None,
+                )
+            )
+            card = build_forecast_model_card(facts)
+            mlflow.log_dict(facts, artifact_file="documentation/training_facts.json")
+            mlflow.log_text(card, artifact_file="documentation/model_card.md")
+            if registry is not None and model_version is not None:
+                registry.update_model_description(
+                    model_name=model_name,
+                    model_version=model_version,
+                    description=card,
+                )
 
-        manifest = ForecastingManifest(
-            run=ManifestRun(run_id=tracker.run_id),
-            model=ManifestModel(
-                use_case=use_case.name,
-                model_name=model_name,
-                model_version=int(version.version) if version is not None else None,
-                model_reference=LoggedModelReference.from_model_info(model_info),
-            ),
-            training=training,
-        )
-        tracker.stage_manifest(
-            text=manifest.serialize(),
-            path=manifest_path,
-        )
+            manifest = ForecastingManifest(
+                run=ManifestRun(run_id=tracker.run_id),
+                model=ManifestModel(
+                    use_case=use_case.name,
+                    model_name=model_name,
+                    model_version=model_version,
+                    model_reference=LoggedModelReference.from_model_info(model_info),
+                ),
+                training=training,
+            )
+            tracker.stage_manifest(
+                text=manifest.serialize(),
+                path=manifest_path,
+            )
+        except Exception:
+            if version is not None:
+                logger.exception(
+                    "Forecast run failed after registering model '%s' version %s; "
+                    "the registered version is not rolled back.",
+                    model_name,
+                    version.version,
+                )
+            raise

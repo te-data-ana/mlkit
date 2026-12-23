@@ -288,9 +288,14 @@ Select an estimator that supports regression in the
 ```bash
 uv run mlkit forecast-train \
   --config forecast.yaml \
-  --dataset-name demand/prepared \
-  --manifest forecast.json
+  --dataset-name demand/prepared
 ```
+
+By default, the manifest is written to
+`manifests/{use_case}-{model_alias}-forecast.json` under the configured data
+directory (`data/` under the project root by default).
+Use `--manifest` to specify a different path, for example when a DVC pipeline
+declares its output. The same file is logged to MLflow under `manifest/`.
 
 `random_state` is the root seed. `seeds.training` controls the Optuna sampler
 and SHAP sampling; `seeds.model` controls estimators that support
@@ -305,7 +310,7 @@ root.
 uv run mlkit forecast-predict \
   --use-case demand \
   --dataset-name demand/prepared \
-  --manifest forecast.json \
+  --manifest data/manifests/demand-linreg-forecast.json \
   --output predictions.parquet
 ```
 
@@ -380,7 +385,15 @@ Pass `--metrics path/to/metrics.json` to also write aggregate metrics for DVC.
 ## Tracking and manifests
 
 MLflow stores the pyfunc forecast, prediction contract, configuration and
-rolling metrics. It also logs a PNG under `forecast/validation/` for every
+rolling metrics. Each run also records `documentation/model_card.md` and its
+machine-readable source facts in `documentation/training_facts.json`. The card
+summarizes the prediction contract, fitted data, features, actual rolling
+validation settings, model and seasonal-naive metrics, and optional tuning.
+Undefined metrics appear as `N/A` in the card and `null` in the facts. For a
+registered model, the same card becomes the model version description.
+Documentation or description update failures fail the run and prevent a new
+manifest from being published; a model version already registered is not rolled
+back. MLflow also logs a PNG under `forecast/validation/` for every
 series, with a separate panel for each validation origin. Each panel shows up
 to two seasonal cycles of history, the observed validation horizon, the model
 forecast and the seasonal-naive baseline. The dashed line marks the origin;

@@ -43,6 +43,11 @@ class ForecastingTrainingResult:
     feature_config: dict[str, Any]
     training_seed: int
     model_seed: int
+    fitted_rows: int
+    fitted_start: pd.Timestamp
+    num_validation_windows: int
+    validation_step_size: int
+    refit_every: int | None
     tuning: ForecastTuningResult | None = None
 
 
@@ -384,10 +389,10 @@ def train_forecast(
             predictions=scored[label].to_numpy(dtype=float),
             mase_scale=scored["_mase_scale"].to_numpy(dtype=float),
         )
-        metrics[f"validation_{label}_mae"] = evaluation.mae
-        metrics[f"validation_{label}_rmse"] = evaluation.rmse
-        metrics[f"validation_{label}_mean_error"] = evaluation.mean_error
-        metrics[f"validation_{label}_mase"] = evaluation.mase
+        metrics[f"val_{label}_mae"] = evaluation.mae
+        metrics[f"val_{label}_rmse"] = evaluation.rmse
+        metrics[f"val_{label}_mean_error"] = evaluation.mean_error
+        metrics[f"val_{label}_mase"] = evaluation.mase
 
     logger.info("Aggregate forecast and seasonal-naive baseline metrics: %s.", metrics)
     window_metrics = []
@@ -433,5 +438,10 @@ def train_forecast(
         feature_config=feature_config,
         training_seed=training_seed,
         model_seed=model_seed,
+        fitted_rows=len(df),
+        fitted_start=times[0],
+        num_validation_windows=num_validation_windows,
+        validation_step_size=step,
+        refit_every=refit_every,
         tuning=tuning_result,
     )

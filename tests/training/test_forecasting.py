@@ -188,7 +188,7 @@ def test_target_type_applies_to_rolling_and_batch_predictions(
     expected_mae = np.abs(
         result.predictions["prediction"] - result.predictions["target"]
     ).mean()
-    assert result.metrics["validation_prediction_mae"] == pytest.approx(
+    assert result.metrics["val_prediction_mae"] == pytest.approx(
         expected_mae, abs=0.005
     )
 
@@ -627,14 +627,14 @@ def test_daily_frequency_forecasting(
             window.sort_values("time")["baseline"],
             np.resize(targets[-season_length:], 6),
         )
-    assert result.metrics["validation_prediction_mase"] == pytest.approx(
+    assert result.metrics["val_prediction_mase"] == pytest.approx(
         np.mean(errors), abs=5e-6
     )
-    assert result.metrics["validation_prediction_mean_error"] == pytest.approx(
+    assert result.metrics["val_prediction_mean_error"] == pytest.approx(
         (result.predictions["prediction"] - result.predictions["target"]).mean(),
         abs=5e-6,
     )
-    assert "validation_baseline_mase" in result.metrics
+    assert "val_baseline_mase" in result.metrics
     assert "prediction_mase" in result.window_metrics[0]
     assert "_mase_scale" not in result.predictions
     assert "split" not in result.predictions
@@ -721,10 +721,10 @@ def test_constant_series_has_undefined_mase(
         features=forecast_features,
     )
 
-    assert result.metrics["validation_prediction_mase"] is None
-    assert result.metrics["validation_baseline_mase"] is None
-    assert "'validation_prediction_mase': None" in caplog.text
-    assert "'validation_baseline_mase': None" in caplog.text
+    assert result.metrics["val_prediction_mase"] is None
+    assert result.metrics["val_baseline_mase"] is None
+    assert "'val_prediction_mase': None" in caplog.text
+    assert "'val_baseline_mase': None" in caplog.text
     assert all(window["prediction_mase"] is None for window in result.window_metrics)
     assert all(window["baseline_mase"] is None for window in result.window_metrics)
 
@@ -916,7 +916,7 @@ def test_insufficient_history_and_unavailable_mase_scale(
         "num_validation_windows": 1,
     }
     result = train_forecast(use_case=forecast_case, df=history, **kwargs)
-    assert result.metrics["validation_prediction_mase"] is None
+    assert result.metrics["val_prediction_mase"] is None
     with pytest.raises(ValueError, match="Insufficient history"):
         train_forecast(
             use_case=forecast_case,

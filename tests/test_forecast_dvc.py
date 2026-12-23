@@ -238,7 +238,7 @@ def test_dvc_compares_forecast_features_and_metrics(
     text = json.dumps(shown)
     assert "lags-6" in text
     assert "lags-12" in text
-    assert "validation_prediction_mae" in text
+    assert "val_prediction_mae" in text
     assert "[1, 6]" in text
     assert "[1, 12]" in text
     assert "[2, 6]" in text

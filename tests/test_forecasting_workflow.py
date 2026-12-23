@@ -1,7 +1,7 @@
 """Offline forecasting training and batch prediction integration."""
 
 import logging
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 import mlflow
@@ -30,6 +30,42 @@ def test_forecast_config_rejects_unknown_fields() -> None:
                 "unknown": True,
             }
         )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("name", "alias"),
+    [("../sample", "linreg"), (r"..\sample", "linreg"), ("sample", "a/b")],
+)
+def test_default_forecast_manifest_rejects_path_separators(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    forecast_case: ForecastingUseCase,
+    name: str,
+    alias: str,
+) -> None:
+    monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
+    monkeypatch.setattr(
+        "mlkit.train.get_forecasting_use_case",
+        lambda name: replace(forecast_case, name=name),
+    )
+    config = tmp_path / "config.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "use_case": name,
+                "model": {"model_alias": alias},
+                "forecast": {
+                    "min_history": 12,
+                    "season_length": 6,
+                    "features": {"lags": [1]},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="path separators"):
+        train_forecasting_job(config_path=config, dataset_name="history")
 
 
 @pytest.mark.unit
@@ -194,11 +230,10 @@ def test_tuned_forecast_job_tracks_and_loads_final_model(
         timestamp_column="time",
         overwrite_partitions=True,
     )
-    manifest_path = tmp_path / "manifest.json"
+    manifest_path = tmp_path / "data" / "manifests" / "sample-ridge-forecast.json"
     result = train_forecasting_job(
         config_path=config,
         dataset_name="history",
-        manifest_path=manifest_path,
         random_state=13,
         training_random_state="inherit",
         model_random_state=0,
@@ -206,6 +241,10 @@ def test_tuned_forecast_job_tracks_and_loads_final_model(
     assert result.tuning is not None
     assert (result.training_seed, result.model_seed) == (13, 0)
     manifest = ForecastingManifest.read(manifest_path)
+    logged_manifest = mlflow.MlflowClient().download_artifacts(
+        manifest.run.run_id, f"manifest/{manifest_path.name}"
+    )
+    assert Path(logged_manifest).read_bytes() == manifest_path.read_bytes()
     recorded = mlflow.artifacts.load_dict(
         f"runs:/{manifest.run.run_id}/forecast/tuning.json"
     )
@@ -215,7 +254,7 @@ def test_tuned_forecast_job_tracks_and_loads_final_model(
     params = mlflow.MlflowClient().get_run(manifest.run.run_id).data.params
     assert params["training_random_state"] == "13"
     assert params["model_random_state"] == "0"
-    assert "validation_prediction_mae" in result.metrics
+    assert "val_prediction_mae" in result.metrics
     assert (
         not load_forecast_model(use_case=forecast_case, manifest=manifest)
         .predict(history_df)

@@ -15,6 +15,11 @@ from pydantic import BaseModel, Field, ValidationError
 
 from mlkit.config.forecasting import ForecastFeatures
 from mlkit.serving import load_forecast_model
+from mlkit.tracking.forecast_model_card import (
+    ForecastModelCardContext,
+    build_forecast_model_card,
+    forecast_training_facts,
+)
 from mlkit.tracking.forecasting import (
     _forecast_shap_inputs,
     _log_forecast_figures,
@@ -23,6 +28,7 @@ from mlkit.tracking.forecasting import (
     log_forecast,
 )
 from mlkit.tracking.manifest import ForecastingManifest
+from mlkit.training.forecast_tuning import ForecastTuningResult
 from mlkit.training.forecasting import predict_forecast, train_forecast
 from mlkit.use_cases import ForecastingUseCase, FourierSpec
 
@@ -251,9 +257,33 @@ def test_mlflow_forecast_roundtrip(
     )
     assert manifest.model.model_name == "sample-forecast-model"
     assert (manifest.model.model_version is not None) == register_model
+    card = Path(
+        client.download_artifacts(manifest.run.run_id, "documentation/model_card.md")
+    ).read_text(encoding="utf-8")
+    facts = json.loads(
+        Path(
+            client.download_artifacts(
+                manifest.run.run_id, "documentation/training_facts.json"
+            )
+        ).read_text(encoding="utf-8")
+    )
+    assert facts["run"]["id"] == manifest.run.run_id
+    assert facts["model"]["uri"] == manifest.model.model_reference.model_uri
+    assert facts["model"]["version"] == manifest.model.model_version
+    assert facts["data"]["fitted_rows"] == len(data)
+    assert facts["evaluation"]["metrics"] == result.metrics
+    assert "| Validation Windows | 3 |" in card
+    assert "| Step Size | 6 |" in card
+    assert "| Refit Cadence | 1 |" in card
+    assert "LocalStandardScaler" in card
     if register_model:
+        version = client.get_model_version(
+            manifest.model.model_name, str(manifest.model.model_version)
+        )
+        assert version.description == card
         loaded_model = load_forecast_model(use_case=forecast_case, manifest=manifest)
     else:
+        assert "| Model Version | Not registered |" in card
         with patch.object(
             mlflow.MlflowClient, "get_model_version", side_effect=AssertionError
         ):
@@ -302,6 +332,131 @@ def test_mlflow_forecast_roundtrip(
 
 
 @pytest.mark.integration
+def test_forecast_card_uses_actual_facts_and_handles_optional_values(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+) -> None:
+    case = replace(
+        forecast_case,
+        description=None,
+        target_type="count",
+        dynamic_features=WeatherFeatures,
+        fourier=(FourierSpec(12, 2),),
+    )
+    result = train_forecast(
+        use_case=case,
+        df=history_df.assign(weather=10.0),
+        model_alias="ridge",
+        min_history=2,
+        season_length=6,
+        features=ForecastFeatures.model_validate(
+            {"lags": [1], "target_transforms": [{"name": "LocalStandardScaler"}]}
+        ),
+        num_validation_windows=1,
+        step_size=2,
+        refit_every=None,
+    )
+    result.metrics["val_prediction_mase"] = None
+    context = ForecastModelCardContext(
+        result=result,
+        run_id="run|1",
+        run_name="run",
+        run_start="start",
+        model_uri="models:/example",
+        model_name="model",
+        model_version=None,
+        dataset_name="data|<set>",
+    )
+    facts = forecast_training_facts(context)
+    card = build_forecast_model_card(facts)
+    assert facts["evaluation"]["num_windows"] == 1
+    assert facts["evaluation"]["step_size"] == 2
+    assert facts["evaluation"]["refit_every"] is None
+    assert facts["evaluation"]["metrics"]["val_prediction_mase"] is None
+    assert facts["data"]["fitted_rows"] == len(history_df)
+    assert json.loads(json.dumps(facts, allow_nan=False)) == facts
+    assert "| MLflow Run ID | run&#124;1 |" in card
+    assert "| Dataset | data&#124;&lt;set&gt; |" in card
+    assert "No description provided." in card
+    assert "| Refit Cadence | First origin only |" in card
+    assert "| MASE | N/A |" in card
+    assert "weather" in card and "sin1_12" in card
+    assert "Future values for all dynamic covariates are required" in card
+    assert "Predictions are clipped to zero" in card
+    assert "Tuning was not enabled." in card
+    result.tuning = ForecastTuningResult(
+        best_params={"alpha": 0.1},
+        best_score=1.5,
+        metric="mae",
+        n_trials=2,
+        n_splits=2,
+        random_state=11,
+        model_random_state=31,
+        cutoff="2025-01-01",
+    )
+    tuned_facts = forecast_training_facts(context)
+    assert tuned_facts["training"]["tuning"]["best_score"] == 1.5
+    assert "alpha" in build_forecast_model_card(tuned_facts)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("failure", ["card", "artifact", "description"])
+def test_forecast_documentation_failure_does_not_publish_manifest(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    forecast_features: ForecastFeatures,
+    failure: str,
+) -> None:
+    result = train_forecast(
+        use_case=forecast_case,
+        df=history_df,
+        model_alias="linreg",
+        min_history=12,
+        season_length=6,
+        features=forecast_features,
+        num_validation_windows=1,
+    )
+    monkeypatch.setattr(
+        "mlkit.tracking.forecasting._log_forecast_shap", lambda *_args: None
+    )
+    monkeypatch.setattr(
+        "mlkit.tracking.forecasting._log_forecast_figures", lambda *_args: None
+    )
+    config = tmp_path / "config.yaml"
+    config.write_text("model_alias: linreg\n", encoding="utf-8")
+    manifest_path = tmp_path / "manifest.json"
+    manifest_path.write_text("existing manifest", encoding="utf-8")
+    tracking_uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
+    target = {
+        "card": "mlkit.tracking.forecasting.build_forecast_model_card",
+        "artifact": "mlkit.tracking.forecasting.mlflow.log_text",
+        "description": "mlkit.tracking.forecasting.ModelRegistry.update_model_description",
+    }[failure]
+    with (
+        patch(target, side_effect=ValueError("documentation failed")),
+        pytest.raises(ValueError, match="documentation failed"),
+    ):
+        log_forecast(
+            use_case=forecast_case,
+            result=result,
+            history_df=history_df,
+            config_path=config,
+            tracking_uri=tracking_uri,
+            artifact_dir=tmp_path / "artifacts",
+            manifest_path=manifest_path,
+            register_model=True,
+        )
+    assert manifest_path.read_text(encoding="utf-8") == "existing manifest"
+    client = mlflow.MlflowClient(tracking_uri=tracking_uri)
+    experiment = client.get_experiment_by_name(f"{forecast_case.name}-forecasting")
+    runs = client.search_runs([experiment.experiment_id])
+    assert len(runs) == 1
+    assert runs[0].info.status == "FAILED"
+
+
+@pytest.mark.integration
 def test_log_forecast_rejects_changed_prediction_contract(
     tmp_path: Path,
     forecast_case: ForecastingUseCase,
@@ -345,7 +500,7 @@ def test_log_forecast_omits_undefined_numeric_metrics(
         season_length=6,
         features=forecast_features,
     )
-    result.metrics["validation_prediction_mase"] = None
+    result.metrics["val_prediction_mase"] = None
     caplog.set_level(logging.WARNING, logger="mlkit.tracking.forecasting")
     config_path = tmp_path / "config.yaml"
     config_path.write_text("model_alias: linreg\n", encoding="utf-8")
@@ -362,9 +517,9 @@ def test_log_forecast_omits_undefined_numeric_metrics(
         )
 
     logged = log_metrics.call_args.kwargs["metrics"]
-    assert "validation_prediction_mase" not in logged
-    assert "validation_prediction_mae" in logged
-    assert "validation_prediction_mase" in caplog.text
+    assert "val_prediction_mase" not in logged
+    assert "val_prediction_mae" in logged
+    assert "val_prediction_mase" in caplog.text
 
 
 @pytest.mark.integration

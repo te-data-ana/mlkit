@@ -12,6 +12,26 @@ pytestmark = pytest.mark.usecase
 
 @pytest.mark.dvc
 @pytest.mark.integration
+@pytest.mark.parametrize("use_case", ["power_cons", "traffic"])
+def test_forecast_pipeline_uses_named_manifest(use_case: str) -> None:
+    root = Path(__file__).resolve().parents[2]
+    params = yaml.safe_load(
+        (root / "pipeline" / use_case / "params.yaml").read_text(encoding="utf-8")
+    )
+    name = f"{use_case}-{params['model']['model_alias']}-forecast.json"
+    manifest = f"data/{use_case}/manifests/{name}"
+    with Repo(str(root)) as repo:
+        stages = {stage.addressing: stage for stage in repo.index.stages}
+        train = stages[f"pipeline/{use_case}/dvc.yaml:train"]
+        predict = stages[f"pipeline/{use_case}/dvc.yaml:predict"]
+        for stage in (train, predict):
+            args = shlex.split(stage.cmd)
+            assert args[args.index("--manifest") + 1] == manifest
+        assert manifest in {str(dep) for dep in predict.deps}
+
+
+@pytest.mark.dvc
+@pytest.mark.integration
 @pytest.mark.parametrize(
     ("use_case", "dataset_id", "target"),
     [

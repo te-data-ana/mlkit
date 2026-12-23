@@ -452,7 +452,7 @@ def run_training_job(
 def train_forecasting_job(
     config_path: Path,
     dataset_name: str,
-    manifest_path: Path,
+    manifest_path: Path | None = None,
     *,
     metrics_path: Path | None = None,
     random_state: int | None = None,
@@ -466,7 +466,8 @@ def train_forecasting_job(
         config_path: Path to YAML config; ``training.start`` and ``training.end``
             optionally limit the data read.
         dataset_name: Name of the month-partitioned prepared dataset.
-        manifest_path: Path to manifest file.
+        manifest_path: Optional manifest output path. Defaults to the data
+            directory's manifests folder using the use case and model alias.
         metrics_path: Optional output path for aggregate evaluation metrics.
         random_state: Optional root seed overriding the configuration.
         training_random_state: Tuning and SHAP seed override or ``inherit``.
@@ -497,6 +498,21 @@ def train_forecasting_job(
             config.seeds.model if model_random_state is None else model_random_state
         )
         use_case = get_forecasting_use_case(name=config.use_case)
+        if manifest_path is None:
+            if any(
+                separator in value
+                for value in (use_case.name, config.model.model_alias)
+                for separator in ("/", "\\")
+            ):
+                raise ValueError(
+                    "Forecast use case name and model alias cannot contain path "
+                    "separators when using the default manifest path."
+                )
+            manifest_path = (
+                settings.data_dir
+                / "manifests"
+                / f"{use_case.name}-{config.model.model_alias}-forecast.json"
+            )
         logger.info(
             "Loaded forecast configuration '%s': use case '%s', dataset '%s', "
             "model '%s', tuning %s, registration %s.",

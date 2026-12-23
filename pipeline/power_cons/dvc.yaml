@@ -51,7 +51,7 @@ stages:
       --config pipeline/${use_case}/params.yaml
       --dataset-name ${use_case}/prepared
       --future-covariates data/${use_case}/future_weather.parquet
-      --manifest data/${use_case}/manifests/forecast.json
+      --manifest data/${use_case}/manifests/${use_case}-${model.model_alias}-forecast.json
       --metrics data/${use_case}/metrics/forecast.json
     deps:
       - src/mlkit
@@ -73,7 +73,7 @@ stages:
           - registration
           - forecast
     outs:
-      - data/${use_case}/manifests/forecast.json:
+      - data/${use_case}/manifests:
           persist: true
     metrics:
       - data/${use_case}/metrics/forecast.json
@@ -86,14 +86,14 @@ stages:
       --start '${prediction.start}'
       --end '${prediction.end}'
       --future-covariates data/${use_case}/future_weather.parquet
-      --manifest data/${use_case}/manifests/forecast.json
+      --manifest data/${use_case}/manifests/${use_case}-${model.model_alias}-forecast.json
       --output data/${use_case}/predictions/forecast.parquet
     deps:
       - src/mlkit
       - use_cases/src/use_cases/${use_case}
       - data/${use_case}/prepared
       - data/${use_case}/future_weather.parquet
-      - data/${use_case}/manifests/forecast.json
+      - data/${use_case}/manifests/${use_case}-${model.model_alias}-forecast.json
       - pyproject.toml
       - uv.lock
     params:

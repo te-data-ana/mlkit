@@ -616,8 +616,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     forecast_train.add_argument(
         "--manifest",
         type=Path,
-        required=True,
-        help="Output path for the model manifest.",
+        help="Output path for the model manifest. Defaults to "
+        "manifests/{use_case}-{model_alias}-forecast.json under the data directory.",
     )
     forecast_train.add_argument(
         "--metrics", type=Path, help="Optional output path for aggregate metrics JSON."

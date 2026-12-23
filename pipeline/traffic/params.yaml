@@ -27,26 +27,40 @@ tuning:
   metric: mae
 
 prediction:
-  start: "2018-07-01"
+  start: "2016-08-01"
   end: "2018-07-30"
 
 registration:
   enabled: false
 
 forecast:
-  min_history: 337
+  min_history: 8905
   season_length: 168
-  num_validation_windows: 3
-  step_size: 168
+  num_validation_windows: 5
+  step_size: 1586
   refit_every: 1
   features:
-    lags: [1, 24, 168]
-    date_features: [hour, dayofweek]
+    lags: [1, 2, 23, 24, 168, 8736]
+    date_features: [hour, dayofweek, week, month]
     lag_transforms:
       RollingMean:
         - lags: [1]
           grid:
-            window_size: [24, 168]
+            window_size: [2, 3, 24, 168]
+        - lags: [24]
+          grid:
+            window_size: [2, 24]
+        - lags: [48]
+          grid:
+            window_size: [2, 24]
+        - lags: [168]
+          grid:
+            window_size: [2, 24]
+      SeasonalRollingMean:
+        - lags: [1]
+          params:
+            season_length: 168
+            window_size: 1
     target_transforms:
       - name: Differences
         params:
