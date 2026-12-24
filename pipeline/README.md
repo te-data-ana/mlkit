@@ -26,6 +26,7 @@ pipeline command when needed.
 
 | Case | Task | Data and split | Directory | Parameters | Training | Monitoring |
 | --- | --- | --- | --- | --- | --- | --- |
+| [Bike demand](b_demand/README.md) | Forecasting hourly rentals | UCI 560, rolling windows | [`b_demand/`](b_demand/) | [`params.yaml`](b_demand/params.yaml) | [`dvc.yaml`](b_demand/dvc.yaml) | Not available |
 | [Bikerent](bikerent/README.md) | Regression hourly rentals | UCI 275, temporal | [`bikerent/`](bikerent/) | [`params.yaml`](bikerent/params.yaml) | [`dvc.yaml`](bikerent/dvc.yaml) | [`monitoring/dvc.yaml`](bikerent/monitoring/dvc.yaml) |
 | [Churn](churn/README.md) | Binary customer churn | Supplied CSVs, synthetic dates, temporal | [`churn/`](churn/) | [`params.yaml`](churn/params.yaml) | [`dvc.yaml`](churn/dvc.yaml) | [`monitoring/dvc.yaml`](churn/monitoring/dvc.yaml) |
 | [Concrete](concrete/README.md) | Regression strength | UCI 165, random | [`concrete/`](concrete/) | [`params.yaml`](concrete/params.yaml) | [`dvc.yaml`](concrete/dvc.yaml) | [`monitoring/dvc.yaml`](concrete/monitoring/dvc.yaml) |

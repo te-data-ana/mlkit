@@ -28,6 +28,13 @@ class Rain(BaseModel):
     rain: float
 
 
+class EncodedFeatures(BaseModel):
+    temperature: float
+    category_a: int
+    category_b: int
+    active: int
+
+
 def _case() -> ForecastingUseCase:
     return ForecastingUseCase(
         name="sample",
@@ -415,6 +422,94 @@ def test_feature_target_source_rejects_ambiguous_mappings() -> None:
         replace(_spec(), target_source="features", target_series={"time": "a"})
     with pytest.raises(ValueError, match="must differ"):
         replace(_spec(), target_source="features", target_series={"temp": "a"})
+
+
+def _encoded_snapshot(path: Path) -> None:
+    pd.DataFrame(
+        {
+            "date": ["02/01/2020", "01/01/2020"],
+            "hour": [0, 23],
+            "volume": [0, 4],
+            "temp": [2, 1],
+            "category": ["b", "a"],
+        }
+    ).to_parquet(path / "features.parquet")
+    pd.DataFrame({"status": ["no", "yes"]}).to_parquet(path / "targets.parquet")
+
+
+def _encoded_spec() -> UCIForecastingPreparation:
+    return UCIForecastingPreparation(
+        use_case="sample",
+        time_column="date",
+        time_format="%d/%m/%Y",
+        hour_column="hour",
+        target_series={"volume": "station_a"},
+        target_source="features",
+        dynamic_features={"temp": "temperature"},
+        target_feature_columns=("status",),
+        categorical_features={
+            "category": {"a": "category_a", "b": "category_b"},
+            "status": {"yes": "active", "no": None},
+        },
+    )
+
+
+def test_date_hour_and_explicit_categorical_target_feature(tmp_path: Path) -> None:
+    _encoded_snapshot(tmp_path)
+    case = replace(_case(), dynamic_features=EncodedFeatures)
+    frame = _prepare(tmp_path, case, _encoded_spec())
+    assert frame["time"].tolist() == [
+        pd.Timestamp("2020-01-01 23:00"),
+        pd.Timestamp("2020-01-02 00:00"),
+    ]
+    assert frame["count"].tolist() == [4, 0]
+    assert frame[["category_a", "category_b", "active"]].values.tolist() == [
+        [1, 0, 1],
+        [0, 1, 0],
+    ]
+
+
+@pytest.mark.parametrize("hour", [-1, 24, 1.5, None, float("inf")])
+def test_date_hour_rejects_invalid_hour(tmp_path: Path, hour: float | None) -> None:
+    _encoded_snapshot(tmp_path)
+    path = tmp_path / "features.parquet"
+    features = pd.read_parquet(path)
+    features["hour"] = features["hour"].astype(float)
+    features.loc[0, "hour"] = hour
+    features.to_parquet(path)
+    with pytest.raises(ValueError, match="integer hours"):
+        _prepare(
+            tmp_path,
+            replace(_case(), dynamic_features=EncodedFeatures),
+            _encoded_spec(),
+        )
+
+
+def test_categories_reject_unknown_and_preserve_missing(tmp_path: Path) -> None:
+    _encoded_snapshot(tmp_path)
+    case = replace(_case(), dynamic_features=EncodedFeatures)
+    path = tmp_path / "targets.parquet"
+    targets = pd.read_parquet(path)
+    targets.loc[0, "status"] = None
+    targets.to_parquet(path)
+    frame = _prepare(tmp_path, case, _encoded_spec())
+    assert pd.isna(
+        frame.loc[frame["time"] == pd.Timestamp("2020-01-02"), "active"]
+    ).all()
+    targets.loc[0, "status"] = "unknown"
+    targets.to_parquet(path)
+    with pytest.raises(ValueError, match="Unknown category"):
+        _prepare(tmp_path, case, _encoded_spec())
+
+
+def test_categorical_spec_rejects_collisions_and_leakage() -> None:
+    spec = _encoded_spec()
+    with pytest.raises(ValueError, match="output names"):
+        replace(spec, categorical_features={"category": {"a": "temperature"}})
+    with pytest.raises(ValueError, match="distinct dynamic sources"):
+        replace(spec, target_feature_columns=("missing",))
+    with pytest.raises(ValueError, match="must differ"):
+        replace(spec, dynamic_features={"volume": "temperature"})
 
 
 def test_reprepare_replaces_old_partitions(tmp_path: Path) -> None:

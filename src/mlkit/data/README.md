@@ -53,7 +53,10 @@ For UCI forecasting, `forecast-prepare` uses `--dataset-id`, `--use-case`,
 `--snapshot-dir`, and `--dataset-name` (a month-partitioned dataset under
 `DATA_DIR`). A registered specification supplies the timestamp format, source
 columns and stable series IDs. It audits the time grid and can explicitly
-select targets from either the target or feature table. See the
+select targets from either the target or feature table, combine a date and
+integer hour, select target-table covariates, and map fixed categorical values
+to numeric indicators. Unknown categories are rejected and missing categories
+remain missing. See the
 [forecasting guide](../../../docs/forecasting.md).
 
 ## Prepare CSV data

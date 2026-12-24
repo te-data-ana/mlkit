@@ -12,7 +12,7 @@ pytestmark = pytest.mark.usecase
 
 @pytest.mark.dvc
 @pytest.mark.integration
-@pytest.mark.parametrize("use_case", ["energy", "power_cons", "traffic"])
+@pytest.mark.parametrize("use_case", ["b_demand", "energy", "power_cons", "traffic"])
 def test_forecast_pipeline_uses_named_manifest(use_case: str) -> None:
     root = Path(__file__).resolve().parents[2]
     params = yaml.safe_load(

@@ -327,12 +327,26 @@ def prepare_forecast_frame(
     if spec.use_case != use_case.name:
         raise ValueError("Preparation specification does not match the use case.")
     preparation = ForecastPreparationConfig(max_target_gap=max_target_gap)
-    if set(spec.dynamic_features.values()) != set(use_case.dynamic_feature_columns):
+    indicators = {
+        output
+        for mapping in spec.categorical_features.values()
+        for output in mapping.values()
+        if output is not None
+    }
+    if set(spec.dynamic_features.values()) | indicators != set(
+        use_case.dynamic_feature_columns
+    ):
         raise ValueError("Preparation dynamic features must match the use case.")
     inputs, source_features, targets = _read_snapshot(snapshot_dir)
-    required = {spec.time_column, *spec.dynamic_features}
+    sources = set(spec.dynamic_features) | set(spec.categorical_features)
+    target_features = set(spec.target_feature_columns)
+    required = {spec.time_column, *(sources - target_features)}
+    if spec.hour_column is not None:
+        required.add(spec.hour_column)
     if not required.issubset(inputs.columns):
         raise ValueError("Snapshot is missing timestamp or dynamic feature columns.")
+    if not target_features.issubset(targets.columns):
+        raise ValueError("Snapshot is missing configured target-table features.")
     target_table = targets if spec.target_source == "targets" else source_features
     if not set(spec.target_series).issubset(target_table.columns):
         raise ValueError("Snapshot is missing configured target columns.")
@@ -343,12 +357,37 @@ def prepare_forecast_frame(
     )
     if times.isna().any() or not pd.api.types.is_datetime64_dtype(times.dtype):
         raise ValueError("Timestamps must be non-null and timezone-naive.")
+    if spec.hour_column is not None:
+        hours = pd.to_numeric(inputs[spec.hour_column], errors="raise")
+        if (
+            hours.isna().any()
+            or not np.isfinite(hours.to_numpy(dtype=float)).all()
+            or not hours.between(0, 23).all()
+            or hours.mod(1).ne(0).any()
+            or not times.eq(times.dt.normalize()).all()
+        ):
+            raise ValueError(
+                "Date and hour require midnight dates and integer hours 0-23."
+            )
+        times = times + pd.to_timedelta(hours, unit="h")
     origin = pd.Timestamp(spec.grid_origin)
     if pd.isna(origin) or origin.tz is not None:
         raise ValueError("Grid origin must be a timezone-naive timestamp.")
-    features = inputs.loc[:, list(spec.dynamic_features)].rename(
+    source_inputs = pd.concat(
+        [inputs, targets.loc[:, list(spec.target_feature_columns)]], axis=1
+    )
+    features = source_inputs.loc[:, list(spec.dynamic_features)].rename(
         columns=spec.dynamic_features
     )
+    for column, mapping in spec.categorical_features.items():
+        values = source_inputs[column]
+        if not values.dropna().isin(mapping).all():
+            raise ValueError(f"Unknown category in dynamic feature {column!r}.")
+        for category, output in mapping.items():
+            if output is not None:
+                features[output] = (
+                    values.eq(category).astype(float).where(values.notna())
+                )
     target_col = use_case.target_column
     time_col = use_case.time_column
     series_col = use_case.series_column

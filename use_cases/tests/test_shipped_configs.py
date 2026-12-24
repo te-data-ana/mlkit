@@ -38,6 +38,7 @@ def test_shipped_training_configs_have_valid_settings(use_case: str) -> None:
 @pytest.mark.parametrize(
     ("use_case", "specs"),
     [
+        ("b_demand", [(24, 3), (168, 3)]),
         ("energy", [(96, 3), (672, 3)]),
         ("power_cons", [(144, 3), (1008, 3)]),
         ("traffic", [(24, 3), (168, 3)]),

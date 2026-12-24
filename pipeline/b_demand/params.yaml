@@ -1,0 +1,61 @@
+use_case: b_demand
+dataset_id: 560
+random_state: 42
+
+seeds:
+  training: inherit
+  model: inherit
+
+model:
+  model_alias: lgbm
+  model_params:
+    n_estimators: 100
+    verbosity: -1
+
+training:
+  n_jobs: 2
+  start: "2017-12-01 00:00:00"
+  end: "2018-11-23 23:00:00"
+
+tuning:
+  enabled: true
+  n_trials: 4
+  n_splits: 2
+  metric: mae
+
+prediction:
+  start: "2018-08-01 00:00:00"
+  end: "2018-11-23 23:00:00"
+
+registration:
+  enabled: false
+
+forecast:
+  min_history: 1345
+  season_length: 168
+  num_validation_windows: 4
+  step_size: 672
+  refit_every: 1
+  features:
+    lags: [1, 2, 24, 48, 168]
+    date_features: [hour, dayofweek]
+    fourier:
+      - season_length: 24
+        k: 3
+      - season_length: 168
+        k: 3
+    lag_transforms:
+      RollingMean:
+        - lags: [1, 24, 168]
+          grid:
+            window_size: [2, 24]
+      SeasonalRollingMean:
+        - lags: [1]
+          params:
+            season_length: 168
+            window_size: 4
+    target_transforms:
+      - name: Differences
+        params:
+          differences: [168]
+      - name: LocalStandardScaler

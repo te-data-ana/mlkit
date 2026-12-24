@@ -82,6 +82,7 @@ semantics, monitoring, outputs and limitations, and the
 | [Customer churn](pipeline/churn/README.md) | Binary classification | Temporal workflow with synthetic reference dates |
 | [Concrete](pipeline/concrete/README.md) | Regression | Concrete strength prediction and regression monitoring |
 | [Diabetes](pipeline/diabetes/README.md) | Binary classification | Health indicators and batch monitoring |
+| [Bike demand](pipeline/b_demand/README.md) | Forecasting | Weekly hourly Seoul bike rental forecasts |
 | [Energy](pipeline/energy/README.md) | Forecasting | Weekly industrial electricity consumption forecasts |
 | [IoT network](pipeline/iot_network/README.md) | 12-class classification | Network traffic classification |
 | [Mushroom](pipeline/mushroom/README.md) | Binary classification | Categorical and nullable features |

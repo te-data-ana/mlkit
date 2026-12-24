@@ -133,6 +133,13 @@ dynamic-feature mappings and duplicate policy. Its `target_source` selects
 the UCI targets table by default, or the features table explicitly when the
 forecast target is a UCI feature, as in the
 [energy example](../use_cases/src/use_cases/energy/preparation.py).
+An optional `hour_column` adds a validated integer hour (0-23) to a parsed
+midnight date. `target_feature_columns` explicitly selects dynamic source
+columns from the UCI target table. `categorical_features` maps each source
+category to an indicator column or `None` for a reference category. Unknown
+categories are rejected, and missing categories remain missing. See the
+[bike demand specification](../use_cases/src/use_cases/b_demand/preparation.py)
+for all three options.
 Register it under
 `mlkit.uci_forecasting_preparations` with the same name as the forecasting use
 case; see the [power](../use_cases/src/use_cases/power_cons/preparation.py) and

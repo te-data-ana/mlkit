@@ -1,0 +1,247 @@
+schema: '2.0'
+stages:
+  prepare:
+    cmd: uv run --extra datasets mlkit forecast-prepare --use-case b_demand
+      --dataset-id 560 --snapshot-dir data/b_demand/raw/uci --dataset-name
+      b_demand/prepared
+    deps:
+    - path: pyproject.toml
+      hash: md5
+      md5: 3e645aadee92d05b02d0cdf6bace1bed
+      size: 2657
+    - path: src/mlkit
+      hash: md5
+      md5: bfce5552db029497cf76cba5d2f375a7.dir
+      size: 599997
+      nfiles: 74
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: bbd41e8df2c608a62d5936c1a5637e6c
+      size: 1613
+    - path: use_cases/src/use_cases/b_demand
+      hash: md5
+      md5: 983293270ff414269786b24ace60f921.dir
+      size: 2831
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 597e33d040154d28ca0476dd5d22d010
+      size: 411219
+    params:
+      pipeline/b_demand/params.yaml:
+        dataset_id: 560
+        use_case: b_demand
+    outs:
+    - path: data/b_demand/prepared
+      hash: md5
+      md5: 1f2bac1341c0bd9e0c6533c38e927ecf.dir
+      size: 349797
+      nfiles: 12
+    - path: data/b_demand/prepared.audit.json
+      hash: md5
+      md5: 0fd1aa9bc5ea42212230f780e41c5e37
+      size: 2294
+    - path: data/b_demand/raw/uci
+      hash: md5
+      md5: 2309f1b912d031120620d71c5de5340d.dir
+      size: 109291
+      nfiles: 4
+  oracle:
+    cmd: uv run python -m mlkit.data.forecast_oracle --use-case b_demand
+      --dataset-name b_demand/prepared --future
+      data/b_demand/future_covariates.parquet --cutoff '2018-11-23 23:00:00'
+    deps:
+    - path: data/b_demand/prepared
+      hash: md5
+      md5: 1f2bac1341c0bd9e0c6533c38e927ecf.dir
+      size: 349797
+      nfiles: 12
+    - path: pyproject.toml
+      hash: md5
+      md5: 3e645aadee92d05b02d0cdf6bace1bed
+      size: 2657
+    - path: src/mlkit
+      hash: md5
+      md5: bfce5552db029497cf76cba5d2f375a7.dir
+      size: 599997
+      nfiles: 74
+    - path: use_cases/src/use_cases/b_demand
+      hash: md5
+      md5: 983293270ff414269786b24ace60f921.dir
+      size: 2831
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 597e33d040154d28ca0476dd5d22d010
+      size: 411219
+    params:
+      pipeline/b_demand/params.yaml:
+        training.end: '2018-11-23 23:00:00'
+        use_case: b_demand
+    outs:
+    - path: data/b_demand/future_covariates.parquet
+      hash: md5
+      md5: afc237ade4773d08b7dfdb7aea57ee1c
+      size: 14666
+  train:
+    cmd: uv run mlkit forecast-train --config pipeline/b_demand/params.yaml
+      --dataset-name b_demand/prepared --future-covariates
+      data/b_demand/future_covariates.parquet --manifest
+      data/b_demand/manifests/b_demand-lgbm-forecast.json --metrics
+      data/b_demand/metrics/forecast.json
+    deps:
+    - path: data/b_demand/future_covariates.parquet
+      hash: md5
+      md5: afc237ade4773d08b7dfdb7aea57ee1c
+      size: 14666
+    - path: data/b_demand/prepared
+      hash: md5
+      md5: 1f2bac1341c0bd9e0c6533c38e927ecf.dir
+      size: 349797
+      nfiles: 12
+    - path: data/b_demand/prepared.audit.json
+      hash: md5
+      md5: 0fd1aa9bc5ea42212230f780e41c5e37
+      size: 2294
+    - path: pyproject.toml
+      hash: md5
+      md5: 3e645aadee92d05b02d0cdf6bace1bed
+      size: 2657
+    - path: src/mlkit
+      hash: md5
+      md5: bfce5552db029497cf76cba5d2f375a7.dir
+      size: 599997
+      nfiles: 74
+    - path: use_cases/src/use_cases/b_demand
+      hash: md5
+      md5: 983293270ff414269786b24ace60f921.dir
+      size: 2831
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 597e33d040154d28ca0476dd5d22d010
+      size: 411219
+    params:
+      pipeline/b_demand/params.yaml:
+        forecast:
+          min_history: 1345
+          season_length: 168
+          num_validation_windows: 4
+          step_size: 672
+          refit_every: 1
+          features:
+            lags:
+            - 1
+            - 2
+            - 24
+            - 48
+            - 168
+            date_features:
+            - hour
+            - dayofweek
+            fourier:
+            - season_length: 24
+              k: 3
+            - season_length: 168
+              k: 3
+            lag_transforms:
+              RollingMean:
+              - lags:
+                - 1
+                - 24
+                - 168
+                grid:
+                  window_size:
+                  - 2
+                  - 24
+              SeasonalRollingMean:
+              - lags:
+                - 1
+                params:
+                  season_length: 168
+                  window_size: 4
+            target_transforms:
+            - name: Differences
+              params:
+                differences:
+                - 168
+            - name: LocalStandardScaler
+        model:
+          model_alias: lgbm
+          model_params:
+            n_estimators: 100
+            verbosity: -1
+        random_state: 42
+        registration:
+          enabled: false
+        seeds.model: inherit
+        seeds.training: inherit
+        training:
+          n_jobs: 2
+          start: '2017-12-01 00:00:00'
+          end: '2018-11-23 23:00:00'
+        tuning:
+          enabled: true
+          n_trials: 4
+          n_splits: 2
+          metric: mae
+        use_case: b_demand
+    outs:
+    - path: data/b_demand/manifests/
+      hash: md5
+      md5: 16f0de18785ecccd260beae232ef25c0.dir
+      size: 1077
+      nfiles: 1
+    - path: data/b_demand/metrics/forecast.json
+      hash: md5
+      md5: e6871278b03bf5261ef72ef5d59f7f6a
+      size: 274
+  predict:
+    cmd: uv run mlkit forecast-predict --use-case b_demand --dataset-name
+      b_demand/prepared --start '2018-08-01 00:00:00' --end '2018-11-23
+      23:00:00' --future-covariates data/b_demand/future_covariates.parquet
+      --manifest data/b_demand/manifests/b_demand-lgbm-forecast.json --output
+      data/b_demand/predictions/forecast.parquet
+    deps:
+    - path: data/b_demand/future_covariates.parquet
+      hash: md5
+      md5: afc237ade4773d08b7dfdb7aea57ee1c
+      size: 14666
+    - path: data/b_demand/manifests/b_demand-lgbm-forecast.json
+      hash: md5
+      md5: 44089af57b24d53b25091f61458345b7
+      size: 1077
+    - path: data/b_demand/prepared
+      hash: md5
+      md5: 1f2bac1341c0bd9e0c6533c38e927ecf.dir
+      size: 349797
+      nfiles: 12
+    - path: pyproject.toml
+      hash: md5
+      md5: 3e645aadee92d05b02d0cdf6bace1bed
+      size: 2657
+    - path: src/mlkit
+      hash: md5
+      md5: bfce5552db029497cf76cba5d2f375a7.dir
+      size: 599997
+      nfiles: 74
+    - path: use_cases/src/use_cases/b_demand
+      hash: md5
+      md5: 983293270ff414269786b24ace60f921.dir
+      size: 2831
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 597e33d040154d28ca0476dd5d22d010
+      size: 411219
+    params:
+      pipeline/b_demand/params.yaml:
+        prediction:
+          start: '2018-08-01 00:00:00'
+          end: '2018-11-23 23:00:00'
+        use_case: b_demand
+    outs:
+    - path: data/b_demand/predictions/forecast.parquet
+      hash: md5
+      md5: 8efeb203187f036435da0c1aad3ef21e
+      size: 5429
