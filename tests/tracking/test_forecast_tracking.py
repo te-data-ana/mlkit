@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 from pydantic import BaseModel, Field, ValidationError
 
-from mlkit.config.forecasting import ForecastFeatures
+from mlkit.config.forecasting import ForecastFeatures, FourierSpec
 from mlkit.serving import load_forecast_model
 from mlkit.tracking.forecast_model_card import (
     ForecastModelCardContext,
@@ -30,7 +30,7 @@ from mlkit.tracking.forecasting import (
 from mlkit.tracking.manifest import ForecastingManifest
 from mlkit.training.forecast_tuning import ForecastTuningResult
 from mlkit.training.forecasting import predict_forecast, train_forecast
-from mlkit.use_cases import ForecastingUseCase, FourierSpec
+from mlkit.use_cases import ForecastingUseCase
 
 
 class WeatherFeatures(BaseModel):
@@ -48,8 +48,8 @@ def test_count_forecast_with_dynamic_features_round_trips(
         forecast_case,
         target_type="count",
         dynamic_features=WeatherFeatures,
-        fourier=(FourierSpec(12, 2),),
     )
+    features = ForecastFeatures(lags=[1], fourier=[FourierSpec(season_length=12, k=2)])
     history = history_df.assign(weather=10.0)
     result = train_forecast(
         use_case=case,
@@ -57,7 +57,7 @@ def test_count_forecast_with_dynamic_features_round_trips(
         model_alias="linreg",
         min_history=2,
         season_length=6,
-        features=ForecastFeatures(lags=[1]),
+        features=features,
         num_validation_windows=1,
     )
     index = pd.MultiIndex.from_product(
@@ -94,19 +94,20 @@ def test_count_forecast_with_dynamic_features_round_trips(
     manifest = ForecastingManifest.read(path)
     assert manifest.training.target_type == "count"
     assert manifest.training.dynamic_features == ("weather",)
-    assert manifest.training.fourier == case.fourier
+    assert manifest.training.fourier == tuple(features.fourier)
     _, shap_inputs = _forecast_shap_inputs(
         result=result, history_df=history, use_case=case
     )
     assert list(shap_inputs.columns) == [
         "weather",
-        *case.fourier_feature_columns,
+        *features.fourier_feature_columns,
         "lag1",
     ]
     loaded = load_forecast_model(use_case=case, manifest=manifest)
     expected = predict_forecast(
         model=result.model,
         use_case=case,
+        features=result.features,
         history_df=history,
         min_history=2,
         series_ids=result.series_ids,
@@ -122,7 +123,7 @@ def test_count_forecast_with_dynamic_features_round_trips(
         )
     with pytest.raises(ValueError, match="use case contract"):
         load_forecast_model(
-            use_case=replace(case, fourier=(FourierSpec(12, 1),)), manifest=manifest
+            use_case=replace(case, horizon=case.horizon + 1), manifest=manifest
         )
 
 
@@ -133,14 +134,15 @@ def test_fourier_only_model_round_trips_without_future_input(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
 ) -> None:
-    case = replace(forecast_case, fourier=(FourierSpec(12, 2),))
+    case = forecast_case
+    features = ForecastFeatures(lags=[1], fourier=[FourierSpec(season_length=12, k=2)])
     result = train_forecast(
         use_case=case,
         df=history_df,
         model_alias="linreg",
         min_history=2,
         season_length=6,
-        features=ForecastFeatures(lags=[1]),
+        features=features,
         num_validation_windows=1,
     )
     monkeypatch.setattr(
@@ -161,11 +163,12 @@ def test_fourier_only_model_round_trips_without_future_input(
     )
     mlflow.set_tracking_uri(tracking_uri)
     manifest = ForecastingManifest.read(path)
-    assert manifest.training.fourier == case.fourier
+    assert manifest.training.fourier == tuple(features.fourier)
     loaded = load_forecast_model(use_case=case, manifest=manifest)
     expected = predict_forecast(
         model=result.model,
         use_case=case,
+        features=result.features,
         history_df=history_df,
         min_history=2,
         series_ids=result.series_ids,
@@ -298,6 +301,7 @@ def test_mlflow_forecast_roundtrip(
     expected = predict_forecast(
         model=result.model,
         use_case=forecast_case,
+        features=result.features,
         history_df=data,
         min_history=result.min_history,
         series_ids=result.series_ids,
@@ -312,6 +316,7 @@ def test_mlflow_forecast_roundtrip(
         predict_forecast(
             model=result.model,
             use_case=forecast_case,
+            features=result.features,
             history_df=data,
             min_history=result.min_history,
             series_ids=result.series_ids,
@@ -341,7 +346,13 @@ def test_forecast_card_uses_actual_facts_and_handles_optional_values(
         description=None,
         target_type="count",
         dynamic_features=WeatherFeatures,
-        fourier=(FourierSpec(12, 2),),
+    )
+    features = ForecastFeatures.model_validate(
+        {
+            "lags": [1],
+            "fourier": [{"season_length": 12, "k": 2}],
+            "target_transforms": [{"name": "LocalStandardScaler"}],
+        }
     )
     result = train_forecast(
         use_case=case,
@@ -349,9 +360,7 @@ def test_forecast_card_uses_actual_facts_and_handles_optional_values(
         model_alias="ridge",
         min_history=2,
         season_length=6,
-        features=ForecastFeatures.model_validate(
-            {"lags": [1], "target_transforms": [{"name": "LocalStandardScaler"}]}
-        ),
+        features=features,
         num_validation_windows=1,
         step_size=2,
         refit_every=None,

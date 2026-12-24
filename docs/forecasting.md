@@ -60,22 +60,25 @@ values while checking present values; model-level before validators then see
 the missing values and must handle them, and their errors are not ignored.
 After-model validators run when the complete record validates.
 
-For optional, internally generated Fourier seasonality, add specifications to
-the use case:
+For optional, internally generated Fourier seasonality, configure specifications
+under `forecast.features`:
 
-```python
-from mlkit.use_cases import FourierSpec
-
-# For an hourly use case, add this argument to ForecastingUseCase:
-fourier = (FourierSpec(season_length=24, k=3), FourierSpec(season_length=168, k=3))
+```yaml
+forecast:
+  features:
+    fourier:
+      - season_length: 24
+        k: 3
+      - season_length: 168
+        k: 3
 ```
 
 Season lengths are numbers of observations, and `k` is the number of sine and
 cosine harmonics. Both must be positive integers, with `2 * k < season_length`;
 equivalent harmonics across periods are rejected. The generated names are
 `sin1_<season_length>`, `cos1_<season_length>`, and so on. They must not
-collide with input or other forecast-feature names. Omit `fourier` to disable
-the feature.
+collide with input or other forecast-feature names. Fourier settings are part of
+the fitted model's feature metadata. Omit `fourier` to disable the feature.
 
 MLkit uses `utilsforecast.feature_engineering.fourier` to generate a period
 table and maps each timestamp to a fixed phase: the number of frequency steps

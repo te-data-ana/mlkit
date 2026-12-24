@@ -123,6 +123,6 @@ def create_forecast_model(
         num_threads=num_threads,
         **params,
     )
-    if set(use_case.fourier_feature_columns).intersection(forecast.ts.features):
+    if set(features.fourier_feature_columns).intersection(forecast.ts.features):
         raise ValueError("Fourier feature names collide with forecast features.")
     return forecast, config

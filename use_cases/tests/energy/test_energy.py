@@ -148,6 +148,7 @@ def test_weekly_forecast_with_configured_features_and_transforms() -> None:
     forecast = predict_forecast(
         model=result.model,
         use_case=case,
+        features=result.features,
         history_df=history,
         min_history=config.forecast.min_history,
         series_ids=result.series_ids,

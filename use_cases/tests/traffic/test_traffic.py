@@ -22,7 +22,7 @@ from mlkit.data.forecast_oracle import prepare_oracle_future
 from mlkit.data.uci import prepare_uci_forecasting_snapshot
 from mlkit.tracking.forecasting import _forecast_shap_inputs
 from mlkit.training.forecasting import predict_forecast, train_forecast
-from mlkit.use_cases import FourierSpec, get_forecasting_use_case
+from mlkit.use_cases import get_forecasting_use_case
 
 
 def _snapshot(path: Path, *, gap: int = 0) -> pd.DatetimeIndex:
@@ -72,7 +72,6 @@ def _prepare(
 def test_traffic_oracle_stage_cli(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert TRAFFIC_USE_CASE.fourier == (FourierSpec(24, 3), FourierSpec(168, 3))
     times = _snapshot(tmp_path)
     prepare_uci_forecasting_snapshot(
         snapshot_dir=tmp_path,
@@ -288,6 +287,7 @@ def test_train_predict_with_future_weather() -> None:
     predict_args = {
         "model": result.model,
         "use_case": case,
+        "features": result.features,
         "history_df": history,
         "min_history": 24,
         "series_ids": result.series_ids,
@@ -363,6 +363,7 @@ def test_negative_predictions_are_clipped_and_nonfinite_rejected() -> None:
     args = {
         "model": model,
         "use_case": TRAFFIC_USE_CASE,
+        "features": ForecastFeatures(),
         "history_df": history,
         "min_history": 24,
         "series_ids": ("i94_westbound_301",),

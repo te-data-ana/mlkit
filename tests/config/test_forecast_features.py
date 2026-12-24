@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from mlkit.config.forecasting import ForecastFeatures
+from mlkit.config.forecasting import ForecastFeatures, FourierSpec
 from mlkit.config.schemas import ForecastConfig
 
 
@@ -39,10 +39,41 @@ def test_transform_grid_expands_without_unintended_combinations() -> None:
 
 
 @pytest.mark.unit
+def test_fourier_specs_are_parsed_and_serialized_with_features() -> None:
+    features = ForecastFeatures.model_validate(
+        {"fourier": [{"season_length": 24, "k": 3}]}
+    )
+
+    assert features.fourier == [FourierSpec(season_length=24, k=3)]
+    assert features.fourier_feature_columns == (
+        "sin1_24",
+        "sin2_24",
+        "sin3_24",
+        "cos1_24",
+        "cos2_24",
+        "cos3_24",
+    )
+    _, effective = features.compile()
+    assert effective["fourier"] == [{"season_length": 24, "k": 3}]
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(
     "features",
     [
         {"freq": "D"},
+        {"fourier": [{"season_length": 0, "k": 1}]},
+        {"fourier": [{"season_length": 12, "k": 6}]},
+        {
+            "fourier": [
+                {"season_length": 12, "k": 1},
+                {"season_length": 24, "k": 2},
+            ]
+        },
+        {
+            "fourier": [{"season_length": 12, "k": 1}],
+            "date_features": ["sin1_12"],
+        },
         {"lags": [True]},
         {"lags": [0]},
         {"date_features": [1]},

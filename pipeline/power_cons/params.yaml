@@ -39,6 +39,11 @@ forecast:
   features:
     lags: [1, 6, 144, 288, 1008]
     date_features: [hour, dayofweek]
+    fourier:
+      - season_length: 144
+        k: 3
+      - season_length: 1008
+        k: 3
     lag_transforms:
       RollingMean:
         - lags: [1, 144]

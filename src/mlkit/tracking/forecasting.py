@@ -180,8 +180,10 @@ def _forecast_shap_inputs(
     fit_history = history_df.loc[
         history_df[use_case.time_column] <= result.cutoff
     ].copy()
-    if use_case.fourier:
-        fit_history = add_fourier_features(df=fit_history, use_case=use_case)
+    if result.features.fourier:
+        fit_history = add_fourier_features(
+            df=fit_history, use_case=use_case, features=result.features
+        )
     preprocessing_model = copy(result.model)
     preprocessing_model.ts = copy(result.model.ts)
     preprocessing_model.ts.lag_transforms = deepcopy(result.model.ts.lag_transforms)
@@ -197,7 +199,7 @@ def _forecast_shap_inputs(
     )
     feature_names = [
         *use_case.dynamic_feature_columns,
-        *use_case.fourier_feature_columns,
+        *result.features.fourier_feature_columns,
         *result.model.ts.features,
     ]
     if not feature_names or len(set(feature_names)) != len(feature_names):
@@ -293,6 +295,7 @@ class ForecastPythonModel(mlflow.pyfunc.PythonModel):
     ) -> None:
         self.use_case = use_case
         self.model = result.model
+        self.features = result.features
         self.min_history = result.min_history
         self.series_ids = result.series_ids
         self.fitted_cutoff = result.cutoff
@@ -318,6 +321,7 @@ class ForecastPythonModel(mlflow.pyfunc.PythonModel):
         return predict_forecast(
             model=self.model,
             use_case=self.use_case,
+            features=self.features,
             history_df=model_input,
             min_history=self.min_history,
             series_ids=self.series_ids,
@@ -359,12 +363,14 @@ def log_forecast(
         min_history=result.min_history,
         series_ids=result.series_ids,
         cutoff=result.cutoff.isoformat(),
+        features=result.features,
     )
     fitted_contract = ManifestForecast.from_use_case(
         use_case=result.use_case,
         min_history=result.min_history,
         series_ids=result.series_ids,
         cutoff=result.cutoff.isoformat(),
+        features=result.features,
     )
     if result.use_case.name != use_case.name or fitted_contract != training:
         raise ValueError("Forecast result does not match the use case contract.")

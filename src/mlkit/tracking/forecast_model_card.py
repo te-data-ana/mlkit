@@ -66,7 +66,7 @@ def forecast_training_facts(context: ForecastModelCardContext) -> dict[str, Any]
             "min_history": result.min_history,
             "season_length": result.season_length,
             "dynamic_features": list(use_case.dynamic_feature_columns),
-            "fourier_features": list(use_case.fourier_feature_columns),
+            "fourier_features": list(result.features.fourier_feature_columns),
         },
         "training": {
             "features": result.feature_config,

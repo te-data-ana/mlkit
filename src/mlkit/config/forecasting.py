@@ -4,12 +4,32 @@ import inspect
 import itertools
 import json
 import math
+from fractions import Fraction
 from typing import Annotated, Any
 
 from mlforecast import lag_transforms, target_transforms
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
 PositiveInt = Annotated[StrictInt, Field(gt=0)]
+
+
+class FourierSpec(BaseModel):
+    """Configure a Fourier season length and harmonic order in observations."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+
+    season_length: PositiveInt
+    k: PositiveInt
+
+    @model_validator(mode="after")
+    def validate_spec(self) -> "FourierSpec":
+        """Require enough observations for the configured harmonic order."""
+        if 2 * self.k >= self.season_length:
+            raise ValueError(
+                "Fourier requires positive integers and 2*k < season_length."
+            )
+        return self
+
 
 LAG_TRANSFORMS = {
     name: getattr(lag_transforms, name)
@@ -62,11 +82,12 @@ class TargetTransformSpec(BaseModel):
 
 
 class ForecastFeatures(BaseModel):
-    """YAML-compatible MLForecast features (excluding dataset frequency)."""
+    """YAML-compatible forecast model features (excluding dataset frequency)."""
 
     model_config = ConfigDict(extra="forbid", strict=True)
     lags: list[PositiveInt] = Field(default_factory=list)
     date_features: list[str] = Field(default_factory=list)
+    fourier: list[FourierSpec] = Field(default_factory=list)
     lag_transforms: dict[str, list[LagTransformGroup]] = Field(default_factory=dict)
     target_transforms: list[TargetTransformSpec] = Field(default_factory=list)
 
@@ -79,8 +100,27 @@ class ForecastFeatures(BaseModel):
             set(self.date_features)
         ) != len(self.date_features):
             raise ValueError("date_features must be nonempty and unique.")
+        harmonics = [
+            Fraction(order, spec.season_length)
+            for spec in self.fourier
+            for order in range(1, spec.k + 1)
+        ]
+        if len(set(harmonics)) != len(harmonics):
+            raise ValueError("Fourier specifications contain duplicate harmonics.")
+        if set(self.fourier_feature_columns).intersection(self.date_features):
+            raise ValueError("Fourier feature names collide with date features.")
         self.compile()
         return self
+
+    @property
+    def fourier_feature_columns(self) -> tuple[str, ...]:
+        """Return generated Fourier feature names in library order."""
+        return tuple(
+            f"{operation}{order}_{spec.season_length}"
+            for spec in self.fourier
+            for operation in ("sin", "cos")
+            for order in range(1, spec.k + 1)
+        )
 
     def compile(self) -> tuple[dict[str, Any], dict[str, Any]]:
         """Construct independent transforms and their serializable specification."""
@@ -142,6 +182,10 @@ class ForecastFeatures(BaseModel):
         effective = {
             "lags": list(self.lags),
             "date_features": list(self.date_features),
+            "fourier": [
+                {"season_length": spec.season_length, "k": spec.k}
+                for spec in self.fourier
+            ],
             "lag_transforms": expanded,
             "target_transforms": expanded_targets,
         }

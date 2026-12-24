@@ -40,6 +40,7 @@ class ForecastingTrainingResult:
     min_history: int
     season_length: int
     series_ids: tuple[str, ...]
+    features: ForecastFeatures
     feature_config: dict[str, Any]
     training_seed: int
     model_seed: int
@@ -56,6 +57,7 @@ def predict_forecast(
     use_case: ForecastingUseCase,
     history_df: pd.DataFrame,
     *,
+    features: ForecastFeatures,
     min_history: int,
     series_ids: tuple[str, ...],
     fitted_cutoff: pd.Timestamp,
@@ -67,6 +69,7 @@ def predict_forecast(
         model: Fitted forecast model.
         use_case: Forecasting use case.
         history_df: Observed history DataFrame used for prediction.
+        features: Model feature configuration used to fit the model.
         min_history: Required observations per series.
         series_ids: IDs of series to predict.
         fitted_cutoff: Last timestamp used to fit the model.
@@ -101,8 +104,10 @@ def predict_forecast(
     elif future_df is not None:
         raise ValueError("This forecast does not accept future covariates.")
 
-    if use_case.fourier:
-        history_df = add_fourier_features(df=history_df, use_case=use_case)
+    if features.fourier:
+        history_df = add_fourier_features(
+            df=history_df, use_case=use_case, features=features
+        )
         if future_df is None:
             future_df = pd.MultiIndex.from_product(
                 [
@@ -115,7 +120,9 @@ def predict_forecast(
                 ],
                 names=[use_case.series_column, use_case.time_column],
             ).to_frame(index=False)
-        future_df = add_fourier_features(df=future_df, use_case=use_case)
+        future_df = add_fourier_features(
+            df=future_df, use_case=use_case, features=features
+        )
 
     # MLForecast refits transforms on new_df; keep the fitted model unchanged.
     prediction_model = copy(model)
@@ -226,16 +233,11 @@ def train_forecast(
     features.validate_history(min_history)
     _, feature_config = features.compile()
     feature_config["freq"] = use_case.frequency
-    if use_case.fourier:
-        feature_config["fourier"] = [
-            {"season_length": spec.season_length, "k": spec.k}
-            for spec in use_case.fourier
-        ]
 
     required_history = max(min_history + 1, season_length)
     df = use_case.validate(df, min_history=required_history)
-    if use_case.fourier:
-        df = add_fourier_features(df=df, use_case=use_case)
+    if features.fourier:
+        df = add_fourier_features(df=df, use_case=use_case, features=features)
     series_col, time_col, target_col = (
         use_case.series_column,
         use_case.time_column,
@@ -435,6 +437,7 @@ def train_forecast(
         min_history=min_history,
         season_length=season_length,
         series_ids=series_ids,
+        features=features.model_copy(deep=True),
         feature_config=feature_config,
         training_seed=training_seed,
         model_seed=model_seed,

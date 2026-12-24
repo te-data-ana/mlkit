@@ -5,6 +5,7 @@ from mlflow.pyfunc import PyFuncModel
 from sklearn.base import BaseEstimator
 
 from mlkit.config import ServingSettings
+from mlkit.config.forecasting import ForecastFeatures
 from mlkit.tracking import (
     ForecastingManifest,
     LoggedModelReference,
@@ -166,6 +167,7 @@ def load_forecast_model(
         min_history=manifest.training.min_history,
         series_ids=manifest.training.series_ids,
         cutoff=manifest.training.cutoff,
+        features=ForecastFeatures(fourier=list(manifest.training.fourier)),
     )
     if manifest.training != expected:
         raise ValueError("Forecast manifest does not match the use case contract.")

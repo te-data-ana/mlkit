@@ -1,6 +1,6 @@
 """Weekly steel-industry energy consumption forecasting."""
 
-from mlkit.use_cases import ForecastingUseCase, FourierSpec
+from mlkit.use_cases import ForecastingUseCase
 
 ENERGY_USE_CASE = ForecastingUseCase(
     name="energy",
@@ -11,5 +11,4 @@ ENERGY_USE_CASE = ForecastingUseCase(
     frequency="15min",
     horizon=672,
     target_type="nonnegative_continuous",
-    fourier=(FourierSpec(96, 3), FourierSpec(672, 3)),
 )

@@ -11,11 +11,11 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import TypeAdapter
 
+from mlkit.config.forecasting import ForecastFeatures, FourierSpec
 from mlkit.use_cases import (
     ClassTargetValues,
     ContinuousTargetValues,
     ForecastingUseCase,
-    FourierSpec,
     UseCase,
 )
 from mlkit.use_cases.forecasting import ForecastTargetType
@@ -262,8 +262,20 @@ class ManifestForecast:
         min_history: int,
         series_ids: tuple[str, ...],
         cutoff: str,
+        features: ForecastFeatures | None = None,
     ) -> ManifestForecast:
-        """Snapshot a forecasting use case and its fitted series and cutoff."""
+        """Snapshot a forecasting use case and its fitted feature configuration."""
+        if features is None:
+            features = ForecastFeatures()
+        if set(features.fourier_feature_columns).intersection(
+            (
+                use_case.series_column,
+                use_case.time_column,
+                use_case.target_column,
+                *use_case.dynamic_feature_columns,
+            )
+        ):
+            raise ValueError("Fourier feature names collide with input columns.")
         snapshot = cls(
             task="forecasting",
             series_column=use_case.series_column,
@@ -276,7 +288,7 @@ class ManifestForecast:
             cutoff=cutoff,
             dynamic_features=use_case.dynamic_feature_columns,
             target_type=use_case.target_type,
-            fourier=use_case.fourier,
+            fourier=tuple(features.fourier),
         )
         return cls._from_dict(snapshot.to_dict(), use_case_name=use_case.name)
 
@@ -358,6 +370,7 @@ class ManifestForecast:
         ):
             raise ValueError("Forecast manifest has invalid Fourier specifications.")
         fourier = tuple(FourierSpec(**spec) for spec in fourier_data)
+        features = ForecastFeatures(fourier=list(fourier))
         use_case = ForecastingUseCase(
             name=use_case_name,
             description=None,
@@ -367,9 +380,15 @@ class ManifestForecast:
             horizon=prediction["horizon"],
             frequency=frequency,
             target_type=prediction["target_type"],
-            fourier=fourier,
         )
-        if set(dynamic_features).intersection(use_case.fourier_feature_columns):
+        if set(features.fourier_feature_columns).intersection(
+            (
+                prediction["series_column"],
+                prediction["time_column"],
+                prediction["target_column"],
+                *dynamic_features,
+            )
+        ):
             raise ValueError("Forecast manifest Fourier features collide with inputs.")
         min_history = prediction["min_history"]
         if type(min_history) is not int or min_history < 1:
@@ -407,7 +426,7 @@ class ManifestForecast:
             cutoff=cutoff,
             dynamic_features=tuple(dynamic_features),
             target_type=use_case.target_type,
-            fourier=use_case.fourier,
+            fourier=tuple(features.fourier),
         )
 
 

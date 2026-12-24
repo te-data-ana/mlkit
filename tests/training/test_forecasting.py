@@ -13,13 +13,13 @@ from mlforecast.auto import AutoMLForecast
 from pydantic import BaseModel
 from utilsforecast.feature_engineering import fourier
 
-from mlkit.config.forecasting import ForecastFeatures
+from mlkit.config.forecasting import ForecastFeatures, FourierSpec
 from mlkit.config.schemas import TuningConfig
 from mlkit.data.forecast_fourier import add_fourier_features
 from mlkit.models.factory import create_forecast_model
 from mlkit.training import forecast_tuning
 from mlkit.training.forecasting import predict_forecast, train_forecast
-from mlkit.use_cases import ForecastingUseCase, FourierSpec
+from mlkit.use_cases import ForecastingUseCase
 from mlkit.use_cases.forecasting import ForecastTargetType
 
 
@@ -31,7 +31,7 @@ class TemperatureFeatures(BaseModel):
 def test_fourier_values_are_stable_across_windows_and_series(
     forecast_case: ForecastingUseCase,
 ) -> None:
-    case = replace(forecast_case, fourier=(FourierSpec(12, 2),))
+    features = ForecastFeatures(fourier=[FourierSpec(season_length=12, k=2)])
     times = pd.date_range("1969-12-31 23:30", periods=20, freq="10min")
     frame = pd.concat(
         [pd.DataFrame({"zone": zone, "time": times}) for zone in ("a", "b")],
@@ -43,8 +43,10 @@ def test_fourier_values_are_stable_across_windows_and_series(
         season_length=12,
         k=2,
     )
-    generated = add_fourier_features(frame, case)
-    columns = list(case.fourier_feature_columns)
+    generated = add_fourier_features(
+        df=frame, use_case=forecast_case, features=features
+    )
+    columns = list(features.fourier_feature_columns)
     steps = (
         times.astype("datetime64[ns]").astype("int64") // pd.Timedelta("10min").value
     )
@@ -57,18 +59,26 @@ def test_fourier_values_are_stable_across_windows_and_series(
     )
     subset = frame.groupby("zone", sort=False).tail(8)
     pd.testing.assert_frame_equal(
-        add_fourier_features(subset, case), generated.loc[subset.index]
+        add_fourier_features(df=subset, use_case=forecast_case, features=features),
+        generated.loc[subset.index],
     )
     earlier = frame.loc[frame.time < times[12]]
     later = frame.loc[frame.time >= times[12]]
     pd.testing.assert_frame_equal(
         pd.concat(
-            [add_fourier_features(earlier, case), add_fourier_features(later, case)]
+            [
+                add_fourier_features(
+                    df=earlier, use_case=forecast_case, features=features
+                ),
+                add_fourier_features(
+                    df=later, use_case=forecast_case, features=features
+                ),
+            ]
         ).sort_index(),
         generated,
     )
     with pytest.raises(ValueError, match="collide"):
-        add_fourier_features(generated, case)
+        add_fourier_features(df=generated, use_case=forecast_case, features=features)
 
 
 @pytest.mark.integration
@@ -77,10 +87,9 @@ def test_fourier_training_tuning_and_prediction(
     forecast_case: ForecastingUseCase, history_df: pd.DataFrame, with_weather: bool
 ) -> None:
     case = replace(
-        forecast_case,
-        fourier=(FourierSpec(12, 2),),
-        dynamic_features=TemperatureFeatures if with_weather else None,
+        forecast_case, dynamic_features=TemperatureFeatures if with_weather else None
     )
+    features = ForecastFeatures(lags=[1], fourier=[FourierSpec(season_length=12, k=2)])
     history = history_df.assign(temperature=15.0) if with_weather else history_df
     result = train_forecast(
         case,
@@ -88,7 +97,7 @@ def test_fourier_training_tuning_and_prediction(
         model_alias="ridge",
         min_history=2,
         season_length=6,
-        features=ForecastFeatures(lags=[1]),
+        features=features,
         num_validation_windows=2,
         tuning=TuningConfig(enabled=True, n_trials=1, n_splits=2, metric="mae"),
     )
@@ -111,6 +120,7 @@ def test_fourier_training_tuning_and_prediction(
     kwargs = {
         "model": result.model,
         "use_case": case,
+        "features": features,
         "min_history": 2,
         "series_ids": result.series_ids,
         "fitted_cutoff": result.cutoff,
@@ -143,12 +153,14 @@ def test_fourier_training_tuning_and_prediction(
 def test_fourier_and_generated_forecast_names_must_not_collide(
     forecast_case: ForecastingUseCase,
 ) -> None:
-    case = replace(forecast_case, fourier=(FourierSpec(12, 1),))
     with pytest.raises(ValueError, match="collide"):
         create_forecast_model(
-            use_case=case,
+            use_case=forecast_case,
             model_alias="linreg",
-            features=ForecastFeatures(date_features=["sin1_12"]),
+            features=ForecastFeatures(
+                date_features=["sin1_12"],
+                fourier=[FourierSpec(season_length=12, k=1)],
+            ),
         )
 
 
@@ -211,6 +223,7 @@ def test_target_type_applies_to_rolling_and_batch_predictions(
     forecast = predict_forecast(
         model=result.model,
         use_case=case,
+        features=result.features,
         history_df=history_df,
         min_history=2,
         series_ids=result.series_ids,
@@ -226,6 +239,7 @@ def test_target_type_applies_to_rolling_and_batch_predictions(
         predict_forecast(
             model=result.model,
             use_case=case,
+            features=result.features,
             history_df=history_df,
             min_history=2,
             series_ids=result.series_ids,
@@ -669,6 +683,7 @@ def test_rolling_predictions_do_not_use_future_targets(
     forecast = predict_forecast(
         model=original.model,
         use_case=forecast_case,
+        features=original.features,
         history_df=test_history_df,
         min_history=12,
         series_ids=original.series_ids,
@@ -681,6 +696,7 @@ def test_rolling_predictions_do_not_use_future_targets(
         predict_forecast(
             model=original.model,
             use_case=forecast_case,
+            features=original.features,
             history_df=test_history_df.query("zone != 'c'"),
             min_history=12,
             series_ids=original.series_ids,
@@ -778,6 +794,7 @@ def test_differenced_target_accepts_declared_minimum_history(
     forecast = predict_forecast(
         model=result.model,
         use_case=forecast_case,
+        features=result.features,
         history_df=minimum,
         min_history=min_history,
         series_ids=result.series_ids,
@@ -859,6 +876,7 @@ def test_cv_matches_explicit_first_origin_with_target_transforms(
     expected = predict_forecast(
         model=model,
         use_case=forecast_case,
+        features=features,
         history_df=history,
         min_history=8,
         series_ids=result.series_ids,
@@ -896,6 +914,7 @@ def test_forecast_rejects_earlier_or_off_grid_history(
             predict_forecast(
                 model=result.model,
                 use_case=forecast_case,
+                features=result.features,
                 history_df=history,
                 min_history=12,
                 series_ids=result.series_ids,

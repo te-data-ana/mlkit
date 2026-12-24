@@ -6,6 +6,8 @@ import pytest
 import yaml
 
 from mlkit.config import load_config
+from mlkit.config.forecasting import FourierSpec
+from mlkit.config.schemas import ForecastConfig
 
 
 @pytest.mark.usecase
@@ -29,3 +31,28 @@ def test_shipped_training_configs_have_valid_settings(use_case: str) -> None:
     assert config.tuning.n_trials >= 1
     assert config.calibration.n_splits >= 2
     assert sum(config.promotion.metric_weights.values()) > 0
+
+
+@pytest.mark.usecase
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("use_case", "specs"),
+    [
+        ("energy", [(96, 3), (672, 3)]),
+        ("power_cons", [(144, 3), (1008, 3)]),
+        ("traffic", [(24, 3), (168, 3)]),
+    ],
+)
+def test_forecast_configs_define_fourier_features(
+    use_case: str, specs: list[tuple[int, int]]
+) -> None:
+    config_file = (
+        Path(__file__).resolve().parents[2] / "pipeline" / use_case / "params.yaml"
+    )
+    config = ForecastConfig.model_validate(
+        yaml.safe_load(config_file.read_text(encoding="utf-8"))
+    )
+
+    assert config.forecast.features.fourier == [
+        FourierSpec(season_length=season_length, k=k) for season_length, k in specs
+    ]

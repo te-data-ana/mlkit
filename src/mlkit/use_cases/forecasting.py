@@ -1,7 +1,6 @@
 """Contracts for forecasting datasets and prediction histories."""
 
 from dataclasses import dataclass
-from fractions import Fraction
 from types import GenericAlias
 from typing import Literal
 
@@ -13,25 +12,6 @@ from pydantic import BaseModel, TypeAdapter
 from mlkit.use_cases._validation import normalized_chunks, validate_records
 
 ForecastTargetType = Literal["continuous", "nonnegative_continuous", "count"]
-
-
-@dataclass(frozen=True)
-class FourierSpec:
-    """Configure a Fourier season length and harmonic order in observations."""
-
-    season_length: int
-    k: int
-
-    def __post_init__(self) -> None:
-        if (
-            type(self.season_length) is not int
-            or type(self.k) is not int
-            or self.k < 1
-            or 2 * self.k >= self.season_length
-        ):
-            raise ValueError(
-                "Fourier requires positive integers and 2*k < season_length."
-            )
 
 
 @dataclass(frozen=True)
@@ -48,7 +28,6 @@ class ForecastingUseCase:
         horizon: Number of time steps to predict.
         dynamic_features: Schema for numeric historical and future covariates.
         target_type: Domain of observed targets and forecast predictions.
-        fourier: Optional Fourier seasonal specifications.
     """
 
     name: str
@@ -60,7 +39,6 @@ class ForecastingUseCase:
     horizon: int
     dynamic_features: type[BaseModel] | None = None
     target_type: ForecastTargetType = "continuous"
-    fourier: tuple[FourierSpec, ...] = ()
 
     def __post_init__(self) -> None:
         names = (self.name, self.series_column, self.time_column, self.target_column)
@@ -95,21 +73,6 @@ class ForecastingUseCase:
                 raise ValueError(
                     "Dynamic features must be required numeric fields without aliases."
                 )
-        if not isinstance(self.fourier, tuple) or any(
-            not isinstance(spec, FourierSpec) for spec in self.fourier
-        ):
-            raise TypeError("Fourier specifications must be a tuple of FourierSpec.")
-        harmonics = [
-            Fraction(order, spec.season_length)
-            for spec in self.fourier
-            for order in range(1, spec.k + 1)
-        ]
-        if len(set(harmonics)) != len(harmonics):
-            raise ValueError("Fourier specifications contain duplicate harmonics.")
-        if set(self.fourier_feature_columns).intersection(
-            (*names[1:], *self.dynamic_feature_columns)
-        ):
-            raise ValueError("Fourier feature names collide with input columns.")
         if not isinstance(self.target_type, str) or self.target_type not in (
             "continuous",
             "nonnegative_continuous",
@@ -134,16 +97,6 @@ class ForecastingUseCase:
             tuple(self.dynamic_features.model_fields)
             if self.dynamic_features is not None
             else ()
-        )
-
-    @property
-    def fourier_feature_columns(self) -> tuple[str, ...]:
-        """Return generated Fourier feature names in library order."""
-        return tuple(
-            f"{operation}{order}_{spec.season_length}"
-            for spec in self.fourier
-            for operation in ("sin", "cos")
-            for order in range(1, spec.k + 1)
         )
 
     def validate_dynamic_features(
