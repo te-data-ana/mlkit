@@ -11,6 +11,6 @@ POWER_CONS_USE_CASE = ForecastingUseCase(
     time_column="date_time",
     target_column="power",
     frequency="10min",
-    horizon=144,
+    horizon=1008,
     dynamic_features=PowerConsumptionDynamicFeatures,
 )

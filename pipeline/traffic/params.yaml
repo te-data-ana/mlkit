@@ -22,7 +22,7 @@ training:
 
 tuning:
   enabled: true
-  n_trials: 64
+  n_trials: 128
   n_splits: 4
   metric: mae
 
@@ -34,10 +34,10 @@ registration:
   enabled: false
 
 forecast:
-  min_history: 8905
+  min_history: 8904
   season_length: 168
-  num_validation_windows: 5
-  step_size: 1586
+  num_validation_windows: 12
+  step_size: 768
   refit_every: 1
   features:
     lags: [1, 2, 23, 24, 168, 8736]

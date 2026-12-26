@@ -7,25 +7,25 @@ stages:
     deps:
     - path: pyproject.toml
       hash: md5
-      md5: 6e75da53529a538e35c3e0e9bac8b3b1
+      md5: 3e645aadee92d05b02d0cdf6bace1bed
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 2c1574fc70e35c238c7c39e20b630bc6.dir
-      size: 593942
-      nfiles: 74
+      md5: 585883f59c1a90414c75115de087612f.dir
+      size: 615320
+      nfiles: 76
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: cff6ca9571b8b9542ee1f0cdcc0ac334
-      size: 1395
+      md5: bbd41e8df2c608a62d5936c1a5637e6c
+      size: 1613
     - path: use_cases/src/use_cases/power_cons
       hash: md5
-      md5: e98455dc15666578649fa44e79e6585f.dir
-      size: 1430
+      md5: 6cddc03a975dcaf81e07ab99f083869b.dir
+      size: 1361
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 5137d577568b94a554547c0171454678
+      md5: 597e33d040154d28ca0476dd5d22d010
       size: 411219
     params:
       pipeline/power_cons/params.yaml:
@@ -34,13 +34,13 @@ stages:
     outs:
     - path: data/power_cons/prepared
       hash: md5
-      md5: 9396d40951e69d665912ea1ec22f66fc.dir
+      md5: 1d9619b37ea87aa631194298bde01d47.dir
       size: 2655364
       nfiles: 12
     - path: data/power_cons/prepared.audit.json
       hash: md5
-      md5: fc796dac458cc4c0dc47886e20429996
-      size: 4379
+      md5: 43df867cd92ff19ea2ce1573ef2ebffa
+      size: 4385
     - path: data/power_cons/raw/uci
       hash: md5
       md5: b73b80554445086312a45450b9406671.dir
@@ -55,49 +55,48 @@ stages:
     deps:
     - path: data/power_cons/future_weather.parquet
       hash: md5
-      md5: 8bb9e369efeb6ea15a01196b667c9b28
-      size: 4975
+      md5: e436e2bd50a9b6d9718353abc0c81408
+      size: 15630
     - path: data/power_cons/prepared
       hash: md5
-      md5: 9396d40951e69d665912ea1ec22f66fc.dir
+      md5: 1d9619b37ea87aa631194298bde01d47.dir
       size: 2655364
       nfiles: 12
     - path: data/power_cons/prepared.audit.json
       hash: md5
-      md5: fc796dac458cc4c0dc47886e20429996
-      size: 4379
+      md5: 43df867cd92ff19ea2ce1573ef2ebffa
+      size: 4385
     - path: pyproject.toml
       hash: md5
-      md5: 6e75da53529a538e35c3e0e9bac8b3b1
+      md5: 3e645aadee92d05b02d0cdf6bace1bed
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 2c1574fc70e35c238c7c39e20b630bc6.dir
-      size: 593942
-      nfiles: 74
+      md5: 585883f59c1a90414c75115de087612f.dir
+      size: 615320
+      nfiles: 76
     - path: use_cases/src/use_cases/power_cons
       hash: md5
-      md5: e98455dc15666578649fa44e79e6585f.dir
-      size: 1430
+      md5: 6cddc03a975dcaf81e07ab99f083869b.dir
+      size: 1361
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 5137d577568b94a554547c0171454678
+      md5: 597e33d040154d28ca0476dd5d22d010
       size: 411219
     params:
       pipeline/power_cons/params.yaml:
         forecast:
           min_history: 2016
           season_length: 144
-          num_validation_windows: 3
-          step_size: 144
+          num_validation_windows: 12
+          step_size: 2736
           refit_every: 1
           features:
             lags:
             - 1
             - 6
             - 144
-            - 288
             - 1008
             date_features:
             - hour
@@ -106,21 +105,15 @@ stages:
               RollingMean:
               - lags:
                 - 1
-                - 144
                 grid:
                   window_size:
                   - 6
                   - 144
               - lags:
-                - 1
+                - 144
                 grid:
                   window_size:
-                  - 1008
-              - lags:
-                - 288
-                grid:
-                  window_size:
-                  - 144
+                  - 6
               SeasonalRollingMean:
               - lags:
                 - 1
@@ -146,106 +139,106 @@ stages:
         training:
           n_jobs: 8
           start: '2017-01-01'
-          end: '2017-12-29 23:50:00'
+          end: '2017-12-23 23:50:00'
         tuning:
           enabled: true
-          n_trials: 64
+          n_trials: 128
           n_splits: 4
           metric: mae
         use_case: power_cons
     outs:
     - path: data/power_cons/manifests
       hash: md5
-      md5: a8744aa20deda3c5d736a31f86047e06.dir
-      size: 839
+      md5: dc10c6b0b1961733517b014b70bd5d92.dir
+      size: 692
       nfiles: 1
     - path: data/power_cons/metrics/forecast.json
       hash: md5
-      md5: cd663e677528449fa6e2a0ac28a4af36
-      size: 278
+      md5: dd2e53accd4c2dd2922e2b4b222a0ff1
+      size: 283
   predict:
     cmd: uv run mlkit forecast-predict --use-case power_cons --dataset-name
-      power_cons/prepared --start '2017-12-01' --end '2017-12-29 23:50:00'
+      power_cons/prepared --start '2017-12-01' --end '2017-12-23 23:50:00'
       --future-covariates data/power_cons/future_weather.parquet --manifest
       data/power_cons/manifests/power_cons-lgbm-forecast.json --output
       data/power_cons/predictions/forecast.parquet
     deps:
     - path: data/power_cons/future_weather.parquet
       hash: md5
-      md5: 8bb9e369efeb6ea15a01196b667c9b28
-      size: 4975
+      md5: e436e2bd50a9b6d9718353abc0c81408
+      size: 15630
     - path: data/power_cons/manifests/power_cons-lgbm-forecast.json
       hash: md5
-      md5: 1f3e6ffe4940d1a11efa3e07cd9f4407
-      size: 839
+      md5: 782dac2e9ee90b3933b4c8bc02fb8656
+      size: 692
     - path: data/power_cons/prepared
       hash: md5
-      md5: 9396d40951e69d665912ea1ec22f66fc.dir
+      md5: 1d9619b37ea87aa631194298bde01d47.dir
       size: 2655364
       nfiles: 12
     - path: pyproject.toml
       hash: md5
-      md5: 6e75da53529a538e35c3e0e9bac8b3b1
+      md5: 3e645aadee92d05b02d0cdf6bace1bed
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 2c1574fc70e35c238c7c39e20b630bc6.dir
-      size: 593942
-      nfiles: 74
+      md5: 585883f59c1a90414c75115de087612f.dir
+      size: 615320
+      nfiles: 76
     - path: use_cases/src/use_cases/power_cons
       hash: md5
-      md5: e98455dc15666578649fa44e79e6585f.dir
-      size: 1430
+      md5: 6cddc03a975dcaf81e07ab99f083869b.dir
+      size: 1361
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 5137d577568b94a554547c0171454678
+      md5: 597e33d040154d28ca0476dd5d22d010
       size: 411219
     params:
       pipeline/power_cons/params.yaml:
         prediction:
           start: '2017-12-01'
-          end: '2017-12-29 23:50:00'
+          end: '2017-12-23 23:50:00'
         use_case: power_cons
     outs:
     - path: data/power_cons/predictions/forecast.parquet
       hash: md5
-      md5: c079984e8dd611735c39248392b73b3a
-      size: 7550
+      md5: 038e8d3b5e078aeb1154b9b7fa618b96
+      size: 38488
   oracle:
     cmd: uv run python -m mlkit.data.forecast_oracle --use-case power_cons
       --dataset-name power_cons/prepared --future
-      data/power_cons/future_weather.parquet --cutoff '2017-12-29 23:50:00'
+      data/power_cons/future_weather.parquet --cutoff '2017-12-23 23:50:00'
     deps:
     - path: data/power_cons/prepared
       hash: md5
-      md5: 9396d40951e69d665912ea1ec22f66fc.dir
+      md5: 1d9619b37ea87aa631194298bde01d47.dir
       size: 2655364
       nfiles: 12
     - path: pyproject.toml
       hash: md5
-      md5: 6e75da53529a538e35c3e0e9bac8b3b1
+      md5: 3e645aadee92d05b02d0cdf6bace1bed
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 2c1574fc70e35c238c7c39e20b630bc6.dir
-      size: 593942
-      nfiles: 74
+      md5: 585883f59c1a90414c75115de087612f.dir
+      size: 615320
+      nfiles: 76
     - path: use_cases/src/use_cases/power_cons
       hash: md5
-      md5: e98455dc15666578649fa44e79e6585f.dir
-      size: 1430
+      md5: 6cddc03a975dcaf81e07ab99f083869b.dir
+      size: 1361
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 5137d577568b94a554547c0171454678
+      md5: 597e33d040154d28ca0476dd5d22d010
       size: 411219
     params:
       pipeline/power_cons/params.yaml:
-        training.end: '2017-12-29 23:50:00'
+        training.end: '2017-12-23 23:50:00'
         use_case: power_cons
     outs:
     - path: data/power_cons/future_weather.parquet
       hash: md5
-      md5: 8bb9e369efeb6ea15a01196b667c9b28
-      size: 4975
+      md5: e436e2bd50a9b6d9718353abc0c81408
+      size: 15630

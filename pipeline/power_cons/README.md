@@ -4,7 +4,7 @@ For the reusable contract, configuration and tracking workflow, see the
 [forecasting guide](../../docs/forecasting.md).
 
 This example forecasts power consumption in three distribution zones for the
-next 144 ten-minute steps. It uses a single recursive MLForecast model backed
+next 1008 ten-minute steps. It uses a single recursive MLForecast model backed
 by an estimator from the regression catalog. The MLForecast configuration uses:
 
 - Target lags 1, 6, 144, 288 and 1008 (ten minutes, one hour, one day,
@@ -55,9 +55,9 @@ expanded features and detailed evaluation for comparing runs.
 `seeds.training` and `seeds.model` inherit the root `random_state` by default;
 set either independently to vary tuning and SHAP sampling or estimator
 randomness.
-Optional estimator tuning is configured under `tuning` in `params.yaml`. It is
-disabled by default; when enabled, it uses earlier rolling windows and freezes
-the selected parameters before the final validation windows. See the
+Estimator tuning is enabled under `tuning` in `params.yaml`, using four earlier
+rolling windows and 128 trials. It freezes the selected parameters before the
+validation windows. See the
 [forecasting guide](../../docs/forecasting.md#optional-hyperparameter-tuning)
 for the additional history requirements and parameter precedence.
 
@@ -76,12 +76,13 @@ The default training and prediction history ends at 2017-12-29 23:50; the
 following day is reserved for the prediction example. The separate `oracle`
 stage extracts observed future weather into a Parquet file with `zone`,
 `date_time`, `temperature` and `wind_speed`, without power targets. Each zone has
-144 future rows. The last three days of training form three rolling validation
-windows with a previous-day seasonal-naive baseline. Those windows also use
-observed future weather. The logged model is fitted on all training data after
-validation. MLflow records the configuration, contract, aggregate metrics,
-per-window/per-zone metrics and predictions. The prediction file contains
-`(zone, date_time, prediction)`.
+144 future rows. Twelve daily validation windows, spaced 19 days apart from
+June through December, use a previous-day seasonal-naive baseline and observed
+future weather. The one-year source does not permit full-year validation while
+retaining the earlier tuning and training history. The logged model is fitted
+on all training data after validation. MLflow records the configuration,
+contract, aggregate metrics, per-window/per-zone metrics and predictions. The
+prediction file contains `(zone, date_time, prediction)`.
 
 The separate forecast manifest identifies the exact MLflow model and, when
 `registration.enabled: true`, its registry version. The batch command may use

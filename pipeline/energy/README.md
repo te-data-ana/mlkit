@@ -21,9 +21,11 @@ training and prediction histories must be complete and regular. Timestamps
 remain timezone-naive because the source does not establish a timezone or
 data-availability policy.
 
-Training ends at 2018-12-24 23:45. Four nonoverlapping weekly rolling
-validation windows are compared with a weekly seasonal-naive baseline; the
-final model is fitted on all selected training history. Batch prediction uses
+Training ends at 2018-12-24 23:45. Twelve nonoverlapping weekly rolling
+validation windows, 18 days apart from June through December, are compared
+with a weekly seasonal-naive baseline. The one-year source does not permit
+full-year validation while retaining the earlier tuning and training history.
+The final model is fitted on all selected training history. Batch prediction uses
 observations through that same cutoff and forecasts 2018-12-25 00:00 through
 2018-12-31 23:45, without using the held-out targets as input. Metrics and
 predictions are examples, not evidence of operational performance. A future
@@ -37,8 +39,8 @@ uv run dvc repro pipeline/energy/dvc.yaml
 The pipeline writes the raw snapshot, month-partitioned prepared data and
 audit, metrics, named MLflow manifest, and predictions under `data/energy/`.
 Both MLflow tracking metadata and artifacts are needed to load the model;
-load only trusted serialized models in a compatible environment. Tuning is
-disabled by default and can be configured in `params.yaml`. See the
+load only trusted serialized models in a compatible environment. The preset uses
+four earlier tuning windows and 128 trials. See the
 [forecasting guide](../../docs/forecasting.md) for shared behavior.
 
 Source: V E, Sathishkumar, Shin, Changsun, and Cho, Yongyun (2021),

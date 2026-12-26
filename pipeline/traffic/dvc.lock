@@ -7,25 +7,25 @@ stages:
     deps:
     - path: pyproject.toml
       hash: md5
-      md5: 6e75da53529a538e35c3e0e9bac8b3b1
+      md5: 3e645aadee92d05b02d0cdf6bace1bed
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 0b8df708bddac93e1ac55949b2cea8d3.dir
-      size: 594697
-      nfiles: 74
+      md5: 585883f59c1a90414c75115de087612f.dir
+      size: 615320
+      nfiles: 76
     - path: use_cases/pyproject.toml
       hash: md5
-      md5: 69643027dfab4daf5d7574d77f8ee845
-      size: 1498
+      md5: bbd41e8df2c608a62d5936c1a5637e6c
+      size: 1613
     - path: use_cases/src/use_cases/traffic
       hash: md5
-      md5: 543f6de99e83bf6c821a4b6197f7e0e9.dir
-      size: 1390
+      md5: 7733bab9d094c2d6771123388ae5e53d.dir
+      size: 1322
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 5137d577568b94a554547c0171454678
+      md5: 597e33d040154d28ca0476dd5d22d010
       size: 411219
     params:
       pipeline/traffic/params.yaml:
@@ -35,7 +35,7 @@ stages:
     outs:
     - path: data/traffic/prepared
       hash: md5
-      md5: a567a2b61be8347f0001249150992457.dir
+      md5: 708d010f120cc80e5361e6836107fb2a.dir
       size: 1077458
       nfiles: 63
     - path: data/traffic/prepared.audit.json
@@ -60,7 +60,7 @@ stages:
       size: 5422
     - path: data/traffic/prepared
       hash: md5
-      md5: a567a2b61be8347f0001249150992457.dir
+      md5: 708d010f120cc80e5361e6836107fb2a.dir
       size: 1077458
       nfiles: 63
     - path: data/traffic/prepared.audit.json
@@ -69,35 +69,33 @@ stages:
       size: 2500
     - path: pyproject.toml
       hash: md5
-      md5: 6e75da53529a538e35c3e0e9bac8b3b1
+      md5: 3e645aadee92d05b02d0cdf6bace1bed
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 0b8df708bddac93e1ac55949b2cea8d3.dir
-      size: 594697
-      nfiles: 74
+      md5: 585883f59c1a90414c75115de087612f.dir
+      size: 615320
+      nfiles: 76
     - path: use_cases/src/use_cases/traffic
       hash: md5
-      md5: 543f6de99e83bf6c821a4b6197f7e0e9.dir
-      size: 1390
+      md5: 7733bab9d094c2d6771123388ae5e53d.dir
+      size: 1322
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 5137d577568b94a554547c0171454678
+      md5: 597e33d040154d28ca0476dd5d22d010
       size: 411219
     params:
       pipeline/traffic/params.yaml:
         forecast:
-          min_history: 8905
+          min_history: 8904
           season_length: 168
-          num_validation_windows: 5
-          step_size: 1586
+          num_validation_windows: 12
+          step_size: 768
           refit_every: 1
           features:
             lags:
             - 1
-            - 2
-            - 23
             - 24
             - 168
             - 8736
@@ -106,28 +104,19 @@ stages:
             - dayofweek
             - week
             - month
+            fourier:
+            - season_length: 24
+              k: 1
+            - season_length: 168
+              k: 1
             lag_transforms:
               RollingMean:
               - lags:
                 - 1
                 grid:
                   window_size:
-                  - 2
-                  - 3
                   - 24
                   - 168
-              - lags:
-                - 24
-                grid:
-                  window_size:
-                  - 2
-                  - 24
-              - lags:
-                - 48
-                grid:
-                  window_size:
-                  - 2
-                  - 24
               - lags:
                 - 168
                 grid:
@@ -139,7 +128,7 @@ stages:
                 - 1
                 params:
                   season_length: 168
-                  window_size: 4
+                  window_size: 6
             target_transforms:
             - name: Differences
               params:
@@ -162,19 +151,19 @@ stages:
           end: '2018-07-30 23:00:00'
         tuning:
           enabled: true
-          n_trials: 64
+          n_trials: 128
           n_splits: 4
           metric: mae
         use_case: traffic
     outs:
     - path: data/traffic/manifests/
       hash: md5
-      md5: d40f9c85d7449f7e0ea1ed240982ca44.dir
+      md5: 13ea7eebf776d45bc08cb9bda4c25f59.dir
       size: 806
       nfiles: 1
     - path: data/traffic/metrics/forecast.json
       hash: md5
-      md5: 170bd816f0dca992ffe333bdb3495dd9
+      md5: 306612dcdba82aafad5353ead8bf1f22
       size: 276
   predict:
     cmd: uv run mlkit forecast-predict --use-case traffic --dataset-name
@@ -189,30 +178,30 @@ stages:
       size: 5422
     - path: data/traffic/manifests/traffic-lgbm-forecast.json
       hash: md5
-      md5: 047dd76e19aaf1660e800ff3363934ff
+      md5: ddba4c44f61bbc3a62a5045894cf88ae
       size: 806
     - path: data/traffic/prepared
       hash: md5
-      md5: a567a2b61be8347f0001249150992457.dir
+      md5: 708d010f120cc80e5361e6836107fb2a.dir
       size: 1077458
       nfiles: 63
     - path: pyproject.toml
       hash: md5
-      md5: 6e75da53529a538e35c3e0e9bac8b3b1
+      md5: 3e645aadee92d05b02d0cdf6bace1bed
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 0b8df708bddac93e1ac55949b2cea8d3.dir
-      size: 594697
-      nfiles: 74
+      md5: 585883f59c1a90414c75115de087612f.dir
+      size: 615320
+      nfiles: 76
     - path: use_cases/src/use_cases/traffic
       hash: md5
-      md5: 543f6de99e83bf6c821a4b6197f7e0e9.dir
-      size: 1390
+      md5: 7733bab9d094c2d6771123388ae5e53d.dir
+      size: 1322
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 5137d577568b94a554547c0171454678
+      md5: 597e33d040154d28ca0476dd5d22d010
       size: 411219
     params:
       pipeline/traffic/params.yaml:
@@ -223,8 +212,8 @@ stages:
     outs:
     - path: data/traffic/predictions/forecast.parquet
       hash: md5
-      md5: 10c15a2735688fc073e1f5d2e3677d10
-      size: 5432
+      md5: d17cda5a9af72e722bb6c25193edb3b4
+      size: 5443
   oracle:
     cmd: uv run python -m mlkit.data.forecast_oracle --use-case traffic
       --dataset-name traffic/prepared --future
@@ -232,26 +221,26 @@ stages:
     deps:
     - path: data/traffic/prepared
       hash: md5
-      md5: a567a2b61be8347f0001249150992457.dir
+      md5: 708d010f120cc80e5361e6836107fb2a.dir
       size: 1077458
       nfiles: 63
     - path: pyproject.toml
       hash: md5
-      md5: 6e75da53529a538e35c3e0e9bac8b3b1
+      md5: 3e645aadee92d05b02d0cdf6bace1bed
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 0b8df708bddac93e1ac55949b2cea8d3.dir
-      size: 594697
-      nfiles: 74
+      md5: 585883f59c1a90414c75115de087612f.dir
+      size: 615320
+      nfiles: 76
     - path: use_cases/src/use_cases/traffic
       hash: md5
-      md5: 543f6de99e83bf6c821a4b6197f7e0e9.dir
-      size: 1390
+      md5: 7733bab9d094c2d6771123388ae5e53d.dir
+      size: 1322
       nfiles: 3
     - path: uv.lock
       hash: md5
-      md5: 5137d577568b94a554547c0171454678
+      md5: 597e33d040154d28ca0476dd5d22d010
       size: 411219
     params:
       pipeline/traffic/params.yaml:

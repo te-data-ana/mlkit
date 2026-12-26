@@ -11,9 +11,9 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: bfce5552db029497cf76cba5d2f375a7.dir
-      size: 599997
-      nfiles: 74
+      md5: 585883f59c1a90414c75115de087612f.dir
+      size: 615320
+      nfiles: 76
     - path: use_cases/pyproject.toml
       hash: md5
       md5: bbd41e8df2c608a62d5936c1a5637e6c
@@ -34,7 +34,7 @@ stages:
     outs:
     - path: data/b_demand/prepared
       hash: md5
-      md5: 1f2bac1341c0bd9e0c6533c38e927ecf.dir
+      md5: 6f28bf9ff839c879d5a792ef27913720.dir
       size: 349797
       nfiles: 12
     - path: data/b_demand/prepared.audit.json
@@ -53,7 +53,7 @@ stages:
     deps:
     - path: data/b_demand/prepared
       hash: md5
-      md5: 1f2bac1341c0bd9e0c6533c38e927ecf.dir
+      md5: 6f28bf9ff839c879d5a792ef27913720.dir
       size: 349797
       nfiles: 12
     - path: pyproject.toml
@@ -62,9 +62,9 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: bfce5552db029497cf76cba5d2f375a7.dir
-      size: 599997
-      nfiles: 74
+      md5: 585883f59c1a90414c75115de087612f.dir
+      size: 615320
+      nfiles: 76
     - path: use_cases/src/use_cases/b_demand
       hash: md5
       md5: 983293270ff414269786b24ace60f921.dir
@@ -96,7 +96,7 @@ stages:
       size: 14666
     - path: data/b_demand/prepared
       hash: md5
-      md5: 1f2bac1341c0bd9e0c6533c38e927ecf.dir
+      md5: 6f28bf9ff839c879d5a792ef27913720.dir
       size: 349797
       nfiles: 12
     - path: data/b_demand/prepared.audit.json
@@ -109,9 +109,9 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: bfce5552db029497cf76cba5d2f375a7.dir
-      size: 599997
-      nfiles: 74
+      md5: 585883f59c1a90414c75115de087612f.dir
+      size: 615320
+      nfiles: 76
     - path: use_cases/src/use_cases/b_demand
       hash: md5
       md5: 983293270ff414269786b24ace60f921.dir
@@ -124,31 +124,29 @@ stages:
     params:
       pipeline/b_demand/params.yaml:
         forecast:
-          min_history: 1345
+          min_history: 673
           season_length: 168
-          num_validation_windows: 4
-          step_size: 672
+          num_validation_windows: 12
+          step_size: 432
           refit_every: 1
           features:
             lags:
             - 1
             - 2
             - 24
-            - 48
             - 168
             date_features:
             - hour
             - dayofweek
             fourier:
             - season_length: 24
-              k: 3
+              k: 1
             - season_length: 168
-              k: 3
+              k: 1
             lag_transforms:
               RollingMean:
               - lags:
                 - 1
-                - 24
                 - 168
                 grid:
                   window_size:
@@ -182,20 +180,20 @@ stages:
           end: '2018-11-23 23:00:00'
         tuning:
           enabled: true
-          n_trials: 4
-          n_splits: 2
+          n_trials: 128
+          n_splits: 4
           metric: mae
         use_case: b_demand
     outs:
     - path: data/b_demand/manifests/
       hash: md5
-      md5: 16f0de18785ecccd260beae232ef25c0.dir
-      size: 1077
+      md5: 9ecbe3cf8f736244fc9aa2775990a607.dir
+      size: 1076
       nfiles: 1
     - path: data/b_demand/metrics/forecast.json
       hash: md5
-      md5: e6871278b03bf5261ef72ef5d59f7f6a
-      size: 274
+      md5: 53ae4a9a3384f82c50b4eed7cc6dc5dc
+      size: 273
   predict:
     cmd: uv run mlkit forecast-predict --use-case b_demand --dataset-name
       b_demand/prepared --start '2018-08-01 00:00:00' --end '2018-11-23
@@ -209,11 +207,11 @@ stages:
       size: 14666
     - path: data/b_demand/manifests/b_demand-lgbm-forecast.json
       hash: md5
-      md5: 44089af57b24d53b25091f61458345b7
-      size: 1077
+      md5: fa23cfd5419468bac81b458cdc96ad3c
+      size: 1076
     - path: data/b_demand/prepared
       hash: md5
-      md5: 1f2bac1341c0bd9e0c6533c38e927ecf.dir
+      md5: 6f28bf9ff839c879d5a792ef27913720.dir
       size: 349797
       nfiles: 12
     - path: pyproject.toml
@@ -222,9 +220,9 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: bfce5552db029497cf76cba5d2f375a7.dir
-      size: 599997
-      nfiles: 74
+      md5: 585883f59c1a90414c75115de087612f.dir
+      size: 615320
+      nfiles: 76
     - path: use_cases/src/use_cases/b_demand
       hash: md5
       md5: 983293270ff414269786b24ace60f921.dir
@@ -243,5 +241,5 @@ stages:
     outs:
     - path: data/b_demand/predictions/forecast.parquet
       hash: md5
-      md5: 8efeb203187f036435da0c1aad3ef21e
+      md5: 62bd9099ce95c6a79bd1b54c1df2c65b
       size: 5429

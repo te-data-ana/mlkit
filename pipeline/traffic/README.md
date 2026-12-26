@@ -23,8 +23,10 @@ are retained as supplied. The audit summarizes imputation and the prepared
 snapshot. Training rejects missing values and timestamp gaps in the selected history.
 
 The default training period is 2015-10-27 08:00 through 2018-07-30 23:00,
-with three prior weekly validation windows and the following week reserved
-for the prediction example. The prediction history starts on 2018-07-01.
+with 12 weekly validation windows 32 days apart, from August 2017 through
+July 2018. Tuning uses four earlier windows and 128 trials; the following week
+is reserved for the prediction example. The prediction history starts on
+2016-08-01.
 Snapshot-level imputation uses eventual gap lengths and may cause validation
 to score imputed targets; metrics can be biased. A refreshed UCI snapshot may
 have different gaps and require a different training window.

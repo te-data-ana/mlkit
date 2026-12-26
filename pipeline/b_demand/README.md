@@ -26,7 +26,11 @@ rejects duplicate timestamps and unknown categories, and audits the data
 without imputing gaps. Training rejects missing values and timestamp gaps.
 The default training history ends on 2018-11-23 23:00; the next week is
 reserved for prediction. A changed UCI snapshot may require new dates.
-The preset uses a small tuning budget; increase it for a broader search.
+The preset uses 12 weekly validation windows 18 days apart, from May through
+November 2018, and four earlier tuning windows with 128 trials. The one-year
+source does not permit full-year validation while retaining the tuning and
+training history. These settings require substantially more computation than a
+small tuning run.
 
 ```bash
 uv sync --extra datasets
