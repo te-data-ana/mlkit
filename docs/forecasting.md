@@ -338,6 +338,34 @@ first origin. Training and prediction at each origin use only earlier
 observations. Choose origins and refit cadence to match the intended deployment
 and cover representative conditions.
 
+### Visualize validation windows
+
+Before training, inspect the configured windows over a prepared dataset:
+
+```bash
+uv run mlkit forecast-plot-windows \
+  --config pipeline/energy/params.yaml \
+  --dataset-name energy/prepared
+```
+
+The command displays the first sorted series in an interactive Matplotlib
+window. Select another with `--series`; override the training range with
+`--start` and `--end`, or explore alternatives with `--horizon`, `--step-size`
+and `--num-validation-windows`. A horizon different from the registered
+use-case horizon is hypothetical. The range selects the data used to anchor
+the windows, so zoom in the figure rather than changing the range to inspect
+a smaller section. The command needs an interactive Matplotlib backend.
+
+The report lists each origin and window, the configured `min_history`, and the
+feature-history minimum derived from the configured lags and transforms. It
+also shows available history before the first window and the separate training
+and, when enabled, tuning guards. A feature minimum is not a guarantee that a
+model can be fitted on particular values. For data-dependent or unsupported
+transforms, the minimum is reported as unknown with a lower bound. If a
+window or the required history does not fit, the command displays any complete
+windows and exits unsuccessfully after the plot closes. Invalid grids are
+rejected; all series must satisfy the training data contract and share a grid.
+
 ### Optional hyperparameter tuning
 
 To tune a regression estimator with a catalog search space, such as `ridge` or

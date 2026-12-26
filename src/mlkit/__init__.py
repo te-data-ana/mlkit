@@ -643,6 +643,27 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="Estimator seed override, or 'inherit'.",
     )
 
+    forecast_windows = subparsers.add_parser(
+        "forecast-plot-windows",
+        help="Visualize prospective forecast validation windows.",
+    )
+    forecast_windows.add_argument(
+        "--config", type=Path, required=True, help="Forecast config path."
+    )
+    forecast_windows.add_argument(
+        "--dataset-name", required=True, help="Prepared dataset name."
+    )
+    forecast_windows.add_argument("--start", help="Inclusive training range start.")
+    forecast_windows.add_argument("--end", help="Inclusive training range end.")
+    forecast_windows.add_argument("--horizon", type=int, help="Window length.")
+    forecast_windows.add_argument(
+        "--step-size", type=int, help="Distance between origins."
+    )
+    forecast_windows.add_argument(
+        "--num-validation-windows", type=int, help="Number of validation windows."
+    )
+    forecast_windows.add_argument("--series", help="Series ID to plot.")
+
     forecast_predict = subparsers.add_parser(
         "forecast-predict", help="Predict using an exact logged forecast model."
     )
@@ -713,6 +734,30 @@ def main(argv: Sequence[str] | None = None) -> None:
             preparation=preparation,
             max_target_gap=preparation_config.max_target_gap,
         )
+        return
+
+    if args.command == "forecast-plot-windows":
+        from .forecast_windows import (
+            format_window_report,
+            plot_forecast_windows_job,
+            show_validation_windows,
+        )
+
+        result = plot_forecast_windows_job(
+            config_path=args.config,
+            dataset_name=args.dataset_name,
+            start=args.start,
+            end=args.end,
+            horizon=args.horizon,
+            step_size=args.step_size,
+            num_validation_windows=args.num_validation_windows,
+            series=args.series,
+            settings=settings,
+        )
+        print(format_window_report(result))
+        show_validation_windows(result)
+        if result.issues:
+            raise SystemExit(1)
         return
 
     if args.command == "forecast-train":

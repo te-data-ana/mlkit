@@ -21,6 +21,7 @@ from mlkit.evaluation import Timer, evaluate_forecast
 from mlkit.models.catalog import MODEL_CATALOG
 from mlkit.models.factory import create_forecast_model
 from mlkit.training.forecast_tuning import ForecastTuningResult, tune_forecast
+from mlkit.training.forecast_windows import validation_window_starts
 from mlkit.use_cases.forecasting import ForecastingUseCase
 
 logger = logging.getLogger(__name__)
@@ -250,7 +251,8 @@ def train_forecast(
     times = pd.DatetimeIndex(grids[0])
     h = use_case.horizon
     step = h if step_size is None else step_size
-    evaluation_start = len(times) - h - (num_validation_windows - 1) * step
+    starts = validation_window_starts(len(times), h, num_validation_windows, step)
+    evaluation_start = starts[0]
     if evaluation_start < required_history:
         raise ValueError(
             "Insufficient history for lag features and evaluation windows."
@@ -273,7 +275,7 @@ def train_forecast(
     if tuning is not None and tuning.enabled:
         if tuning.metric != "mae":
             raise ValueError("Forecast tuning metric must be mae.")
-        first_outer_start = len(times) - h - (num_validation_windows - 1) * step
+        first_outer_start = evaluation_start
         if first_outer_start < required_history + h + (tuning.n_splits - 1) * step:
             raise ValueError("Insufficient history for forecast tuning windows.")
         tuning_df = df.loc[df[time_col] <= times[first_outer_start - 1]]
@@ -326,10 +328,6 @@ def train_forecast(
         raise ValueError("Evaluation returned non-finite predictions.")
     if use_case.target_type in ("nonnegative_continuous", "count"):
         scored["prediction"] = scored["prediction"].clip(lower=0)
-    starts = [
-        len(times) - h - (num_validation_windows - 1 - window) * step
-        for window in range(num_validation_windows)
-    ]
     expected = pd.MultiIndex.from_tuples(
         [
             (series, times[start - 1], time)
