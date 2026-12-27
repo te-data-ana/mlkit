@@ -37,10 +37,11 @@ class TuningConfig:
 
 
 class ForecastEarlyStoppingConfig(BaseModel):
-    """Controls LightGBM iteration selection during forecast tuning."""
+    """Controls LightGBM iteration selection for forecast training."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     enabled: StrictBool = True
+    n_windows: PositiveInt = 2
     eval_every: PositiveInt = 10
     early_stopping_evals: PositiveInt = 2
     early_stopping_pct: float = Field(

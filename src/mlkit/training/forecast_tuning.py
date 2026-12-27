@@ -44,6 +44,15 @@ class ForecastTuningResult:
     early_stopping: dict[str, Any] | None = None
 
 
+@dataclass(frozen=True)
+class ForecastIterationSelection:
+    """Selected LightGBM iteration and its stopping-window score."""
+
+    best_iteration: int
+    best_score: float
+    n_estimators_cap: int
+
+
 def _forecast_mae(targets: Any, predictions: Any, *, clip_predictions: bool) -> float:
     """Compute MAE for forecast predictions.
 
@@ -51,7 +60,7 @@ def _forecast_mae(targets: Any, predictions: Any, *, clip_predictions: bool) -> 
         targets: True values.
         predictions: Forecasted values.
         clip_predictions: Whether to clip predictions at 0.
-        
+
     Returns:
         MAE score.
 
@@ -76,15 +85,32 @@ def _forecast_mae(targets: Any, predictions: Any, *, clip_predictions: bool) -> 
     return score
 
 
+def _forecast_mae_metric(
+    use_case: ForecastingUseCase,
+) -> Callable[..., float]:
+    """Create the MAE metric used to select forecast LightGBM iterations."""
+
+    def metric(targets: Any, predictions: Any, ids: Any, dates: Any) -> float:
+        del ids, dates
+        clip = use_case.target_type in ("nonnegative_continuous", "count")
+        return _forecast_mae(
+            targets=targets,
+            predictions=predictions,
+            clip_predictions=clip,
+        )
+
+    return metric
+
+
 def _lightgbm_params(
     estimator: BaseEstimator, model_params: Mapping[str, Any] | None
 ) -> tuple[dict[str, Any], int]:
     """Translate the configured sklearn estimator into native booster settings.
-    
+
     Args:
         estimator: The sklearn estimator.
         model_params: User-specified model parameters.
-    
+
     Returns:
         Native LightGBM parameters and n_estimators cap.
 
@@ -216,7 +242,7 @@ def _lightgbm_study(
     step_size: int,
 ) -> tuple[optuna.Study, int]:
     """Tune LightGBM forecast model using Optuna.
-    
+
     Args:
         use_case: Forecasting use case.
         df: Input dataframe.
@@ -229,20 +255,13 @@ def _lightgbm_study(
         random_state: Random seed.
         n_jobs: Number of parallel jobs.
         step_size: Step size for backtest.
-    
+
     Returns:
         Study and best iteration.
     """
     params, cap = _lightgbm_params(estimator, model_params)
 
-    def metric(targets: Any, predictions: Any, ids: Any, dates: Any) -> float:
-        del ids, dates
-        clip = use_case.target_type in ("nonnegative_continuous", "count")
-        return _forecast_mae(
-            targets=targets,
-            predictions=predictions,
-            clip_predictions=clip,
-        )
+    metric = _forecast_mae_metric(use_case)
 
     def objective(trial: optuna.Trial) -> float:
         sampled = _suggest_parameters(trial, search_space=search_space)
@@ -259,28 +278,18 @@ def _lightgbm_study(
             params=params | sampled,
             metric=metric,
         )
-        history: list[float] = []
-        best_score = float("inf")
-        best_iteration = 0
-        rounds = 0
-        while rounds < cap:
-            increment = min(stopping.eval_every, cap - rounds)
-            score = float(cv.partial_fit(increment))
-            if not np.isfinite(score) or score < 0:
-                raise ValueError("Forecast tuning MAE must be finite and nonnegative.")
-            rounds += increment
-            history.append(score)
-            if score < best_score:
-                best_score, best_iteration = score, rounds
-            trial.report(score, step=len(history) - 1)
+
+        def report(score: float, evaluation: int) -> None:
+            trial.report(score, step=evaluation)
             if trial.should_prune():
                 raise optuna.TrialPruned()
-            if best_score == 0:
-                break
-            if len(history) > stopping.early_stopping_evals:
-                previous = history[-stopping.early_stopping_evals - 1]
-                if 1 - score / previous < stopping.early_stopping_pct:
-                    break
+
+        best_score, best_iteration = _select_lightgbm_iterations(
+            cv,
+            cap=cap,
+            stopping=stopping,
+            on_evaluation=report,
+        )
         trial.set_user_attr("best_iteration", best_iteration)
         return best_score
 
@@ -289,6 +298,111 @@ def _lightgbm_study(
     )
     study.optimize(objective, n_trials=tuning.n_trials, n_jobs=n_jobs)
     return study, cap
+
+
+def _select_lightgbm_iterations(
+    cv: LightGBMCV,
+    *,
+    cap: int,
+    stopping: ForecastEarlyStoppingConfig,
+    on_evaluation: Callable[[float, int], None] | None = None,
+) -> tuple[float, int]:
+    """Choose the best iteration from rolling forecast MAE evaluations.
+
+    Args:
+        cv: LightGBM cross-validation object.
+        cap: Maximum iterations.
+        stopping: Early stopping config.
+        on_evaluation: Callback for each evaluation.
+
+    Returns:
+        Best score and iteration.
+
+    Raises:
+        ValueError: If score is invalid.
+    """
+    history: list[float] = []
+    best_score = float("inf")
+    best_iteration = 0
+    rounds = 0
+    while rounds < cap:
+        increment = min(stopping.eval_every, cap - rounds)
+        score = float(cv.partial_fit(increment))
+        if not np.isfinite(score) or score < 0:
+            raise ValueError("Forecast tuning MAE must be finite and nonnegative.")
+        rounds += increment
+        history.append(score)
+        if score < best_score:
+            best_score, best_iteration = score, rounds
+        if on_evaluation is not None:
+            on_evaluation(score, len(history) - 1)
+        if best_score == 0:
+            break
+        if len(history) > stopping.early_stopping_evals:
+            previous = history[-stopping.early_stopping_evals - 1]
+            if 1 - score / previous < stopping.early_stopping_pct:
+                break
+    return best_score, best_iteration
+
+
+def select_forecast_iterations(
+    *,
+    use_case: ForecastingUseCase,
+    df: pd.DataFrame,
+    features: ForecastFeatures,
+    model_params: Mapping[str, Any] | None,
+    stopping: ForecastEarlyStoppingConfig,
+    n_windows: int,
+    random_state: int,
+    step_size: int,
+) -> ForecastIterationSelection:
+    """Select a fixed-parameter LightGBM iteration on earlier forecast history.
+
+    Args:
+        use_case: Forecast target and series contract.
+        df: History strictly before the first outer validation window.
+        features: Forecast feature configuration.
+        model_params: Fixed LightGBM parameters, including the iteration cap.
+        stopping: Early-stopping controls.
+        n_windows: Number of rolling stopping windows.
+        random_state: Estimator seed.
+        step_size: Distance between stopping origins.
+
+    Returns:
+        Best iteration, stopping score and configured iteration cap.
+
+    Raises:
+        ValueError: If LightGBM parameters or stopping scores are invalid.
+    """
+    estimator, _ = create_model(
+        task="regression",
+        model_alias="lgbm",
+        model_params=model_params,
+        random_state=random_state,
+        n_jobs=1,
+    )
+    params, cap = _lightgbm_params(estimator, model_params)
+    cv = LightGBMCV(freq=use_case.frequency, num_threads=1, **features.compile()[0])
+    cv.bst_threads = 1
+    cv.ts.num_threads = 1
+    _setup_lightgbm_cv(
+        cv,
+        df=df,
+        use_case=use_case,
+        n_windows=n_windows,
+        step_size=step_size,
+        params=params,
+        metric=_forecast_mae_metric(use_case),
+    )
+    with threadpool_limits(limits=1):
+        best_score, best_iteration = _select_lightgbm_iterations(
+            cv, cap=cap, stopping=stopping
+        )
+    return ForecastIterationSelection(
+        best_iteration=best_iteration,
+        best_score=best_score,
+        n_estimators_cap=cap,
+    )
 
 
 def tune_forecast(
@@ -427,7 +541,9 @@ def tune_forecast(
             **stopping.model_dump(),
             "n_estimators_cap": cap,
             "best_iteration": best_iteration,
+            "best_score": score,
             "metric": "mae",
+            "n_windows": tuning.n_splits,
         }
     result = ForecastTuningResult(
         best_params=best_params,

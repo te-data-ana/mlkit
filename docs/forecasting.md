@@ -411,6 +411,7 @@ model:
     n_estimators: 5000
   early_stopping:
     enabled: true
+    n_windows: 2
     eval_every: 10
     early_stopping_evals: 2
     early_stopping_pct: 0.01
@@ -427,14 +428,24 @@ the final fit. Tuning fits a separate booster for each window, regardless of
 The tuning windows select both hyperparameters and iterations; outer validation
 remains separate.
 
+When tuning is disabled, early stopping still selects the iteration using the
+fixed LightGBM parameters. It evaluates `n_windows` rolling windows (default 2)
+from history ending before the first outer validation window; it then uses the
+selected count for rolling evaluation and the final fit. This stopping history
+must be long enough for the configured feature history, forecast horizon and
+windows, or training raises an error. The standalone `n_windows` setting does
+not change the tuned path, which continues to use `tuning.n_splits`.
+
 Set `model.early_stopping.enabled` to `false` to use the configured number of
-estimators without early stopping and preserve the configured refit cadence
-during tuning. Non-LightGBM tuning also uses that cadence. These forecast
-settings are distinct from the row-based training early-stopping settings;
-they have no effect when tuning is disabled. Conflicting LightGBM iteration,
+estimators without early stopping and preserve the configured refit cadence.
+Non-LightGBM tuning also uses that cadence. These forecast settings are
+distinct from the row-based training early-stopping settings. Early stopping is
+enabled by default for LightGBM forecasts, including runs without tuning, and
+adds runtime for the selection backtest. Conflicting LightGBM iteration,
 stopping, thread or seed aliases, callable objectives, class weights and DART
-boosting are rejected in the early-stopping path. Stopping settings, the cap and
-selected iteration are recorded in the forecast tuning metadata.
+boosting are rejected in the early-stopping path. Stopping settings, the cap,
+selected iteration, score and window count are recorded in forecast training
+metadata.
 
 During rolling validation, windows remain sequential and the CPU job budget is
 used by the estimator when supported and by MLForecast feature computation.
@@ -466,7 +477,8 @@ MLflow stores the pyfunc forecast, prediction contract, configuration and
 rolling metrics. Each run also records `documentation/model_card.md` and its
 machine-readable source facts in `documentation/training_facts.json`. The card
 summarizes the prediction contract, fitted data, features, actual rolling
-validation settings, model and seasonal-naive metrics, and optional tuning.
+validation settings, model and seasonal-naive metrics, and optional tuning and
+early stopping.
 Undefined metrics appear as `N/A` in the card and `null` in the facts. For a
 registered model, the same card becomes the model version description.
 Documentation or description update failures fail the run and prevent a new
@@ -483,7 +495,9 @@ optional preparation audit. A recorded model seed is only applied when the
 estimator supports `random_state`.
 When tuning is enabled, `forecast/tuning.json` records its selected parameters,
 best MAE, trial and window counts, sampler and model seeds, and final tuning
-timestamp.
+timestamp. When forecast LightGBM early stopping is enabled,
+`forecast/early_stopping.json` records its settings, iteration cap, selected
+iteration, MAE and stopping-window count, including when tuning is disabled.
 
 The run also logs `forecast/shap/one_step_estimator.png`, a bounded SHAP
 beeswarm for the final fitted one-step regressor using MLForecast-generated

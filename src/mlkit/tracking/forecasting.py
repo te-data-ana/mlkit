@@ -448,6 +448,11 @@ def log_forecast(
             mlflow.log_dict(
                 dictionary=asdict(result.tuning), artifact_file="forecast/tuning.json"
             )
+        if result.early_stopping is not None:
+            mlflow.log_dict(
+                dictionary=result.early_stopping,
+                artifact_file="forecast/early_stopping.json",
+            )
         if provenance is not None:
             mlflow.log_dict(
                 dictionary=provenance,

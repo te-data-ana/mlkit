@@ -420,6 +420,100 @@ def test_tuning_configures_rolling_windows_and_mae(
 
 
 @pytest.mark.integration
+def test_lightgbm_forecast_stops_without_tuning(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    setups: list[dict[str, Any]] = []
+    original_setup = forecast_tuning._setup_lightgbm_cv
+
+    def setup(cv: Any, **kwargs: Any) -> None:
+        setups.append(kwargs)
+        original_setup(cv, **kwargs)
+
+    monkeypatch.setattr(forecast_tuning, "_setup_lightgbm_cv", setup)
+    result = train_forecast(
+        use_case=forecast_case,
+        df=history_df,
+        model_alias="lgbm",
+        model_params={"n_estimators": 7, "verbosity": -1},
+        early_stopping=ForecastEarlyStoppingConfig(
+            n_windows=2, eval_every=3, early_stopping_evals=10
+        ),
+        min_history=2,
+        season_length=6,
+        features=ForecastFeatures(lags=[1]),
+        num_validation_windows=2,
+        step_size=2,
+        refit_every=None,
+    )
+
+    assert result.tuning is None
+    assert result.early_stopping is not None
+    assert result.early_stopping["n_windows"] == 2
+    assert result.early_stopping["n_estimators_cap"] == 7
+    assert 1 <= result.early_stopping["best_iteration"] <= 7
+    assert (
+        result.model.models_["forecast"].n_estimators
+        == (result.early_stopping["best_iteration"])
+    )
+    assert setups[0]["n_windows"] == 2
+    assert setups[0]["df"]["time"].max() == result.predictions["origin"].min()
+
+
+@pytest.mark.integration
+def test_disabled_forecast_stopping_without_tuning_uses_estimator_cap(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unexpected_selection(**kwargs: Any) -> None:
+        raise AssertionError(f"Unexpected stopping selection: {kwargs}")
+
+    monkeypatch.setattr(
+        forecast_tuning, "select_forecast_iterations", unexpected_selection
+    )
+    result = train_forecast(
+        use_case=forecast_case,
+        df=history_df,
+        model_alias="lgbm",
+        model_params={"n_estimators": 2, "verbosity": -1},
+        early_stopping=ForecastEarlyStoppingConfig(enabled=False),
+        min_history=2,
+        season_length=6,
+        features=ForecastFeatures(lags=[1]),
+        num_validation_windows=1,
+        refit_every=None,
+    )
+
+    assert result.early_stopping is None
+    assert result.model.models_["forecast"].n_estimators == 2
+
+
+@pytest.mark.unit
+def test_forecast_stopping_requires_pre_evaluation_history(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+) -> None:
+    times = history_df["time"].drop_duplicates().sort_values()
+    short_history = history_df.loc[history_df["time"].isin(times.iloc[:20])]
+
+    with pytest.raises(ValueError, match="early-stopping windows"):
+        train_forecast(
+            use_case=forecast_case,
+            df=short_history,
+            model_alias="lgbm",
+            model_params={"n_estimators": 2, "verbosity": -1},
+            min_history=2,
+            season_length=6,
+            features=ForecastFeatures(lags=[1]),
+            num_validation_windows=1,
+            step_size=6,
+        )
+
+
+@pytest.mark.integration
 def test_lightgbm_forecast_tuning_selects_iterations_and_respects_boundaries(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,

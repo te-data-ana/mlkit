@@ -12,7 +12,7 @@ from dvc.repo import Repo
 from use_cases.energy import ENERGY_USE_CASE
 from use_cases.energy.preparation import ENERGY_PREPARATION
 
-from mlkit.config.schemas import ForecastConfig
+from mlkit.config.schemas import ForecastConfig, ForecastEarlyStoppingConfig
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data.forecast_preparation import get_uci_forecasting_preparation
 from mlkit.data.uci import prepare_uci_forecasting_snapshot
@@ -142,6 +142,7 @@ def test_weekly_forecast_with_configured_features_and_transforms() -> None:
         min_history=config.forecast.min_history,
         season_length=config.forecast.season_length,
         features=config.forecast.features,
+        early_stopping=ForecastEarlyStoppingConfig(enabled=False),
         num_validation_windows=1,
         n_jobs=1,
     )

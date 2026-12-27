@@ -210,6 +210,14 @@ def test_mlflow_forecast_roundtrip(
         training_random_state=11,
         model_random_state=31,
     )
+    result.early_stopping = {
+        "enabled": True,
+        "n_windows": 2,
+        "best_iteration": 3,
+        "n_estimators_cap": 10,
+        "best_score": 1.25,
+        "metric": "mae",
+    }
     data = history_df.loc[history_df["time"] <= result.cutoff]
     config = tmp_path / "config.yaml"
     config.write_text("model_alias: linreg\n", encoding="utf-8")
@@ -235,6 +243,14 @@ def test_mlflow_forecast_roundtrip(
     forecast_artifacts = client.list_artifacts(manifest.run.run_id, "forecast")
     forecast_paths = {artifact.path for artifact in forecast_artifacts}
     assert "forecast/window_metrics.json" in forecast_paths
+    stopping = json.loads(
+        Path(
+            client.download_artifacts(
+                manifest.run.run_id, "forecast/early_stopping.json"
+            )
+        ).read_text(encoding="utf-8")
+    )
+    assert stopping["best_iteration"] == 3
     figures = client.list_artifacts(manifest.run.run_id, "forecast/validation")
     assert {artifact.path for artifact in figures} == {
         f"forecast/validation/series_{index:04d}.png"
@@ -274,6 +290,7 @@ def test_mlflow_forecast_roundtrip(
     assert facts["model"]["uri"] == manifest.model.model_reference.model_uri
     assert facts["model"]["version"] == manifest.model.model_version
     assert facts["data"]["fitted_rows"] == len(data)
+    assert facts["training"]["early_stopping"] == result.early_stopping
     assert facts["evaluation"]["metrics"] == result.metrics
     assert "| Validation Windows | 3 |" in card
     assert "| Step Size | 6 |" in card
@@ -383,6 +400,7 @@ def test_forecast_card_uses_actual_facts_and_handles_optional_values(
     assert facts["evaluation"]["refit_every"] is None
     assert facts["evaluation"]["metrics"]["val_prediction_mase"] is None
     assert facts["data"]["fitted_rows"] == len(history_df)
+    assert facts["training"]["early_stopping"] is None
     assert json.loads(json.dumps(facts, allow_nan=False)) == facts
     assert "| MLflow Run ID | run&#124;1 |" in card
     assert "| Dataset | data&#124;&lt;set&gt; |" in card
@@ -393,6 +411,13 @@ def test_forecast_card_uses_actual_facts_and_handles_optional_values(
     assert "Future values for all dynamic covariates are required" in card
     assert "Predictions are clipped to zero" in card
     assert "Tuning was not enabled." in card
+    result.early_stopping = {
+        "enabled": True,
+        "n_windows": 2,
+        "best_iteration": 3,
+        "n_estimators_cap": 10,
+        "metric": "mae",
+    }
     result.tuning = ForecastTuningResult(
         best_params={"alpha": 0.1},
         best_score=1.5,
@@ -407,7 +432,9 @@ def test_forecast_card_uses_actual_facts_and_handles_optional_values(
     tuned_facts = forecast_training_facts(context)
     assert tuned_facts["training"]["tuning"]["best_score"] == 1.5
     assert tuned_facts["training"]["tuning"]["early_stopping"]["best_iteration"] == 3
-    assert "alpha" in build_forecast_model_card(tuned_facts)
+    card = build_forecast_model_card(tuned_facts)
+    assert "alpha" in card
+    assert "Best iteration" in card
 
 
 @pytest.mark.integration

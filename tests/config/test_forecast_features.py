@@ -171,6 +171,7 @@ def test_forecast_lightgbm_early_stopping_config() -> None:
     stopping = ForecastConfig.model_validate(config).model.early_stopping
     assert stopping.model_dump() == {
         "enabled": True,
+        "n_windows": 2,
         "eval_every": 10,
         "early_stopping_evals": 2,
         "early_stopping_pct": 0.01,
@@ -182,6 +183,7 @@ def test_forecast_lightgbm_early_stopping_config() -> None:
                 "model_alias": "lgbm",
                 "early_stopping": {
                     "enabled": False,
+                    "n_windows": 3,
                     "eval_every": 3,
                     "early_stopping_evals": 4,
                     "early_stopping_pct": 0,
@@ -190,9 +192,11 @@ def test_forecast_lightgbm_early_stopping_config() -> None:
         }
     ).model.early_stopping
     assert not configured.enabled
+    assert configured.n_windows == 3
     assert configured.eval_every == 3
     for settings in (
         {"enabled": "true"},
+        {"n_windows": 0},
         {"eval_every": 0},
         {"eval_every": True},
         {"early_stopping_evals": 0},

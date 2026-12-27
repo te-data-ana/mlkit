@@ -73,6 +73,7 @@ def forecast_training_facts(context: ForecastModelCardContext) -> dict[str, Any]
             "training_seed": result.training_seed,
             "model_seed": result.model_seed,
             "tuning": asdict(result.tuning) if result.tuning is not None else None,
+            "early_stopping": result.early_stopping,
         },
         "evaluation": {
             "num_windows": result.num_validation_windows,
@@ -208,6 +209,16 @@ def build_forecast_model_card(facts: dict[str, Any]) -> str:
         if training["tuning"] is not None
         else "Tuning was not enabled."
     )
+    early_stopping = (
+        _table(
+            [
+                (key.replace("_", " ").capitalize(), value)
+                for key, value in training["early_stopping"].items()
+            ]
+        )
+        if training["early_stopping"] is not None
+        else "Early stopping was not enabled."
+    )
     description = _cell(use_case["description"] or "No description provided.")
     return f"""# Model Card
 
@@ -251,8 +262,13 @@ origin, and is N/A if any scale is zero or unavailable.{clipping_note}
 
 The tuning score is a selection score, not a validation metric.
 
+## Early Stopping
+
+{early_stopping}
+
 ## Related Artifacts
 
 See `forecast/window_metrics.json`, `forecast/features.json`,
-`forecast/contract.json` and `forecast/validation/` for details.
+`forecast/contract.json`, `forecast/early_stopping.json` and
+`forecast/validation/` for details.
 """

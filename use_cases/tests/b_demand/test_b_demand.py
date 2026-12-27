@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from use_cases.b_demand import B_DEMAND_USE_CASE
 from use_cases.b_demand.preparation import B_DEMAND_PREPARATION
 
-from mlkit.config.schemas import ForecastConfig
+from mlkit.config.schemas import ForecastConfig, ForecastEarlyStoppingConfig
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data.forecast_oracle import prepare_oracle_future
 from mlkit.data.forecast_preparation import get_uci_forecasting_preparation
@@ -164,6 +164,7 @@ def test_oracle_and_train_predict(
         min_history=config.forecast.min_history,
         season_length=config.forecast.season_length,
         features=config.forecast.features,
+        early_stopping=ForecastEarlyStoppingConfig(enabled=False),
         num_validation_windows=1,
         n_jobs=1,
     )

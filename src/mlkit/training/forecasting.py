@@ -20,7 +20,11 @@ from mlkit.data.forecast_fourier import add_fourier_features
 from mlkit.evaluation import Timer, evaluate_forecast
 from mlkit.models.catalog import MODEL_CATALOG
 from mlkit.models.factory import create_forecast_model
-from mlkit.training.forecast_tuning import ForecastTuningResult, tune_forecast
+from mlkit.training.forecast_tuning import (
+    ForecastTuningResult,
+    select_forecast_iterations,
+    tune_forecast,
+)
 from mlkit.training.forecast_windows import validation_window_starts
 from mlkit.use_cases.forecasting import ForecastingUseCase
 
@@ -51,6 +55,7 @@ class ForecastingTrainingResult:
     validation_step_size: int
     refit_every: int | None
     tuning: ForecastTuningResult | None = None
+    early_stopping: dict[str, Any] | None = None
 
 
 def predict_forecast(
@@ -195,7 +200,7 @@ def train_forecast(
         season_length: Seasonal period for the baseline and MASE.
         features: Feature and target transform configuration.
         model_params: Model parameters.
-        early_stopping: LightGBM forecast tuning stopping settings.
+        early_stopping: LightGBM forecast stopping settings.
         random_state: Root seed inherited by unspecified component seeds.
         training_random_state: Optional tuning and SHAP seed.
         model_random_state: Optional estimator seed.
@@ -273,7 +278,9 @@ def train_forecast(
         refit_every,
     )
     tuning_result = None
+    early_stopping_info = None
     effective_params = dict(model_params or {})
+    stopping = early_stopping or ForecastEarlyStoppingConfig()
     if tuning is not None and tuning.enabled:
         if tuning.metric != "mae":
             raise ValueError("Forecast tuning metric must be mae.")
@@ -296,8 +303,41 @@ def train_forecast(
             refit_every=refit_every,
         )
         effective_params.update(tuning_result.best_params)
+        early_stopping_info = tuning_result.early_stopping
     else:
         logger.info("Forecast hyperparameter tuning is disabled.")
+        if model_alias == "lgbm" and stopping.enabled:
+            minimum_history = required_history + h + (stopping.n_windows - 1) * step
+            if evaluation_start < minimum_history:
+                raise ValueError(
+                    "Insufficient history before the first forecast validation "
+                    f"window for {stopping.n_windows} early-stopping windows."
+                )
+            stopping_df = df.loc[df[time_col] <= times[evaluation_start - 1]]
+            selection = select_forecast_iterations(
+                use_case=use_case,
+                df=stopping_df,
+                features=features,
+                model_params=effective_params,
+                stopping=stopping,
+                n_windows=stopping.n_windows,
+                random_state=model_seed,
+                step_size=step,
+            )
+            effective_params["n_estimators"] = selection.best_iteration
+            early_stopping_info = {
+                **stopping.model_dump(),
+                "n_estimators_cap": selection.n_estimators_cap,
+                "best_iteration": selection.best_iteration,
+                "best_score": selection.best_score,
+                "metric": "mae",
+                "n_windows": stopping.n_windows,
+            }
+            logger.info(
+                "Forecast early stopping selected %d of %d iterations.",
+                selection.best_iteration,
+                selection.n_estimators_cap,
+            )
 
     model, config = create_forecast_model(
         use_case,
@@ -448,4 +488,5 @@ def train_forecast(
         validation_step_size=step,
         refit_every=refit_every,
         tuning=tuning_result,
+        early_stopping=early_stopping_info,
     )
