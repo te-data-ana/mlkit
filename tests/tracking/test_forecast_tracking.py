@@ -402,9 +402,11 @@ def test_forecast_card_uses_actual_facts_and_handles_optional_values(
         random_state=11,
         model_random_state=31,
         cutoff="2025-01-01",
+        early_stopping={"best_iteration": 3, "n_estimators_cap": 10},
     )
     tuned_facts = forecast_training_facts(context)
     assert tuned_facts["training"]["tuning"]["best_score"] == 1.5
+    assert tuned_facts["training"]["tuning"]["early_stopping"]["best_iteration"] == 3
     assert "alpha" in build_forecast_model_card(tuned_facts)
 
 

@@ -14,7 +14,7 @@ from pandas.tseries.frequencies import to_offset
 from threadpoolctl import threadpool_limits
 
 from mlkit.config.forecasting import ForecastFeatures
-from mlkit.config.schemas import TuningConfig
+from mlkit.config.schemas import ForecastEarlyStoppingConfig, TuningConfig
 from mlkit.config.seeds import resolve_seed
 from mlkit.data.forecast_fourier import add_fourier_features
 from mlkit.evaluation import Timer, evaluate_forecast
@@ -175,6 +175,7 @@ def train_forecast(
     season_length: int,
     features: ForecastFeatures,
     model_params: Mapping[str, Any] | None = None,
+    early_stopping: ForecastEarlyStoppingConfig | None = None,
     random_state: int = 42,
     training_random_state: int | None = None,
     model_random_state: int | None = None,
@@ -194,6 +195,7 @@ def train_forecast(
         season_length: Seasonal period for the baseline and MASE.
         features: Feature and target transform configuration.
         model_params: Model parameters.
+        early_stopping: LightGBM forecast tuning stopping settings.
         random_state: Root seed inherited by unspecified component seeds.
         training_random_state: Optional tuning and SHAP seed.
         model_random_state: Optional estimator seed.
@@ -286,6 +288,7 @@ def train_forecast(
             model_params=effective_params,
             features=features,
             tuning=tuning,
+            early_stopping=early_stopping,
             random_state=training_seed,
             model_random_state=model_seed,
             n_jobs=n_jobs,

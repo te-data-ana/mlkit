@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from utilsforecast.feature_engineering import fourier
 
 from mlkit.config.forecasting import ForecastFeatures, FourierSpec
-from mlkit.config.schemas import TuningConfig
+from mlkit.config.schemas import ForecastEarlyStoppingConfig, TuningConfig
 from mlkit.data.forecast_fourier import add_fourier_features
 from mlkit.models.factory import create_forecast_model
 from mlkit.training import forecast_tuning
@@ -417,6 +417,290 @@ def test_tuning_configures_rolling_windows_and_mae(
     assert "Starting forecast tuning" in caplog.text
     assert "Forecast tuning completed" in caplog.text
     assert "Forecast hyperparameter tuning is disabled" not in caplog.text
+
+
+@pytest.mark.integration
+def test_lightgbm_forecast_tuning_selects_iterations_and_respects_boundaries(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    setups: list[dict[str, Any]] = []
+    original_setup = forecast_tuning._setup_lightgbm_cv
+
+    def setup(cv: Any, **kwargs: Any) -> None:
+        assert cv.num_threads == cv.bst_threads == cv.ts.num_threads == 1
+        setups.append(kwargs)
+        original_setup(cv, **kwargs)
+        assert len(cv.items) == 2
+        assert all(
+            booster.train_set.params["min_child_samples"]
+            == kwargs["params"]["min_child_samples"]
+            for _, booster, _ in cv.items
+        )
+
+    monkeypatch.setattr(forecast_tuning, "_setup_lightgbm_cv", setup)
+    case = replace(forecast_case, dynamic_features=TemperatureFeatures)
+    result = train_forecast(
+        case,
+        history_df.assign(temperature=15.0),
+        model_alias="lgbm",
+        model_params={"n_estimators": 7, "verbosity": -1},
+        early_stopping=ForecastEarlyStoppingConfig(
+            eval_every=3, early_stopping_evals=10
+        ),
+        features=ForecastFeatures.model_validate(
+            {
+                "lags": [1],
+                "fourier": [{"season_length": 12, "k": 1}],
+                "target_transforms": [{"name": "LocalStandardScaler"}],
+            }
+        ),
+        min_history=2,
+        season_length=6,
+        num_validation_windows=2,
+        step_size=2,
+        refit_every=None,
+        tuning=TuningConfig(enabled=True, n_trials=1, n_splits=2, metric="mae"),
+        model_random_state=31,
+    )
+    assert result.tuning is not None
+    assert result.tuning.early_stopping is not None
+    best = result.tuning.best_params["n_estimators"]
+    assert best in (3, 6, 7)
+    assert result.model.models_["forecast"].n_estimators == best
+    assert result.tuning.early_stopping["n_estimators_cap"] == 7
+    assert setups[0]["df"]["time"].max() == result.predictions["origin"].min()
+    assert setups[0]["params"]["random_state"] == 31
+    assert setups[0]["step_size"] == 2
+    assert result.refit_every is None
+    comparison, _ = create_forecast_model(
+        case,
+        "lgbm",
+        features=result.features,
+        model_params={"verbosity": -1} | result.tuning.best_params,
+        random_state=31,
+        n_jobs=1,
+    )
+    scored = comparison.cross_validation(
+        df=setups[0]["df"],
+        n_windows=2,
+        h=case.horizon,
+        id_col=case.series_column,
+        time_col=case.time_column,
+        target_col=case.target_column,
+        step_size=2,
+        static_features=[],
+        refit=1,
+    )
+    assert result.tuning.best_score == pytest.approx(
+        np.mean(np.abs(scored["target"] - scored["forecast"]))
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("scores", "cap", "expected_rounds", "best", "expected_score"),
+    [
+        ([3.0, 2.0, 1.0], 7, [3, 3, 1], 7, 1.0),
+        ([1.5, 1.0, 1.6], 10, [3, 3, 3], 6, 1.0),
+        ([0.0], 10, [3], 3, 0.0),
+    ],
+)
+def test_lightgbm_tuning_stopping_and_cap(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    monkeypatch: pytest.MonkeyPatch,
+    scores: list[float],
+    cap: int,
+    expected_rounds: list[int],
+    best: int,
+    expected_score: float,
+) -> None:
+    increments: list[int] = []
+
+    class FakeCV:
+        def __init__(self, **kwargs: Any) -> None:
+            del kwargs
+            self.ts = type("FakeTimeSeries", (), {})()
+
+        def partial_fit(self, count: int) -> float:
+            increments.append(count)
+            return scores[len(increments) - 1]
+
+    def setup(cv: Any, **kwargs: Any) -> None:
+        del cv
+        metric = kwargs["metric"]
+        assert metric([2.0, 3.0], [-1.0, 2.0], None, None) == 1.5
+        with pytest.raises(ValueError, match="invalid predictions"):
+            metric([1.0], [np.nan], None, None)
+
+    monkeypatch.setattr(forecast_tuning, "LightGBMCV", FakeCV)
+    monkeypatch.setattr(forecast_tuning, "_setup_lightgbm_cv", setup)
+    result = forecast_tuning.tune_forecast(
+        replace(forecast_case, target_type="count"),
+        history_df,
+        model_alias="lgbm",
+        model_params={"n_estimators": cap},
+        features=ForecastFeatures(lags=[1]),
+        tuning=TuningConfig(enabled=True, n_trials=1, n_splits=2, metric="mae"),
+        early_stopping=ForecastEarlyStoppingConfig(
+            eval_every=3, early_stopping_evals=2
+        ),
+        random_state=42,
+        n_jobs=1,
+        step_size=2,
+        refit_every=None,
+    )
+    assert increments == expected_rounds
+    assert result.best_params["n_estimators"] == best
+    assert result.best_score == expected_score
+
+
+@pytest.mark.integration
+def test_disabled_forecast_lightgbm_stopping_uses_automl(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unexpected_cv(**kwargs: Any) -> None:
+        raise AssertionError(f"Unexpected LightGBMCV: {kwargs}")
+
+    monkeypatch.setattr(forecast_tuning, "LightGBMCV", unexpected_cv)
+    result = train_forecast(
+        forecast_case,
+        history_df,
+        model_alias="lgbm",
+        model_params={"n_estimators": 2, "verbosity": -1},
+        early_stopping=ForecastEarlyStoppingConfig(enabled=False),
+        min_history=2,
+        season_length=6,
+        features=ForecastFeatures(lags=[1]),
+        tuning=TuningConfig(enabled=True, n_trials=1, n_splits=2, metric="mae"),
+    )
+    assert result.tuning is not None
+    assert result.tuning.early_stopping is None
+    assert result.model.models_["forecast"].n_estimators == 2
+
+
+@pytest.mark.integration
+def test_lightgbm_cv_uses_tuned_dataset_parameters(
+    forecast_case: ForecastingUseCase,
+) -> None:
+    from mlforecast.lgb_cv import LightGBMCV
+
+    case = replace(forecast_case, horizon=4)
+    history = pd.DataFrame(
+        {
+            "zone": "a",
+            "time": pd.date_range("2020-01-01", periods=100, freq="10min"),
+            "target": np.resize(np.r_[np.ones(7), np.zeros(43)], 100),
+        }
+    )
+    cv = LightGBMCV(freq=case.frequency, lags=[1])
+    cv.bst_threads = 1
+    cv.ts.num_threads = 1
+    forecast_tuning._setup_lightgbm_cv(
+        cv,
+        df=history,
+        use_case=case,
+        n_windows=2,
+        step_size=4,
+        params={"min_child_samples": 5, "verbosity": -1},
+        metric=lambda y, p, _ids, _dates: float(np.mean(np.abs(y - p))),
+    )
+    cv.partial_fit(1)
+    assert all(booster.feature_importance()[0] > 0 for _, booster, _ in cv.items)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"n_estimators": 0},
+        {"num_iterations": 5},
+        {"num_threads": 2},
+        {"seed": 3},
+        {"boosting_type": "dart"},
+        {"objective": lambda *_args: None},
+    ],
+)
+def test_forecast_lightgbm_rejects_conflicting_stopping_parameters(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    params: dict[str, Any],
+) -> None:
+    with pytest.raises(ValueError, match="LightGBM"):
+        forecast_tuning.tune_forecast(
+            forecast_case,
+            history_df,
+            model_alias="lgbm",
+            model_params=params,
+            features=ForecastFeatures(lags=[1]),
+            tuning=TuningConfig(enabled=True, n_trials=1, n_splits=2, metric="mae"),
+            random_state=42,
+            n_jobs=1,
+            step_size=2,
+            refit_every=None,
+        )
+
+
+@pytest.mark.integration
+def test_parallel_lightgbm_forecast_trials_respect_cpu_budget(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    original_setup = forecast_tuning._setup_lightgbm_cv
+    trial_threads: list[tuple[int, int]] = []
+
+    def setup(cv: Any, **kwargs: Any) -> None:
+        original_setup(cv, **kwargs)
+        trial_threads.append((cv.ts.num_threads, cv.items[0][1].params["num_threads"]))
+
+    monkeypatch.setattr(forecast_tuning, "_setup_lightgbm_cv", setup)
+    result = forecast_tuning.tune_forecast(
+        forecast_case,
+        history_df,
+        model_alias="lgbm",
+        model_params={"n_estimators": 2, "verbosity": -1},
+        features=ForecastFeatures(lags=[1]),
+        tuning=TuningConfig(enabled=True, n_trials=2, n_splits=2, metric="mae"),
+        early_stopping=ForecastEarlyStoppingConfig(eval_every=1),
+        random_state=42,
+        n_jobs=2,
+        step_size=2,
+        refit_every=1,
+    )
+    assert trial_threads == [(1, 1), (1, 1)]
+    assert 1 <= result.best_params["n_estimators"] <= 2
+
+
+@pytest.mark.integration
+def test_lightgbm_tuning_is_independent_of_outer_targets(
+    forecast_case: ForecastingUseCase, history_df: pd.DataFrame
+) -> None:
+    kwargs = {
+        "model_alias": "lgbm",
+        "model_params": {"n_estimators": 4, "verbosity": -1},
+        "features": ForecastFeatures(lags=[1]),
+        "early_stopping": ForecastEarlyStoppingConfig(eval_every=2),
+        "min_history": 2,
+        "season_length": 6,
+        "num_validation_windows": 2,
+        "step_size": 2,
+        "tuning": TuningConfig(enabled=True, n_trials=1, n_splits=2, metric="mae"),
+    }
+    original = train_forecast(forecast_case, history_df, **kwargs)
+    origin = original.predictions["origin"].min()
+    changed = history_df.copy()
+    changed.loc[changed["time"] > origin, "target"] += 5000
+    other = train_forecast(forecast_case, changed, **kwargs)
+    assert other.tuning == original.tuning
+    np.testing.assert_allclose(
+        original.predictions.query("origin == @origin")["prediction"],
+        other.predictions.query("origin == @origin")["prediction"],
+    )
 
 
 @pytest.mark.unit

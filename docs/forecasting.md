@@ -392,13 +392,49 @@ Parallel trials may be nondeterministic even with fixed seeds, and results can
 also differ across environments.
 
 Tuning uses rolling windows entirely before the first evaluation window, with
-the configured horizon, step size and refit cadence. It minimizes unrounded MAE
-on the original target scale, averaged across tuning windows. Selected
-parameters are frozen during the subsequent rolling evaluation and reused to
-fit the final model on all training data. The tuning score is a selection
-score, not an evaluation metric. More history is required for the inner windows
-in addition to the feature history and outer evaluation windows; insufficient
-history or an unsuccessful fit raises an error.
+the configured horizon and step size. It minimizes unrounded MAE on the
+original target scale, averaged across tuning windows. Selected parameters are
+frozen during the subsequent rolling evaluation and reused to fit the final
+model on all training data. The tuning score is a selection score, not an
+evaluation metric. More history is required for the inner windows in addition
+to the feature history and outer evaluation windows; insufficient history or an
+unsuccessful fit raises an error.
+
+For `lgbm`, forecast tuning uses `LightGBMCV` to select the number of boosting
+iterations as well as other hyperparameters. Its forecast-specific controls
+default to:
+
+```yaml
+model:
+  model_alias: lgbm
+  model_params:
+    n_estimators: 5000
+  early_stopping:
+    enabled: true
+    eval_every: 10
+    early_stopping_evals: 2
+    early_stopping_pct: 0.01
+```
+
+`n_estimators` is a hard cap. Each trial evaluates recursive forecast MAE every
+`eval_every` boosting rounds, including a final shorter interval if needed.
+After `early_stopping_evals` evaluation intervals, it stops if the percentage
+improvement from that earlier evaluation is below `early_stopping_pct`. A zero
+MAE stops immediately. The best evaluated iteration and its MAE are used for
+trial selection, and the selected tree count is used for outer evaluation and
+the final fit. Tuning fits a separate booster for each window, regardless of
+`refit_every`; the configured refit cadence still applies to outer evaluation.
+The tuning windows select both hyperparameters and iterations; outer validation
+remains separate.
+
+Set `model.early_stopping.enabled` to `false` to use the configured number of
+estimators without early stopping and preserve the configured refit cadence
+during tuning. Non-LightGBM tuning also uses that cadence. These forecast
+settings are distinct from the row-based training early-stopping settings;
+they have no effect when tuning is disabled. Conflicting LightGBM iteration,
+stopping, thread or seed aliases, callable objectives, class weights and DART
+boosting are rejected in the early-stopping path. Stopping settings, the cap and
+selected iteration are recorded in the forecast tuning metadata.
 
 During rolling validation, windows remain sequential and the CPU job budget is
 used by the estimator when supported and by MLForecast feature computation.

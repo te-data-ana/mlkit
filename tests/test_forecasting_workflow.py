@@ -130,6 +130,54 @@ def test_forecast_job_seed_precedence(
 
 
 @pytest.mark.integration
+def test_forecast_job_passes_lightgbm_stopping_config(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+) -> None:
+    monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
+    monkeypatch.setattr(
+        "mlkit.train.get_forecasting_use_case", lambda name: forecast_case
+    )
+    monkeypatch.setattr(
+        "mlkit.train.read_forecast_history", lambda **kwargs: history_df
+    )
+    monkeypatch.setattr("mlkit.train.log_forecast", lambda **kwargs: None)
+    config = tmp_path / "config.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "use_case": "sample",
+                "model": {
+                    "model_alias": "lgbm",
+                    "model_params": {"n_estimators": 3, "verbosity": -1},
+                    "early_stopping": {"eval_every": 2, "early_stopping_evals": 3},
+                },
+                "forecast": {
+                    "min_history": 2,
+                    "season_length": 6,
+                    "features": {"lags": [1]},
+                },
+                "tuning": {"enabled": True, "n_trials": 1, "n_splits": 2},
+            }
+        ),
+        encoding="utf-8",
+    )
+    result = train_forecasting_job(
+        config_path=config,
+        dataset_name="history",
+        manifest_path=tmp_path / "manifest.json",
+    )
+    assert result.tuning is not None
+    assert result.tuning.early_stopping is not None
+    assert result.tuning.early_stopping["eval_every"] == 2
+    assert result.tuning.early_stopping["early_stopping_evals"] == 3
+    assert result.tuning.best_params["n_estimators"] in (2, 3)
+
+
+@pytest.mark.integration
 @pytest.mark.parametrize("failure_stage", ["read", "metrics"])
 def test_forecast_job_logs_failure_and_preserves_exception(
     tmp_path: Path,

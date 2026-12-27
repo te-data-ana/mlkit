@@ -8,6 +8,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
     StrictInt,
     field_validator,
     model_validator,
@@ -35,12 +36,27 @@ class TuningConfig:
             raise ValueError("tuning.metric must be roc_auc, pr_auc or mae.")
 
 
+class ForecastEarlyStoppingConfig(BaseModel):
+    """Controls LightGBM iteration selection during forecast tuning."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    enabled: StrictBool = True
+    eval_every: PositiveInt = 10
+    early_stopping_evals: PositiveInt = 2
+    early_stopping_pct: float = Field(
+        default=0.01, ge=0, allow_inf_nan=False, strict=True
+    )
+
+
 class ForecastModelConfig(BaseModel):
     """Forecast estimator configuration."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     model_alias: str = Field(min_length=1)
     model_params: dict[str, Any] = Field(default_factory=dict)
+    early_stopping: ForecastEarlyStoppingConfig = Field(
+        default_factory=ForecastEarlyStoppingConfig
+    )
 
     @field_validator("model_params")
     @classmethod

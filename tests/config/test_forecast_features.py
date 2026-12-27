@@ -162,6 +162,52 @@ def test_forecast_tuning_defaults_and_validation() -> None:
 
 
 @pytest.mark.unit
+def test_forecast_lightgbm_early_stopping_config() -> None:
+    config = {
+        "use_case": "sample",
+        "model": {"model_alias": "lgbm"},
+        "forecast": {"min_history": 3, "season_length": 3, "features": {"lags": [3]}},
+    }
+    stopping = ForecastConfig.model_validate(config).model.early_stopping
+    assert stopping.model_dump() == {
+        "enabled": True,
+        "eval_every": 10,
+        "early_stopping_evals": 2,
+        "early_stopping_pct": 0.01,
+    }
+    configured = ForecastConfig.model_validate(
+        config
+        | {
+            "model": {
+                "model_alias": "lgbm",
+                "early_stopping": {
+                    "enabled": False,
+                    "eval_every": 3,
+                    "early_stopping_evals": 4,
+                    "early_stopping_pct": 0,
+                },
+            }
+        }
+    ).model.early_stopping
+    assert not configured.enabled
+    assert configured.eval_every == 3
+    for settings in (
+        {"enabled": "true"},
+        {"eval_every": 0},
+        {"eval_every": True},
+        {"early_stopping_evals": 0},
+        {"early_stopping_pct": -0.1},
+        {"early_stopping_pct": float("inf")},
+        {"early_stopping_pct": "0.1"},
+        {"unknown": 1},
+    ):
+        with pytest.raises(ValidationError):
+            ForecastConfig.model_validate(
+                config | {"model": {"model_alias": "lgbm", "early_stopping": settings}}
+            )
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize("value", [0, -1, True, 1.5, "12"])
 def test_forecast_preparation_rejects_invalid_gap_limits(value: object) -> None:
     config = {

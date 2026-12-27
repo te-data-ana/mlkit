@@ -539,6 +539,7 @@ def train_forecasting_job(
             season_length=config.forecast.season_length,
             features=config.forecast.features,
             model_params=config.model.model_params,
+            early_stopping=config.model.early_stopping,
             random_state=root_seed,
             training_random_state=None if training_seed == "inherit" else training_seed,
             model_random_state=None if model_seed == "inherit" else model_seed,
