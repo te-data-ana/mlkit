@@ -11,8 +11,8 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 585883f59c1a90414c75115de087612f.dir
-      size: 615320
+      md5: 4e810eb5464738e030ca83ac48b200ad.dir
+      size: 631240
       nfiles: 76
     - path: use_cases/pyproject.toml
       hash: md5
@@ -35,7 +35,7 @@ stages:
     outs:
     - path: data/traffic/prepared
       hash: md5
-      md5: 708d010f120cc80e5361e6836107fb2a.dir
+      md5: 427aee1e08fce781f5a7f83a99bdc630.dir
       size: 1077458
       nfiles: 63
     - path: data/traffic/prepared.audit.json
@@ -60,7 +60,7 @@ stages:
       size: 5422
     - path: data/traffic/prepared
       hash: md5
-      md5: 708d010f120cc80e5361e6836107fb2a.dir
+      md5: 427aee1e08fce781f5a7f83a99bdc630.dir
       size: 1077458
       nfiles: 63
     - path: data/traffic/prepared.audit.json
@@ -73,8 +73,8 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 585883f59c1a90414c75115de087612f.dir
-      size: 615320
+      md5: 4e810eb5464738e030ca83ac48b200ad.dir
+      size: 631240
       nfiles: 76
     - path: use_cases/src/use_cases/traffic
       hash: md5
@@ -96,6 +96,8 @@ stages:
           features:
             lags:
             - 1
+            - 2
+            - 23
             - 24
             - 168
             - 8736
@@ -106,17 +108,31 @@ stages:
             - month
             fourier:
             - season_length: 24
-              k: 1
+              k: 3
             - season_length: 168
-              k: 1
+              k: 3
             lag_transforms:
               RollingMean:
               - lags:
                 - 1
                 grid:
                   window_size:
+                  - 2
+                  - 3
                   - 24
                   - 168
+              - lags:
+                - 24
+                grid:
+                  window_size:
+                  - 2
+                  - 24
+              - lags:
+                - 48
+                grid:
+                  window_size:
+                  - 2
+                  - 24
               - lags:
                 - 168
                 grid:
@@ -128,7 +144,7 @@ stages:
                 - 1
                 params:
                   season_length: 168
-                  window_size: 6
+                  window_size: 4
             target_transforms:
             - name: Differences
               params:
@@ -138,15 +154,21 @@ stages:
         model:
           model_alias: lgbm
           model_params:
-            n_estimators: 100
+            n_estimators: 2000
             verbosity: -1
+          early_stopping:
+            enabled: true
+            n_windows: 2
+            eval_every: 10
+            early_stopping_evals: 2
+            early_stopping_pct: 0.01
         random_state: 42
         registration:
           enabled: false
         seeds.model: inherit
         seeds.training: inherit
         training:
-          n_jobs: 8
+          n_jobs: 16
           start: '2015-10-27 08:00:00'
           end: '2018-07-30 23:00:00'
         tuning:
@@ -158,13 +180,13 @@ stages:
     outs:
     - path: data/traffic/manifests/
       hash: md5
-      md5: 13ea7eebf776d45bc08cb9bda4c25f59.dir
+      md5: 0c20203f7f6dd425bd96a166d1442bc1.dir
       size: 806
       nfiles: 1
     - path: data/traffic/metrics/forecast.json
       hash: md5
-      md5: 306612dcdba82aafad5353ead8bf1f22
-      size: 276
+      md5: 9a654bdfc29c1f917b13f7f786c0e9eb
+      size: 273
   predict:
     cmd: uv run mlkit forecast-predict --use-case traffic --dataset-name
       traffic/prepared --start '2016-08-01' --end '2018-07-30'
@@ -178,11 +200,11 @@ stages:
       size: 5422
     - path: data/traffic/manifests/traffic-lgbm-forecast.json
       hash: md5
-      md5: ddba4c44f61bbc3a62a5045894cf88ae
+      md5: b4acfdc69f510e2e2fa6476315a7e8c6
       size: 806
     - path: data/traffic/prepared
       hash: md5
-      md5: 708d010f120cc80e5361e6836107fb2a.dir
+      md5: 427aee1e08fce781f5a7f83a99bdc630.dir
       size: 1077458
       nfiles: 63
     - path: pyproject.toml
@@ -191,8 +213,8 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 585883f59c1a90414c75115de087612f.dir
-      size: 615320
+      md5: 4e810eb5464738e030ca83ac48b200ad.dir
+      size: 631240
       nfiles: 76
     - path: use_cases/src/use_cases/traffic
       hash: md5
@@ -212,7 +234,7 @@ stages:
     outs:
     - path: data/traffic/predictions/forecast.parquet
       hash: md5
-      md5: d17cda5a9af72e722bb6c25193edb3b4
+      md5: 13c946b0122479eed2072b1eb9ad6658
       size: 5443
   oracle:
     cmd: uv run python -m mlkit.data.forecast_oracle --use-case traffic
@@ -221,7 +243,7 @@ stages:
     deps:
     - path: data/traffic/prepared
       hash: md5
-      md5: 708d010f120cc80e5361e6836107fb2a.dir
+      md5: 427aee1e08fce781f5a7f83a99bdc630.dir
       size: 1077458
       nfiles: 63
     - path: pyproject.toml
@@ -230,8 +252,8 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 585883f59c1a90414c75115de087612f.dir
-      size: 615320
+      md5: 4e810eb5464738e030ca83ac48b200ad.dir
+      size: 631240
       nfiles: 76
     - path: use_cases/src/use_cases/traffic
       hash: md5

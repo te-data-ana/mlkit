@@ -11,8 +11,8 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 585883f59c1a90414c75115de087612f.dir
-      size: 615320
+      md5: 4e810eb5464738e030ca83ac48b200ad.dir
+      size: 631240
       nfiles: 76
     - path: use_cases/pyproject.toml
       hash: md5
@@ -34,7 +34,7 @@ stages:
     outs:
     - path: data/power_cons/prepared
       hash: md5
-      md5: 1d9619b37ea87aa631194298bde01d47.dir
+      md5: 4b2029bd62b507f7d679577e75532612.dir
       size: 2655364
       nfiles: 12
     - path: data/power_cons/prepared.audit.json
@@ -59,7 +59,7 @@ stages:
       size: 15630
     - path: data/power_cons/prepared
       hash: md5
-      md5: 1d9619b37ea87aa631194298bde01d47.dir
+      md5: 4b2029bd62b507f7d679577e75532612.dir
       size: 2655364
       nfiles: 12
     - path: data/power_cons/prepared.audit.json
@@ -72,8 +72,8 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 585883f59c1a90414c75115de087612f.dir
-      size: 615320
+      md5: 4e810eb5464738e030ca83ac48b200ad.dir
+      size: 631240
       nfiles: 76
     - path: use_cases/src/use_cases/power_cons
       hash: md5
@@ -97,23 +97,35 @@ stages:
             - 1
             - 6
             - 144
+            - 288
             - 1008
             date_features:
             - hour
             - dayofweek
+            fourier:
+            - season_length: 144
+              k: 3
+            - season_length: 1008
+              k: 3
             lag_transforms:
               RollingMean:
               - lags:
                 - 1
+                - 144
                 grid:
                   window_size:
                   - 6
                   - 144
               - lags:
-                - 144
+                - 1
                 grid:
                   window_size:
-                  - 6
+                  - 1008
+              - lags:
+                - 288
+                grid:
+                  window_size:
+                  - 144
               SeasonalRollingMean:
               - lags:
                 - 1
@@ -129,15 +141,21 @@ stages:
         model:
           model_alias: lgbm
           model_params:
-            n_estimators: 100
+            n_estimators: 2000
             verbosity: -1
+          early_stopping:
+            enabled: true
+            n_windows: 2
+            eval_every: 10
+            early_stopping_evals: 2
+            early_stopping_pct: 0.01
         random_state: 42
         registration:
           enabled: false
         seeds.model: inherit
         seeds.training: inherit
         training:
-          n_jobs: 8
+          n_jobs: 16
           start: '2017-01-01'
           end: '2017-12-23 23:50:00'
         tuning:
@@ -149,13 +167,13 @@ stages:
     outs:
     - path: data/power_cons/manifests
       hash: md5
-      md5: dc10c6b0b1961733517b014b70bd5d92.dir
-      size: 692
+      md5: a5d4d4f5c5a981a0e417330e4bf8dd66.dir
+      size: 840
       nfiles: 1
     - path: data/power_cons/metrics/forecast.json
       hash: md5
-      md5: dd2e53accd4c2dd2922e2b4b222a0ff1
-      size: 283
+      md5: 0594ad64e7400181e2d74b829ac102da
+      size: 280
   predict:
     cmd: uv run mlkit forecast-predict --use-case power_cons --dataset-name
       power_cons/prepared --start '2017-12-01' --end '2017-12-23 23:50:00'
@@ -169,11 +187,11 @@ stages:
       size: 15630
     - path: data/power_cons/manifests/power_cons-lgbm-forecast.json
       hash: md5
-      md5: 782dac2e9ee90b3933b4c8bc02fb8656
-      size: 692
+      md5: 6ea2032367f29482568d825911b72bb9
+      size: 840
     - path: data/power_cons/prepared
       hash: md5
-      md5: 1d9619b37ea87aa631194298bde01d47.dir
+      md5: 4b2029bd62b507f7d679577e75532612.dir
       size: 2655364
       nfiles: 12
     - path: pyproject.toml
@@ -182,8 +200,8 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 585883f59c1a90414c75115de087612f.dir
-      size: 615320
+      md5: 4e810eb5464738e030ca83ac48b200ad.dir
+      size: 631240
       nfiles: 76
     - path: use_cases/src/use_cases/power_cons
       hash: md5
@@ -203,8 +221,8 @@ stages:
     outs:
     - path: data/power_cons/predictions/forecast.parquet
       hash: md5
-      md5: 038e8d3b5e078aeb1154b9b7fa618b96
-      size: 38488
+      md5: d51e2abb52c7b17b54aa4f77992b929c
+      size: 38496
   oracle:
     cmd: uv run python -m mlkit.data.forecast_oracle --use-case power_cons
       --dataset-name power_cons/prepared --future
@@ -212,7 +230,7 @@ stages:
     deps:
     - path: data/power_cons/prepared
       hash: md5
-      md5: 1d9619b37ea87aa631194298bde01d47.dir
+      md5: 4b2029bd62b507f7d679577e75532612.dir
       size: 2655364
       nfiles: 12
     - path: pyproject.toml
@@ -221,8 +239,8 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 585883f59c1a90414c75115de087612f.dir
-      size: 615320
+      md5: 4e810eb5464738e030ca83ac48b200ad.dir
+      size: 631240
       nfiles: 76
     - path: use_cases/src/use_cases/power_cons
       hash: md5

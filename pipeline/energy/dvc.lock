@@ -11,8 +11,8 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 585883f59c1a90414c75115de087612f.dir
-      size: 615320
+      md5: 4e810eb5464738e030ca83ac48b200ad.dir
+      size: 631240
       nfiles: 76
     - path: use_cases/pyproject.toml
       hash: md5
@@ -34,7 +34,7 @@ stages:
     outs:
     - path: data/energy/prepared
       hash: md5
-      md5: 0d8c382470c72591c61b85ca295a4513.dir
+      md5: 19017d2aa8474655c44de1a82e660cf6.dir
       size: 412615
       nfiles: 12
     - path: data/energy/prepared.audit.json
@@ -54,7 +54,7 @@ stages:
     deps:
     - path: data/energy/prepared
       hash: md5
-      md5: 0d8c382470c72591c61b85ca295a4513.dir
+      md5: 19017d2aa8474655c44de1a82e660cf6.dir
       size: 412615
       nfiles: 12
     - path: data/energy/prepared.audit.json
@@ -67,8 +67,8 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 585883f59c1a90414c75115de087612f.dir
-      size: 615320
+      md5: 4e810eb5464738e030ca83ac48b200ad.dir
+      size: 631240
       nfiles: 76
     - path: use_cases/src/use_cases/energy
       hash: md5
@@ -91,10 +91,17 @@ stages:
             lags:
             - 1
             - 4
+            - 96
+            - 192
             - 672
             date_features:
             - hour
             - dayofweek
+            fourier:
+            - season_length: 96
+              k: 3
+            - season_length: 672
+              k: 3
             lag_transforms:
               RollingMean:
               - lags:
@@ -104,6 +111,18 @@ stages:
                   - 4
                   - 96
                   - 672
+              - lags:
+                - 96
+                grid:
+                  window_size:
+                  - 4
+                  - 96
+              - lags:
+                - 192
+                grid:
+                  window_size:
+                  - 4
+                  - 96
               - lags:
                 - 672
                 grid:
@@ -125,15 +144,21 @@ stages:
         model:
           model_alias: lgbm
           model_params:
-            n_estimators: 100
+            n_estimators: 2000
             verbosity: -1
+          early_stopping:
+            enabled: true
+            n_windows: 2
+            eval_every: 10
+            early_stopping_evals: 2
+            early_stopping_pct: 0.01
         random_state: 42
         registration:
           enabled: false
         seeds.model: inherit
         seeds.training: inherit
         training:
-          n_jobs: 8
+          n_jobs: 16
           start: '2018-01-01 00:00:00'
           end: '2018-12-24 23:45:00'
         tuning:
@@ -145,13 +170,13 @@ stages:
     outs:
     - path: data/energy/manifests
       hash: md5
-      md5: 98ed66dbc3241470e37d8a45026cc3de.dir
-      size: 606
+      md5: 32166501f7973e71ca990f6ab26ab623.dir
+      size: 752
       nfiles: 1
     - path: data/energy/metrics/forecast.json
       hash: md5
-      md5: 5fd886d2222829e89a7a6f2a6d8ab5fe
-      size: 267
+      md5: 3e90deece22524e1ec478a659506c72d
+      size: 268
   predict:
     cmd: uv run mlkit forecast-predict --use-case energy --dataset-name
       energy/prepared --start '2018-10-01 00:00:00' --end '2018-12-24 23:45:00'
@@ -160,11 +185,11 @@ stages:
     deps:
     - path: data/energy/manifests/energy-lgbm-forecast.json
       hash: md5
-      md5: 6bbf253d8aa6401e97f14db9b1525b84
-      size: 606
+      md5: c90e96c05e4a0cf4d96689ec5c34114f
+      size: 752
     - path: data/energy/prepared
       hash: md5
-      md5: 0d8c382470c72591c61b85ca295a4513.dir
+      md5: 19017d2aa8474655c44de1a82e660cf6.dir
       size: 412615
       nfiles: 12
     - path: pyproject.toml
@@ -173,8 +198,8 @@ stages:
       size: 2657
     - path: src/mlkit
       hash: md5
-      md5: 585883f59c1a90414c75115de087612f.dir
-      size: 615320
+      md5: 4e810eb5464738e030ca83ac48b200ad.dir
+      size: 631240
       nfiles: 76
     - path: use_cases/src/use_cases/energy
       hash: md5
@@ -194,5 +219,5 @@ stages:
     outs:
     - path: data/energy/predictions/forecast.parquet
       hash: md5
-      md5: 9d51d559456b10b05f415c5ccd5fc404
-      size: 11632
+      md5: 3b379880c57a5174ae9e38e67a3ab70e
+      size: 11718
