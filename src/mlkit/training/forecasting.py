@@ -14,12 +14,18 @@ from pandas.tseries.frequencies import to_offset
 from threadpoolctl import threadpool_limits
 
 from mlkit.config.forecasting import ForecastFeatures
-from mlkit.config.schemas import TuningConfig
+from mlkit.config.schemas import ForecastEarlyStoppingConfig, TuningConfig
 from mlkit.config.seeds import resolve_seed
+from mlkit.data.forecast_fourier import add_fourier_features
 from mlkit.evaluation import Timer, evaluate_forecast
 from mlkit.models.catalog import MODEL_CATALOG
 from mlkit.models.factory import create_forecast_model
-from mlkit.training.forecast_tuning import ForecastTuningResult, tune_forecast
+from mlkit.training.forecast_tuning import (
+    ForecastTuningResult,
+    select_forecast_iterations,
+    tune_forecast,
+)
+from mlkit.training.forecast_windows import validation_window_starts
 from mlkit.use_cases.forecasting import ForecastingUseCase
 
 logger = logging.getLogger(__name__)
@@ -39,10 +45,17 @@ class ForecastingTrainingResult:
     min_history: int
     season_length: int
     series_ids: tuple[str, ...]
+    features: ForecastFeatures
     feature_config: dict[str, Any]
     training_seed: int
     model_seed: int
+    fitted_rows: int
+    fitted_start: pd.Timestamp
+    num_validation_windows: int
+    validation_step_size: int
+    refit_every: int | None
     tuning: ForecastTuningResult | None = None
+    early_stopping: dict[str, Any] | None = None
 
 
 def predict_forecast(
@@ -50,9 +63,11 @@ def predict_forecast(
     use_case: ForecastingUseCase,
     history_df: pd.DataFrame,
     *,
+    features: ForecastFeatures,
     min_history: int,
     series_ids: tuple[str, ...],
     fitted_cutoff: pd.Timestamp,
+    future_df: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Predict the configured horizon from explicit, validated observed history.
 
@@ -60,9 +75,11 @@ def predict_forecast(
         model: Fitted forecast model.
         use_case: Forecasting use case.
         history_df: Observed history DataFrame used for prediction.
+        features: Model feature configuration used to fit the model.
         min_history: Required observations per series.
         series_ids: IDs of series to predict.
         fitted_cutoff: Last timestamp used to fit the model.
+        future_df: Future dynamic features for every series and forecast step.
 
     Returns:
         Forecast series combined in a DataFrame, indexed by series and time,
@@ -78,10 +95,39 @@ def predict_forecast(
     ends = history_df.groupby(use_case.series_column)[use_case.time_column].max()
     if ends.nunique() != 1:
         raise ValueError("Forecast history series must share a cutoff.")
+    history_end = ends.iloc[0]
     frequency = pd.Timedelta(to_offset(use_case.frequency).nanos, unit="ns")
-    if ends.iloc[0] < fitted_cutoff or (ends.iloc[0] - fitted_cutoff) % frequency:
+    if history_end < fitted_cutoff or (history_end - fitted_cutoff) % frequency:
         raise ValueError(
             "Forecast history must end on or after the fitted cutoff grid."
+        )
+    if use_case.dynamic_features:
+        if future_df is None:
+            raise ValueError("Future covariates are required for this forecast.")
+        future_df = use_case.validate_future(
+            future_df, series_ids=series_ids, cutoff=history_end
+        )
+    elif future_df is not None:
+        raise ValueError("This forecast does not accept future covariates.")
+
+    if features.fourier:
+        history_df = add_fourier_features(
+            df=history_df, use_case=use_case, features=features
+        )
+        if future_df is None:
+            future_df = pd.MultiIndex.from_product(
+                [
+                    series_ids,
+                    pd.date_range(
+                        start=history_end + frequency,
+                        periods=use_case.horizon,
+                        freq=use_case.frequency,
+                    ),
+                ],
+                names=[use_case.series_column, use_case.time_column],
+            ).to_frame(index=False)
+        future_df = add_fourier_features(
+            df=future_df, use_case=use_case, features=features
         )
 
     # MLForecast refits transforms on new_df; keep the fitted model unchanged.
@@ -89,8 +135,16 @@ def predict_forecast(
     prediction_model.ts = copy(model.ts)
     prediction_model.ts.lag_transforms = deepcopy(model.ts.lag_transforms)
     prediction_model.ts.target_transforms = deepcopy(model.ts.target_transforms)
-    forecasts = prediction_model.predict(h=use_case.horizon, new_df=history_df)
+    forecasts = prediction_model.predict(
+        h=use_case.horizon,
+        new_df=history_df,
+        X_df=future_df,
+    )
     forecasts = forecasts.rename(columns={"forecast": "prediction"})
+    if "prediction" in forecasts and not np.isfinite(forecasts["prediction"]).all():
+        raise ValueError("Forecast model returned non-finite predictions.")
+    if use_case.target_type in ("nonnegative_continuous", "count"):
+        forecasts["prediction"] = forecasts["prediction"].clip(lower=0)
     columns = [use_case.series_column, use_case.time_column, "prediction"]
     if set(forecasts.columns) != set(columns):
         raise ValueError("Forecast model returned unexpected columns.")
@@ -98,7 +152,7 @@ def predict_forecast(
         [
             series_ids,
             pd.date_range(
-                start=ends.iloc[0] + frequency,
+                start=history_end + frequency,
                 periods=use_case.horizon,
                 freq=use_case.frequency,
             ),
@@ -126,6 +180,7 @@ def train_forecast(
     season_length: int,
     features: ForecastFeatures,
     model_params: Mapping[str, Any] | None = None,
+    early_stopping: ForecastEarlyStoppingConfig | None = None,
     random_state: int = 42,
     training_random_state: int | None = None,
     model_random_state: int | None = None,
@@ -145,6 +200,7 @@ def train_forecast(
         season_length: Seasonal period for the baseline and MASE.
         features: Feature and target transform configuration.
         model_params: Model parameters.
+        early_stopping: LightGBM forecast stopping settings.
         random_state: Root seed inherited by unspecified component seeds.
         training_random_state: Optional tuning and SHAP seed.
         model_random_state: Optional estimator seed.
@@ -188,6 +244,8 @@ def train_forecast(
 
     required_history = max(min_history + 1, season_length)
     df = use_case.validate(df, min_history=required_history)
+    if features.fourier:
+        df = add_fourier_features(df=df, use_case=use_case, features=features)
     series_col, time_col, target_col = (
         use_case.series_column,
         use_case.time_column,
@@ -200,11 +258,12 @@ def train_forecast(
     times = pd.DatetimeIndex(grids[0])
     h = use_case.horizon
     step = h if step_size is None else step_size
-    if len(times) < required_history + h + (num_validation_windows - 1) * step:
+    starts = validation_window_starts(len(times), h, num_validation_windows, step)
+    evaluation_start = starts[0]
+    if evaluation_start < required_history:
         raise ValueError(
             "Insufficient history for lag features and evaluation windows."
         )
-
     logger.info(
         "Validated forecast history: %d rows, %d series, from %s to %s; "
         "frequency=%s, horizon=%d, validation windows=%d, step=%d, refit=%s.",
@@ -219,11 +278,13 @@ def train_forecast(
         refit_every,
     )
     tuning_result = None
+    early_stopping_info = None
     effective_params = dict(model_params or {})
+    stopping = early_stopping or ForecastEarlyStoppingConfig()
     if tuning is not None and tuning.enabled:
         if tuning.metric != "mae":
             raise ValueError("Forecast tuning metric must be mae.")
-        first_outer_start = len(times) - h - (num_validation_windows - 1) * step
+        first_outer_start = evaluation_start
         if first_outer_start < required_history + h + (tuning.n_splits - 1) * step:
             raise ValueError("Insufficient history for forecast tuning windows.")
         tuning_df = df.loc[df[time_col] <= times[first_outer_start - 1]]
@@ -234,6 +295,7 @@ def train_forecast(
             model_params=effective_params,
             features=features,
             tuning=tuning,
+            early_stopping=early_stopping,
             random_state=training_seed,
             model_random_state=model_seed,
             n_jobs=n_jobs,
@@ -241,8 +303,41 @@ def train_forecast(
             refit_every=refit_every,
         )
         effective_params.update(tuning_result.best_params)
+        early_stopping_info = tuning_result.early_stopping
     else:
         logger.info("Forecast hyperparameter tuning is disabled.")
+        if model_alias == "lgbm" and stopping.enabled:
+            minimum_history = required_history + h + (stopping.n_windows - 1) * step
+            if evaluation_start < minimum_history:
+                raise ValueError(
+                    "Insufficient history before the first forecast validation "
+                    f"window for {stopping.n_windows} early-stopping windows."
+                )
+            stopping_df = df.loc[df[time_col] <= times[evaluation_start - 1]]
+            selection = select_forecast_iterations(
+                use_case=use_case,
+                df=stopping_df,
+                features=features,
+                model_params=effective_params,
+                stopping=stopping,
+                n_windows=stopping.n_windows,
+                random_state=model_seed,
+                step_size=step,
+            )
+            effective_params["n_estimators"] = selection.best_iteration
+            early_stopping_info = {
+                **stopping.model_dump(),
+                "n_estimators_cap": selection.n_estimators_cap,
+                "best_iteration": selection.best_iteration,
+                "best_score": selection.best_score,
+                "metric": "mae",
+                "n_windows": stopping.n_windows,
+            }
+            logger.info(
+                "Forecast early stopping selected %d of %d iterations.",
+                selection.best_iteration,
+                selection.n_estimators_cap,
+            )
 
     model, config = create_forecast_model(
         use_case,
@@ -272,10 +367,10 @@ def train_forecast(
             static_features=[],
             refit=refit_every if refit_every is not None else False,
         ).rename(columns={"cutoff": "origin", "forecast": "prediction"})
-    starts = [
-        len(times) - h - (num_validation_windows - 1 - window) * step
-        for window in range(num_validation_windows)
-    ]
+    if not np.isfinite(scored["prediction"]).all():
+        raise ValueError("Evaluation returned non-finite predictions.")
+    if use_case.target_type in ("nonnegative_continuous", "count"):
+        scored["prediction"] = scored["prediction"].clip(lower=0)
     expected = pd.MultiIndex.from_tuples(
         [
             (series, times[start - 1], time)
@@ -337,10 +432,10 @@ def train_forecast(
             predictions=scored[label].to_numpy(dtype=float),
             mase_scale=scored["_mase_scale"].to_numpy(dtype=float),
         )
-        metrics[f"validation_{label}_mae"] = evaluation.mae
-        metrics[f"validation_{label}_rmse"] = evaluation.rmse
-        metrics[f"validation_{label}_mean_error"] = evaluation.mean_error
-        metrics[f"validation_{label}_mase"] = evaluation.mase
+        metrics[f"val_{label}_mae"] = evaluation.mae
+        metrics[f"val_{label}_rmse"] = evaluation.rmse
+        metrics[f"val_{label}_mean_error"] = evaluation.mean_error
+        metrics[f"val_{label}_mase"] = evaluation.mase
 
     logger.info("Aggregate forecast and seasonal-naive baseline metrics: %s.", metrics)
     window_metrics = []
@@ -383,8 +478,15 @@ def train_forecast(
         min_history=min_history,
         season_length=season_length,
         series_ids=series_ids,
+        features=features.model_copy(deep=True),
         feature_config=feature_config,
         training_seed=training_seed,
         model_seed=model_seed,
+        fitted_rows=len(df),
+        fitted_start=times[0],
+        num_validation_windows=num_validation_windows,
+        validation_step_size=step,
+        refit_every=refit_every,
         tuning=tuning_result,
+        early_stopping=early_stopping_info,
     )

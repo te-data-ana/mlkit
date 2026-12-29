@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 __all__ = ["main"]
 
-__version__ = "0.7.3"
+__version__ = "0.8.1"
 
 
 def _parse_boolean(value: str) -> bool:
@@ -584,9 +584,6 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--dataset-id", type=int, required=True, help="UCI dataset ID."
     )
     forecast_prepare.add_argument(
-        "--time-format", required=True, help="Format of the source timestamps."
-    )
-    forecast_prepare.add_argument(
         "--snapshot-dir",
         type=Path,
         required=True,
@@ -596,6 +593,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--dataset-name",
         required=True,
         help="Name of the month-partitioned prepared dataset under the data directory.",
+    )
+    forecast_prepare.add_argument(
+        "--max-target-gap",
+        type=int,
+        default=None,
+        help="Forward-fill target gaps up to this many frequency steps.",
     )
 
     forecast_train = subparsers.add_parser(
@@ -613,11 +616,16 @@ def main(argv: Sequence[str] | None = None) -> None:
     forecast_train.add_argument(
         "--manifest",
         type=Path,
-        required=True,
-        help="Output path for the model manifest.",
+        help="Output path for the model manifest. Defaults to "
+        "manifests/{use_case}-{model_alias}-forecast.json under the data directory.",
     )
     forecast_train.add_argument(
         "--metrics", type=Path, help="Optional output path for aggregate metrics JSON."
+    )
+    forecast_train.add_argument(
+        "--future-covariates",
+        type=Path,
+        help="Future covariates for the model example.",
     )
     forecast_train.add_argument(
         "--random_state",
@@ -634,6 +642,27 @@ def main(argv: Sequence[str] | None = None) -> None:
         type=lambda value: "inherit" if value == "inherit" else parse_seed(value),
         help="Estimator seed override, or 'inherit'.",
     )
+
+    forecast_windows = subparsers.add_parser(
+        "forecast-plot-windows",
+        help="Visualize prospective forecast validation windows.",
+    )
+    forecast_windows.add_argument(
+        "--config", type=Path, required=True, help="Forecast config path."
+    )
+    forecast_windows.add_argument(
+        "--dataset-name", required=True, help="Prepared dataset name."
+    )
+    forecast_windows.add_argument("--start", help="Inclusive training range start.")
+    forecast_windows.add_argument("--end", help="Inclusive training range end.")
+    forecast_windows.add_argument("--horizon", type=int, help="Window length.")
+    forecast_windows.add_argument(
+        "--step-size", type=int, help="Distance between origins."
+    )
+    forecast_windows.add_argument(
+        "--num-validation-windows", type=int, help="Number of validation windows."
+    )
+    forecast_windows.add_argument("--series", help="Series ID to plot.")
 
     forecast_predict = subparsers.add_parser(
         "forecast-predict", help="Predict using an exact logged forecast model."
@@ -656,6 +685,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     forecast_predict.add_argument(
         "--output", type=Path, required=True, help="Output Parquet path for forecasts."
     )
+    forecast_predict.add_argument(
+        "--future-covariates", type=Path, help="Future covariates Parquet file."
+    )
 
     args = parser.parse_args(argv)
 
@@ -674,22 +706,58 @@ def main(argv: Sequence[str] | None = None) -> None:
         settings = RuntimeSettings()
 
     if args.command == "forecast-prepare":
+        from .config.schemas import ForecastPreparationConfig
+        from .data.forecast_preparation import get_uci_forecasting_preparation
         from .data.uci import fetch_uci_snapshot, prepare_uci_forecasting_snapshot
         from .use_cases import get_forecasting_use_case
 
         if args.dataset_id < 1:
             forecast_prepare.error("--dataset-id must be a positive integer.")
-        if not args.time_format.strip():
-            forecast_prepare.error("--time-format must be nonempty.")
+        try:
+            preparation_config = ForecastPreparationConfig(
+                max_target_gap=args.max_target_gap
+            )
+        except ValueError as exc:
+            forecast_prepare.error(f"Invalid --max-target-gap: {exc}")
         use_case = get_forecasting_use_case(args.use_case)
+        preparation = get_uci_forecasting_preparation(args.use_case)
 
-        fetch_uci_snapshot(dataset_id=args.dataset_id, snapshot_dir=args.snapshot_dir)
+        fetch_uci_snapshot(
+            dataset_id=args.dataset_id,
+            snapshot_dir=args.snapshot_dir,
+            include_other=preparation.include_other,
+        )
         prepare_uci_forecasting_snapshot(
             snapshot_dir=args.snapshot_dir,
             dataset_name=args.dataset_name,
             use_case=use_case,
-            time_format=args.time_format,
+            preparation=preparation,
+            max_target_gap=preparation_config.max_target_gap,
         )
+        return
+
+    if args.command == "forecast-plot-windows":
+        from .forecast_windows import (
+            format_window_report,
+            plot_forecast_windows_job,
+            show_validation_windows,
+        )
+
+        result = plot_forecast_windows_job(
+            config_path=args.config,
+            dataset_name=args.dataset_name,
+            start=args.start,
+            end=args.end,
+            horizon=args.horizon,
+            step_size=args.step_size,
+            num_validation_windows=args.num_validation_windows,
+            series=args.series,
+            settings=settings,
+        )
+        print(format_window_report(result))
+        show_validation_windows(result)
+        if result.issues:
+            raise SystemExit(1)
         return
 
     if args.command == "forecast-train":
@@ -703,6 +771,11 @@ def main(argv: Sequence[str] | None = None) -> None:
             random_state=args.random_state,
             training_random_state=args.training_random_state,
             model_random_state=args.model_random_state,
+            **(
+                {"future_covariates": args.future_covariates}
+                if args.future_covariates is not None
+                else {}
+            ),
         )
         return
 
@@ -716,6 +789,11 @@ def main(argv: Sequence[str] | None = None) -> None:
             output_path=args.output,
             start=args.start,
             end=args.end,
+            **(
+                {"future_covariates": args.future_covariates}
+                if args.future_covariates is not None
+                else {}
+            ),
         )
         return
 

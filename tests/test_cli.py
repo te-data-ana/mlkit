@@ -147,6 +147,44 @@ def test_forecast_cli_dispatch(
 
 
 @pytest.mark.unit
+def test_forecast_cli_dispatches_dynamic_inputs(monkeypatch) -> None:
+    import mlkit
+
+    callback = Mock()
+    monkeypatch.setattr(
+        importlib.import_module("mlkit.train"), "train_forecasting_job", callback
+    )
+    mlkit.main(
+        [
+            "forecast-train",
+            "--config",
+            "config.yaml",
+            "--dataset-name",
+            "prepared",
+            "--manifest",
+            "manifest.json",
+            "--future-covariates",
+            "weather.parquet",
+        ]
+    )
+    assert callback.call_args.kwargs["future_covariates"] == Path("weather.parquet")
+
+
+@pytest.mark.unit
+def test_forecast_train_cli_allows_default_manifest(monkeypatch) -> None:
+    import mlkit
+
+    callback = Mock()
+    monkeypatch.setattr(
+        importlib.import_module("mlkit.train"), "train_forecasting_job", callback
+    )
+    mlkit.main(
+        ["forecast-train", "--config", "config.yaml", "--dataset-name", "prepared"]
+    )
+    assert callback.call_args.kwargs["manifest_path"] is None
+
+
+@pytest.mark.unit
 @pytest.mark.parametrize(
     "flag", ["--random_state", "--training_random_state", "--model_random_state"]
 )
@@ -171,17 +209,27 @@ def test_forecast_cli_rejects_invalid_seeds(flag: str) -> None:
 
 
 @pytest.mark.unit
-def test_forecast_prepare_cli_dispatch(monkeypatch, forecast_case) -> None:
+@pytest.mark.parametrize("max_target_gap", [None, 12])
+def test_forecast_prepare_cli_dispatch(
+    monkeypatch, forecast_case, max_target_gap
+) -> None:
     import mlkit
+    import mlkit.data.forecast_preparation
     import mlkit.data.uci
     import mlkit.use_cases
 
     fetch = Mock()
     prepare = Mock()
+    preparation = Mock(include_other=("Other",))
     monkeypatch.setattr(mlkit.data.uci, "fetch_uci_snapshot", fetch)
     monkeypatch.setattr(mlkit.data.uci, "prepare_uci_forecasting_snapshot", prepare)
     monkeypatch.setattr(
         mlkit.use_cases, "get_forecasting_use_case", lambda name: forecast_case
+    )
+    monkeypatch.setattr(
+        mlkit.data.forecast_preparation,
+        "get_uci_forecasting_preparation",
+        lambda name: preparation,
     )
     mlkit.main(
         [
@@ -190,20 +238,26 @@ def test_forecast_prepare_cli_dispatch(monkeypatch, forecast_case) -> None:
             "sample",
             "--dataset-id",
             "123",
-            "--time-format",
-            "%Y-%m-%d %H:%M",
             "--snapshot-dir",
             "raw",
             "--dataset-name",
             "prepared",
+            *(
+                ["--max-target-gap", str(max_target_gap)]
+                if max_target_gap is not None
+                else []
+            ),
         ]
     )
-    fetch.assert_called_once_with(dataset_id=123, snapshot_dir=Path("raw"))
+    fetch.assert_called_once_with(
+        dataset_id=123, snapshot_dir=Path("raw"), include_other=("Other",)
+    )
     prepare.assert_called_once_with(
         snapshot_dir=Path("raw"),
         dataset_name="prepared",
         use_case=forecast_case,
-        time_format="%Y-%m-%d %H:%M",
+        preparation=preparation,
+        max_target_gap=max_target_gap,
     )
 
 
@@ -211,11 +265,12 @@ def test_forecast_prepare_cli_dispatch(monkeypatch, forecast_case) -> None:
 @pytest.mark.parametrize(
     "arguments",
     [
-        ["--use-case", "sample", "--time-format", "%Y"],
-        ["--dataset-id", "123", "--time-format", "%Y"],
-        ["--use-case", "sample", "--dataset-id", "123"],
-        ["--use-case", "sample", "--dataset-id", "0", "--time-format", "%Y"],
-        ["--use-case", "sample", "--dataset-id", "123", "--time-format", " "],
+        ["--use-case", "sample"],
+        ["--dataset-id", "123"],
+        ["--use-case", "sample", "--dataset-id", "0"],
+        ["--use-case", "sample", "--dataset-id", "1", "--max-target-gap", "0"],
+        ["--use-case", "sample", "--dataset-id", "1", "--max-target-gap", "-1"],
+        ["--use-case", "sample", "--dataset-id", "1", "--max-target-gap", "invalid"],
     ],
 )
 def test_forecast_prepare_rejects_invalid_arguments(arguments: list[str]) -> None:

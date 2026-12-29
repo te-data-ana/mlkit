@@ -11,12 +11,14 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import TypeAdapter
 
+from mlkit.config.forecasting import ForecastFeatures, FourierSpec
 from mlkit.use_cases import (
     ClassTargetValues,
     ContinuousTargetValues,
     ForecastingUseCase,
     UseCase,
 )
+from mlkit.use_cases.forecasting import ForecastTargetType
 
 if TYPE_CHECKING:
     from mlflow.models.model import ModelInfo
@@ -248,6 +250,9 @@ class ManifestForecast:
     min_history: int
     series_ids: tuple[str, ...]
     cutoff: str
+    dynamic_features: tuple[str, ...] = ()
+    target_type: ForecastTargetType = "continuous"
+    fourier: tuple[FourierSpec, ...] = ()
 
     @classmethod
     def from_use_case(
@@ -257,8 +262,20 @@ class ManifestForecast:
         min_history: int,
         series_ids: tuple[str, ...],
         cutoff: str,
+        features: ForecastFeatures | None = None,
     ) -> ManifestForecast:
-        """Snapshot a forecasting use case and its fitted series and cutoff."""
+        """Snapshot a forecasting use case and its fitted feature configuration."""
+        if features is None:
+            features = ForecastFeatures()
+        if set(features.fourier_feature_columns).intersection(
+            (
+                use_case.series_column,
+                use_case.time_column,
+                use_case.target_column,
+                *use_case.dynamic_feature_columns,
+            )
+        ):
+            raise ValueError("Fourier feature names collide with input columns.")
         snapshot = cls(
             task="forecasting",
             series_column=use_case.series_column,
@@ -269,6 +286,9 @@ class ManifestForecast:
             min_history=min_history,
             series_ids=series_ids,
             cutoff=cutoff,
+            dynamic_features=use_case.dynamic_feature_columns,
+            target_type=use_case.target_type,
+            fourier=tuple(features.fourier),
         )
         return cls._from_dict(snapshot.to_dict(), use_case_name=use_case.name)
 
@@ -276,7 +296,7 @@ class ManifestForecast:
         """Return the snapshot with JSON-compatible sequences."""
         if not isinstance(self.series_ids, tuple):
             raise TypeError("Forecast manifest sequences must be tuples.")
-        return {
+        result = {
             "task": self.task,
             "series_column": self.series_column,
             "time_column": self.time_column,
@@ -286,13 +306,22 @@ class ManifestForecast:
             "min_history": self.min_history,
             "series_ids": list(self.series_ids),
             "cutoff": self.cutoff,
+            "target_type": self.target_type,
         }
+        if self.dynamic_features:
+            result["dynamic_features"] = list(self.dynamic_features)
+        if self.fourier:
+            result["fourier"] = [
+                {"season_length": spec.season_length, "k": spec.k}
+                for spec in self.fourier
+            ]
+        return result
 
     @classmethod
     def _from_dict(
         cls, prediction: dict[str, Any], *, use_case_name: str
     ) -> ManifestForecast:
-        if set(prediction) != {
+        required = {
             "task",
             "series_column",
             "time_column",
@@ -302,13 +331,46 @@ class ManifestForecast:
             "min_history",
             "series_ids",
             "cutoff",
+            "target_type",
+        }
+        if not required <= set(prediction) or set(prediction) - required - {
+            "dynamic_features",
+            "fourier",
         }:
             raise ValueError("Forecast manifest has invalid prediction fields.")
         if prediction["task"] != "forecasting":
             raise ValueError("Forecast manifest has an invalid task.")
+        if "dynamic_features" in prediction and not isinstance(
+            prediction["dynamic_features"], list
+        ):
+            raise TypeError("Forecast manifest dynamic features must be a list.")
+        dynamic_features = prediction.get("dynamic_features", [])
+        if (
+            any(
+                not isinstance(name, str) or not name.strip()
+                for name in dynamic_features
+            )
+            or len(set(dynamic_features)) != len(dynamic_features)
+            or set(dynamic_features).intersection(
+                {
+                    prediction["series_column"],
+                    prediction["time_column"],
+                    prediction["target_column"],
+                }
+            )
+        ):
+            raise ValueError("Forecast manifest has invalid dynamic features.")
         frequency = prediction["frequency"]
         if not isinstance(frequency, str):
             raise TypeError("Forecast manifest frequency must be a string.")
+        fourier_data = prediction.get("fourier", [])
+        if not isinstance(fourier_data, list) or any(
+            not isinstance(spec, dict) or set(spec) != {"season_length", "k"}
+            for spec in fourier_data
+        ):
+            raise ValueError("Forecast manifest has invalid Fourier specifications.")
+        fourier = tuple(FourierSpec(**spec) for spec in fourier_data)
+        features = ForecastFeatures(fourier=list(fourier))
         use_case = ForecastingUseCase(
             name=use_case_name,
             description=None,
@@ -317,7 +379,17 @@ class ManifestForecast:
             target_column=prediction["target_column"],
             horizon=prediction["horizon"],
             frequency=frequency,
+            target_type=prediction["target_type"],
         )
+        if set(features.fourier_feature_columns).intersection(
+            (
+                prediction["series_column"],
+                prediction["time_column"],
+                prediction["target_column"],
+                *dynamic_features,
+            )
+        ):
+            raise ValueError("Forecast manifest Fourier features collide with inputs.")
         min_history = prediction["min_history"]
         if type(min_history) is not int or min_history < 1:
             raise ValueError(
@@ -352,6 +424,9 @@ class ManifestForecast:
             min_history=min_history,
             series_ids=tuple(series_ids),
             cutoff=cutoff,
+            dynamic_features=tuple(dynamic_features),
+            target_type=use_case.target_type,
+            fourier=tuple(features.fourier),
         )
 
 

@@ -6,29 +6,32 @@ seeds:
   training: inherit
   model: inherit
 
-preparation:
-  time_format: "%m/%d/%Y %H:%M"
-
 model:
   model_alias: lgbm
   model_params:
-    n_estimators: 100
+    n_estimators: 2000
     verbosity: -1
+  early_stopping:
+    enabled: true
+    n_windows: 2
+    eval_every: 10
+    early_stopping_evals: 2
+    early_stopping_pct: 0.01
 
 training:
-  n_jobs: 8
+  n_jobs: 16
   start: "2017-01-01"
-  end: "2017-12-30"
+  end: "2017-12-23 23:50:00"
 
 tuning:
   enabled: true
-  n_trials: 64
+  n_trials: 128
   n_splits: 4
   metric: mae
 
 prediction:
   start: "2017-12-01"
-  end: "2017-12-30"
+  end: "2017-12-23 23:50:00"
 
 registration:
   enabled: false
@@ -36,12 +39,17 @@ registration:
 forecast:
   min_history: 2016
   season_length: 144
-  num_validation_windows: 3
-  step_size: 144
+  num_validation_windows: 12
+  step_size: 2736
   refit_every: 1
   features:
     lags: [1, 6, 144, 288, 1008]
     date_features: [hour, dayofweek]
+    fourier:
+      - season_length: 144
+        k: 3
+      - season_length: 1008
+        k: 3
     lag_transforms:
       RollingMean:
         - lags: [1, 144]

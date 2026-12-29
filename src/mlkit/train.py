@@ -452,12 +452,13 @@ def run_training_job(
 def train_forecasting_job(
     config_path: Path,
     dataset_name: str,
-    manifest_path: Path,
+    manifest_path: Path | None = None,
     *,
     metrics_path: Path | None = None,
     random_state: int | None = None,
     training_random_state: int | Literal["inherit"] | None = None,
     model_random_state: int | Literal["inherit"] | None = None,
+    future_covariates: Path | None = None,
 ) -> ForecastingTrainingResult:
     """Train and log a forecast using a strict dedicated YAML configuration.
 
@@ -465,11 +466,13 @@ def train_forecasting_job(
         config_path: Path to YAML config; ``training.start`` and ``training.end``
             optionally limit the data read.
         dataset_name: Name of the month-partitioned prepared dataset.
-        manifest_path: Path to manifest file.
+        manifest_path: Optional manifest output path. Defaults to the data
+            directory's manifests folder using the use case and model alias.
         metrics_path: Optional output path for aggregate evaluation metrics.
         random_state: Optional root seed overriding the configuration.
         training_random_state: Tuning and SHAP seed override or ``inherit``.
         model_random_state: Estimator seed override or ``inherit``.
+        future_covariates: Future covariates for the logged model input example.
 
     Returns:
         Fitted forecast and evaluation result.
@@ -495,6 +498,21 @@ def train_forecasting_job(
             config.seeds.model if model_random_state is None else model_random_state
         )
         use_case = get_forecasting_use_case(name=config.use_case)
+        if manifest_path is None:
+            if any(
+                separator in value
+                for value in (use_case.name, config.model.model_alias)
+                for separator in ("/", "\\")
+            ):
+                raise ValueError(
+                    "Forecast use case name and model alias cannot contain path "
+                    "separators when using the default manifest path."
+                )
+            manifest_path = (
+                settings.data_dir
+                / "manifests"
+                / f"{use_case.name}-{config.model.model_alias}-forecast.json"
+            )
         logger.info(
             "Loaded forecast configuration '%s': use case '%s', dataset '%s', "
             "model '%s', tuning %s, registration %s.",
@@ -521,6 +539,7 @@ def train_forecasting_job(
             season_length=config.forecast.season_length,
             features=config.forecast.features,
             model_params=config.model.model_params,
+            early_stopping=config.model.early_stopping,
             random_state=root_seed,
             training_random_state=None if training_seed == "inherit" else training_seed,
             model_random_state=None if model_seed == "inherit" else model_seed,
@@ -564,6 +583,9 @@ def train_forecasting_job(
             manifest_path=manifest_path,
             register_model=config.registration.enabled,
             provenance=provenance,
+            future_example=pd.read_parquet(future_covariates)
+            if future_covariates
+            else None,
         )
         logger.info(
             "Forecast logged to MLflow and manifest published to '%s'.", manifest_path

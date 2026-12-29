@@ -17,7 +17,13 @@ from mlflow.models import ModelSignature, infer_signature
 from sklearn.base import BaseEstimator
 from utilsforecast.plotting import plot_series
 
+from mlkit.data.forecast_fourier import add_fourier_features
 from mlkit.evaluation import BeeswarmPlot, shap_beeswarm_regressor
+from mlkit.tracking.forecast_model_card import (
+    ForecastModelCardContext,
+    build_forecast_model_card,
+    forecast_training_facts,
+)
 from mlkit.tracking.manifest import (
     ForecastingManifest,
     LoggedModelReference,
@@ -174,6 +180,10 @@ def _forecast_shap_inputs(
     fit_history = history_df.loc[
         history_df[use_case.time_column] <= result.cutoff
     ].copy()
+    if result.features.fourier:
+        fit_history = add_fourier_features(
+            df=fit_history, use_case=use_case, features=result.features
+        )
     preprocessing_model = copy(result.model)
     preprocessing_model.ts = copy(result.model.ts)
     preprocessing_model.ts.lag_transforms = deepcopy(result.model.ts.lag_transforms)
@@ -187,7 +197,11 @@ def _forecast_shap_inputs(
         target_col=use_case.target_column,
         static_features=[],
     )
-    feature_names = list(result.model.ts.features)
+    feature_names = [
+        *use_case.dynamic_feature_columns,
+        *result.features.fourier_feature_columns,
+        *result.model.ts.features,
+    ]
     if not feature_names or len(set(feature_names)) != len(feature_names):
         raise ValueError("Forecast model must have unique generated features.")
     if not set(feature_names).issubset(generated.columns):
@@ -281,6 +295,7 @@ class ForecastPythonModel(mlflow.pyfunc.PythonModel):
     ) -> None:
         self.use_case = use_case
         self.model = result.model
+        self.features = result.features
         self.min_history = result.min_history
         self.series_ids = result.series_ids
         self.fitted_cutoff = result.cutoff
@@ -294,13 +309,24 @@ class ForecastPythonModel(mlflow.pyfunc.PythonModel):
         """Return predictions from observed historical targets."""
         if params:
             raise ValueError("Forecast model does not accept prediction parameters.")
+        future_df = None
+        if self.use_case.dynamic_features:
+            target = self.use_case.target_column
+            if target not in model_input.columns:
+                raise ValueError("Forecast model input must include the target column.")
+            future_df = model_input.loc[model_input[target].isna()].drop(
+                columns=[target]
+            )
+            model_input = model_input.loc[model_input[target].notna()]
         return predict_forecast(
             model=self.model,
             use_case=self.use_case,
+            features=self.features,
             history_df=model_input,
             min_history=self.min_history,
             series_ids=self.series_ids,
             fitted_cutoff=self.fitted_cutoff,
+            future_df=future_df,
         )
 
 
@@ -315,6 +341,7 @@ def log_forecast(
     manifest_path: Path,
     register_model: bool = False,
     provenance: dict[str, Any] | None = None,
+    future_example: pd.DataFrame | None = None,
 ) -> None:
     """Log the complete forecast, evaluation and immutable model identity.
     Uses MLflow to track artifacts and metrics.
@@ -329,18 +356,21 @@ def log_forecast(
         manifest_path: Path to manifest file.
         register_model: Whether to register the model.
         provenance: Data provenance info.
+        future_example: Future dynamic features for the logged input example.
     """
     training = ManifestForecast.from_use_case(
         use_case=use_case,
         min_history=result.min_history,
         series_ids=result.series_ids,
         cutoff=result.cutoff.isoformat(),
+        features=result.features,
     )
     fitted_contract = ManifestForecast.from_use_case(
         use_case=result.use_case,
         min_history=result.min_history,
         series_ids=result.series_ids,
         cutoff=result.cutoff.isoformat(),
+        features=result.features,
     )
     if result.use_case.name != use_case.name or fitted_contract != training:
         raise ValueError("Forecast result does not match the use case contract.")
@@ -348,6 +378,15 @@ def log_forecast(
     example_df = history_df.loc[
         history_df[use_case.time_column] <= result.cutoff
     ].copy()
+    if use_case.dynamic_features:
+        if future_example is None:
+            raise ValueError(
+                "Future covariates are required for the model input example."
+            )
+        future_example = use_case.validate_future(
+            future_example, series_ids=result.series_ids, cutoff=result.cutoff
+        )
+        example_df = pd.concat([example_df, future_example], ignore_index=True)
     output_df = model.predict(context=None, model_input=example_df)
 
     contract = {
@@ -409,6 +448,11 @@ def log_forecast(
             mlflow.log_dict(
                 dictionary=asdict(result.tuning), artifact_file="forecast/tuning.json"
             )
+        if result.early_stopping is not None:
+            mlflow.log_dict(
+                dictionary=result.early_stopping,
+                artifact_file="forecast/early_stopping.json",
+            )
         if provenance is not None:
             mlflow.log_dict(
                 dictionary=provenance,
@@ -432,26 +476,61 @@ def log_forecast(
         )
 
         model_name = f"{use_case.name}-forecast-model"
+        registry = ModelRegistry() if register_model else None
         version = (
-            ModelRegistry().register_model(
+            registry.register_model(
                 model_info=model_info,
                 model_name=model_name,
             )
-            if register_model
+            if registry is not None
             else None
         )
+        try:
+            model_version = int(version.version) if version is not None else None
+            facts = forecast_training_facts(
+                ForecastModelCardContext(
+                    result=result,
+                    run_id=tracker.run_id,
+                    run_name=tracker.run_name,
+                    run_start=tracker.run_start,
+                    model_uri=model_info.model_uri,
+                    model_name=model_name,
+                    model_version=model_version,
+                    dataset_name=provenance.get("dataset_name")
+                    if provenance is not None
+                    else None,
+                )
+            )
+            card = build_forecast_model_card(facts)
+            mlflow.log_dict(facts, artifact_file="documentation/training_facts.json")
+            mlflow.log_text(card, artifact_file="documentation/model_card.md")
+            if registry is not None and model_version is not None:
+                registry.update_model_description(
+                    model_name=model_name,
+                    model_version=model_version,
+                    description=card,
+                )
 
-        manifest = ForecastingManifest(
-            run=ManifestRun(run_id=tracker.run_id),
-            model=ManifestModel(
-                use_case=use_case.name,
-                model_name=model_name,
-                model_version=int(version.version) if version is not None else None,
-                model_reference=LoggedModelReference.from_model_info(model_info),
-            ),
-            training=training,
-        )
-        tracker.stage_manifest(
-            text=manifest.serialize(),
-            path=manifest_path,
-        )
+            manifest = ForecastingManifest(
+                run=ManifestRun(run_id=tracker.run_id),
+                model=ManifestModel(
+                    use_case=use_case.name,
+                    model_name=model_name,
+                    model_version=model_version,
+                    model_reference=LoggedModelReference.from_model_info(model_info),
+                ),
+                training=training,
+            )
+            tracker.stage_manifest(
+                text=manifest.serialize(),
+                path=manifest_path,
+            )
+        except Exception:
+            if version is not None:
+                logger.exception(
+                    "Forecast run failed after registering model '%s' version %s; "
+                    "the registered version is not rolled back.",
+                    model_name,
+                    version.version,
+                )
+            raise

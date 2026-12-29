@@ -2,6 +2,8 @@
 
 from mlkit.use_cases import ForecastingUseCase
 
+from .schema import PowerConsumptionDynamicFeatures
+
 POWER_CONS_USE_CASE = ForecastingUseCase(
     name="power_cons",
     description="Forecast ten-minute power consumption for three distribution zones.",
@@ -9,5 +11,6 @@ POWER_CONS_USE_CASE = ForecastingUseCase(
     time_column="date_time",
     target_column="power",
     frequency="10min",
-    horizon=144,
+    horizon=1008,
+    dynamic_features=PowerConsumptionDynamicFeatures,
 )

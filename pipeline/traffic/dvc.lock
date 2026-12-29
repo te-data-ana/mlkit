@@ -1,0 +1,275 @@
+schema: '2.0'
+stages:
+  prepare:
+    cmd: uv run --extra datasets mlkit forecast-prepare --use-case traffic
+      --dataset-id 492 --snapshot-dir data/traffic/raw/uci --dataset-name
+      traffic/prepared --max-target-gap 12
+    deps:
+    - path: pyproject.toml
+      hash: md5
+      md5: 3e645aadee92d05b02d0cdf6bace1bed
+      size: 2657
+    - path: src/mlkit
+      hash: md5
+      md5: 4e810eb5464738e030ca83ac48b200ad.dir
+      size: 631240
+      nfiles: 76
+    - path: use_cases/pyproject.toml
+      hash: md5
+      md5: bbd41e8df2c608a62d5936c1a5637e6c
+      size: 1613
+    - path: use_cases/src/use_cases/traffic
+      hash: md5
+      md5: 7733bab9d094c2d6771123388ae5e53d.dir
+      size: 1322
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 597e33d040154d28ca0476dd5d22d010
+      size: 411219
+    params:
+      pipeline/traffic/params.yaml:
+        dataset_id: 492
+        preparation.max_target_gap: 12
+        use_case: traffic
+    outs:
+    - path: data/traffic/prepared
+      hash: md5
+      md5: 427aee1e08fce781f5a7f83a99bdc630.dir
+      size: 1077458
+      nfiles: 63
+    - path: data/traffic/prepared.audit.json
+      hash: md5
+      md5: 883ea39fee11838a96b18773fe1ae821
+      size: 2500
+    - path: data/traffic/raw/uci
+      hash: md5
+      md5: ffc2858799c0264a2e5e1c7800fee5ac.dir
+      size: 562974
+      nfiles: 4
+  train:
+    cmd: uv run mlkit forecast-train --config pipeline/traffic/params.yaml
+      --dataset-name traffic/prepared --future-covariates
+      data/traffic/future_weather.parquet --manifest
+      data/traffic/manifests/traffic-lgbm-forecast.json --metrics
+      data/traffic/metrics/forecast.json
+    deps:
+    - path: data/traffic/future_weather.parquet
+      hash: md5
+      md5: 57c29b30220f92c82133b31684107db9
+      size: 5422
+    - path: data/traffic/prepared
+      hash: md5
+      md5: 427aee1e08fce781f5a7f83a99bdc630.dir
+      size: 1077458
+      nfiles: 63
+    - path: data/traffic/prepared.audit.json
+      hash: md5
+      md5: 883ea39fee11838a96b18773fe1ae821
+      size: 2500
+    - path: pyproject.toml
+      hash: md5
+      md5: 3e645aadee92d05b02d0cdf6bace1bed
+      size: 2657
+    - path: src/mlkit
+      hash: md5
+      md5: 4e810eb5464738e030ca83ac48b200ad.dir
+      size: 631240
+      nfiles: 76
+    - path: use_cases/src/use_cases/traffic
+      hash: md5
+      md5: 7733bab9d094c2d6771123388ae5e53d.dir
+      size: 1322
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 597e33d040154d28ca0476dd5d22d010
+      size: 411219
+    params:
+      pipeline/traffic/params.yaml:
+        forecast:
+          min_history: 8904
+          season_length: 168
+          num_validation_windows: 12
+          step_size: 768
+          refit_every: 1
+          features:
+            lags:
+            - 1
+            - 2
+            - 23
+            - 24
+            - 168
+            - 8736
+            date_features:
+            - hour
+            - dayofweek
+            - week
+            - month
+            fourier:
+            - season_length: 24
+              k: 3
+            - season_length: 168
+              k: 3
+            lag_transforms:
+              RollingMean:
+              - lags:
+                - 1
+                grid:
+                  window_size:
+                  - 2
+                  - 3
+                  - 24
+                  - 168
+              - lags:
+                - 24
+                grid:
+                  window_size:
+                  - 2
+                  - 24
+              - lags:
+                - 48
+                grid:
+                  window_size:
+                  - 2
+                  - 24
+              - lags:
+                - 168
+                grid:
+                  window_size:
+                  - 2
+                  - 24
+              SeasonalRollingMean:
+              - lags:
+                - 1
+                params:
+                  season_length: 168
+                  window_size: 4
+            target_transforms:
+            - name: Differences
+              params:
+                differences:
+                - 168
+            - name: LocalStandardScaler
+        model:
+          model_alias: lgbm
+          model_params:
+            n_estimators: 2000
+            verbosity: -1
+          early_stopping:
+            enabled: true
+            n_windows: 2
+            eval_every: 10
+            early_stopping_evals: 2
+            early_stopping_pct: 0.01
+        random_state: 42
+        registration:
+          enabled: false
+        seeds.model: inherit
+        seeds.training: inherit
+        training:
+          n_jobs: 16
+          start: '2015-10-27 08:00:00'
+          end: '2018-07-30 23:00:00'
+        tuning:
+          enabled: true
+          n_trials: 128
+          n_splits: 4
+          metric: mae
+        use_case: traffic
+    outs:
+    - path: data/traffic/manifests/
+      hash: md5
+      md5: 0c20203f7f6dd425bd96a166d1442bc1.dir
+      size: 806
+      nfiles: 1
+    - path: data/traffic/metrics/forecast.json
+      hash: md5
+      md5: 9a654bdfc29c1f917b13f7f786c0e9eb
+      size: 273
+  predict:
+    cmd: uv run mlkit forecast-predict --use-case traffic --dataset-name
+      traffic/prepared --start '2016-08-01' --end '2018-07-30'
+      --future-covariates data/traffic/future_weather.parquet --manifest
+      data/traffic/manifests/traffic-lgbm-forecast.json --output
+      data/traffic/predictions/forecast.parquet
+    deps:
+    - path: data/traffic/future_weather.parquet
+      hash: md5
+      md5: 57c29b30220f92c82133b31684107db9
+      size: 5422
+    - path: data/traffic/manifests/traffic-lgbm-forecast.json
+      hash: md5
+      md5: b4acfdc69f510e2e2fa6476315a7e8c6
+      size: 806
+    - path: data/traffic/prepared
+      hash: md5
+      md5: 427aee1e08fce781f5a7f83a99bdc630.dir
+      size: 1077458
+      nfiles: 63
+    - path: pyproject.toml
+      hash: md5
+      md5: 3e645aadee92d05b02d0cdf6bace1bed
+      size: 2657
+    - path: src/mlkit
+      hash: md5
+      md5: 4e810eb5464738e030ca83ac48b200ad.dir
+      size: 631240
+      nfiles: 76
+    - path: use_cases/src/use_cases/traffic
+      hash: md5
+      md5: 7733bab9d094c2d6771123388ae5e53d.dir
+      size: 1322
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 597e33d040154d28ca0476dd5d22d010
+      size: 411219
+    params:
+      pipeline/traffic/params.yaml:
+        prediction:
+          start: '2016-08-01'
+          end: '2018-07-30'
+        use_case: traffic
+    outs:
+    - path: data/traffic/predictions/forecast.parquet
+      hash: md5
+      md5: 13c946b0122479eed2072b1eb9ad6658
+      size: 5443
+  oracle:
+    cmd: uv run python -m mlkit.data.forecast_oracle --use-case traffic
+      --dataset-name traffic/prepared --future
+      data/traffic/future_weather.parquet --cutoff '2018-07-30 23:00:00'
+    deps:
+    - path: data/traffic/prepared
+      hash: md5
+      md5: 427aee1e08fce781f5a7f83a99bdc630.dir
+      size: 1077458
+      nfiles: 63
+    - path: pyproject.toml
+      hash: md5
+      md5: 3e645aadee92d05b02d0cdf6bace1bed
+      size: 2657
+    - path: src/mlkit
+      hash: md5
+      md5: 4e810eb5464738e030ca83ac48b200ad.dir
+      size: 631240
+      nfiles: 76
+    - path: use_cases/src/use_cases/traffic
+      hash: md5
+      md5: 7733bab9d094c2d6771123388ae5e53d.dir
+      size: 1322
+      nfiles: 3
+    - path: uv.lock
+      hash: md5
+      md5: 597e33d040154d28ca0476dd5d22d010
+      size: 411219
+    params:
+      pipeline/traffic/params.yaml:
+        training.end: '2018-07-30 23:00:00'
+        use_case: traffic
+    outs:
+    - path: data/traffic/future_weather.parquet
+      hash: md5
+      md5: 57c29b30220f92c82133b31684107db9
+      size: 5422

@@ -26,16 +26,19 @@ pipeline command when needed.
 
 | Case | Task | Data and split | Directory | Parameters | Training | Monitoring |
 | --- | --- | --- | --- | --- | --- | --- |
+| [Bike demand](b_demand/README.md) | Forecasting hourly rentals | UCI 560, rolling windows | [`b_demand/`](b_demand/) | [`params.yaml`](b_demand/params.yaml) | [`dvc.yaml`](b_demand/dvc.yaml) | Not available |
 | [Bikerent](bikerent/README.md) | Regression hourly rentals | UCI 275, temporal | [`bikerent/`](bikerent/) | [`params.yaml`](bikerent/params.yaml) | [`dvc.yaml`](bikerent/dvc.yaml) | [`monitoring/dvc.yaml`](bikerent/monitoring/dvc.yaml) |
 | [Churn](churn/README.md) | Binary customer churn | Supplied CSVs, synthetic dates, temporal | [`churn/`](churn/) | [`params.yaml`](churn/params.yaml) | [`dvc.yaml`](churn/dvc.yaml) | [`monitoring/dvc.yaml`](churn/monitoring/dvc.yaml) |
 | [Concrete](concrete/README.md) | Regression strength | UCI 165, random | [`concrete/`](concrete/) | [`params.yaml`](concrete/params.yaml) | [`dvc.yaml`](concrete/dvc.yaml) | [`monitoring/dvc.yaml`](concrete/monitoring/dvc.yaml) |
 | [Diabetes](diabetes/README.md) | Binary health indicator | UCI 891, stratified random | [`diabetes/`](diabetes/) | [`params.yaml`](diabetes/params.yaml) | [`dvc.yaml`](diabetes/dvc.yaml) | [`monitoring/dvc.yaml`](diabetes/monitoring/dvc.yaml) |
+| [Energy](energy/README.md) | Forecasting | UCI 851, rolling windows | [`energy/`](energy/) | [`params.yaml`](energy/params.yaml) | [`dvc.yaml`](energy/dvc.yaml) | Not available |
 | [IoT network](iot_network/README.md) | 12-class traffic | UCI 942, stratified random | [`iot_network/`](iot_network/) | [`params.yaml`](iot_network/params.yaml) | [`dvc.yaml`](iot_network/dvc.yaml) | [`monitoring/dvc.yaml`](iot_network/monitoring/dvc.yaml) |
 | [Mushroom](mushroom/README.md) | Binary edibility label | UCI 848, stratified random | [`mushroom/`](mushroom/) | [`params.yaml`](mushroom/params.yaml) | [`dvc.yaml`](mushroom/dvc.yaml) | [`monitoring/dvc.yaml`](mushroom/monitoring/dvc.yaml) |
 | [News popularity](news_pop/README.md) | Regression shares | UCI 332, random | [`news_pop/`](news_pop/) | [`params.yaml`](news_pop/params.yaml) | [`dvc.yaml`](news_pop/dvc.yaml) | [`monitoring/dvc.yaml`](news_pop/monitoring/dvc.yaml) |
 | [Parkinson's](parkinsons/README.md) | Regression total UPDRS | UCI 189, subject-group random | [`parkinsons/`](parkinsons/) | [`params.yaml`](parkinsons/params.yaml) | [`dvc.yaml`](parkinsons/dvc.yaml) | [`monitoring/dvc.yaml`](parkinsons/monitoring/dvc.yaml) |
 | [Phishing](phishing/README.md) | Binary URL classification | UCI 967, stratified random | [`phishing/`](phishing/) | [`params.yaml`](phishing/params.yaml) | [`dvc.yaml`](phishing/dvc.yaml) | [`monitoring/dvc.yaml`](phishing/monitoring/dvc.yaml) |
 | [Power consumption](power_cons/README.md) | Forecasting | UCI 849, rolling windows | [`power_cons/`](power_cons/) | [`params.yaml`](power_cons/params.yaml) | [`dvc.yaml`](power_cons/dvc.yaml) | Not available |
+| [Traffic](traffic/README.md) | Forecasting | UCI 492, rolling windows | [`traffic/`](traffic/) | [`params.yaml`](traffic/params.yaml) | [`dvc.yaml`](traffic/dvc.yaml) | Not available |
 | [Productivity](productivity/README.md) | Regression team productivity | UCI 597, temporal | [`productivity/`](productivity/) | [`params.yaml`](productivity/params.yaml) | [`dvc.yaml`](productivity/dvc.yaml) | [`monitoring/dvc.yaml`](productivity/monitoring/dvc.yaml) |
 | [Students](students/README.md) | Three-class academic outcome | UCI 697, stratified random | [`students/`](students/) | [`params.yaml`](students/params.yaml) | [`dvc.yaml`](students/dvc.yaml) | [`monitoring/dvc.yaml`](students/monitoring/dvc.yaml) |
 | [Wine quality](winequal/README.md) | Regression quality score | UCI 186, random | [`winequal/`](winequal/) | [`params.yaml`](winequal/params.yaml) | [`dvc.yaml`](winequal/dvc.yaml) | [`monitoring/dvc.yaml`](winequal/monitoring/dvc.yaml) |

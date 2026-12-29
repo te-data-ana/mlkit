@@ -6,21 +6,10 @@ from typing import Annotated, Any, Literal
 
 import pandas as pd
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError, create_model
-from pydantic_core import PydanticCustomError
 from sklearn.base import BaseEstimator
 
 from mlkit.models import IdentityFeatureBuilder
-
-
-def _offset_validation_error(exc: ValidationError, start: int) -> ValidationError:
-    """Translate chunk-local error locations to DataFrame row positions."""
-    errors = exc.errors(include_url=False)
-    for error in errors:
-        error["loc"] = (error["loc"][0] + start, *error["loc"][1:])
-        error["type"] = PydanticCustomError(
-            error["type"], error["msg"], error.get("ctx")
-        )
-    return ValidationError.from_exception_data(exc.title, errors)
+from mlkit.use_cases._validation import normalized_chunks, validate_records
 
 
 @dataclass(frozen=True)
@@ -206,8 +195,7 @@ class UseCase:
             return df.loc[:, input_columns].reindex(columns=columns).copy()
 
         chunks = []
-        for start in range(0, len(df), 10_000):
-            chunk = df.iloc[start : start + 10_000].loc[:, input_columns]
+        for start, chunk in normalized_chunks(df.loc[:, input_columns]):
             chunks.append(
                 self._validate_chunk(
                     chunk, start, columns, feature_adapter, metadata_adapter
@@ -244,21 +232,17 @@ class UseCase:
         metadata_adapter: TypeAdapter[list[BaseModel]],
     ) -> pd.DataFrame:
         """Validate one chunk and reconstruct it with its original index."""
-        normalized = chunk.astype(object).where(chunk.notna(), None)
-        records = normalized.to_dict("records")
+        records = chunk.to_dict("records")
         feature_columns = [
             name for name in self.feature_columns if name in chunk.columns
         ]
         feature_records = (
-            normalized[feature_columns].to_dict("records")
+            chunk[feature_columns].to_dict("records")
             if feature_columns
             else [{} for _ in records]
         )
-        try:
-            features = feature_adapter.validate_python(feature_records)
-            metadata = metadata_adapter.validate_python(records)
-        except ValidationError as exc:
-            raise _offset_validation_error(exc, start) from exc
+        features = validate_records(feature_adapter, feature_records, start)
+        metadata = validate_records(metadata_adapter, records, start)
 
         return pd.DataFrame(
             [

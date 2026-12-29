@@ -1,0 +1,79 @@
+use_case: traffic
+dataset_id: 492
+random_state: 42
+
+seeds:
+  training: inherit
+  model: inherit
+
+model:
+  model_alias: lgbm
+  model_params:
+    n_estimators: 2000
+    verbosity: -1
+  early_stopping:
+    enabled: true
+    n_windows: 2
+    eval_every: 10
+    early_stopping_evals: 2
+    early_stopping_pct: 0.01
+
+preparation:
+  max_target_gap: 12
+
+training:
+  n_jobs: 16
+  start: "2015-10-27 08:00:00"
+  end: "2018-07-30 23:00:00"
+
+tuning:
+  enabled: true
+  n_trials: 128
+  n_splits: 4
+  metric: mae
+
+prediction:
+  start: "2016-08-01"
+  end: "2018-07-30"
+
+registration:
+  enabled: false
+
+forecast:
+  min_history: 8904
+  season_length: 168
+  num_validation_windows: 12
+  step_size: 768
+  refit_every: 1
+  features:
+    lags: [1, 2, 23, 24, 168, 8736]
+    date_features: [hour, dayofweek, week, month]
+    fourier:
+      - season_length: 24
+        k: 3
+      - season_length: 168
+        k: 3
+    lag_transforms:
+      RollingMean:
+        - lags: [1]
+          grid:
+            window_size: [2, 3, 24, 168]
+        - lags: [24]
+          grid:
+            window_size: [2, 24]
+        - lags: [48]
+          grid:
+            window_size: [2, 24]
+        - lags: [168]
+          grid:
+            window_size: [2, 24]
+      SeasonalRollingMean:
+        - lags: [1]
+          params:
+            season_length: 168
+            window_size: 4
+    target_transforms:
+      - name: Differences
+        params:
+          differences: [168]
+      - name: LocalStandardScaler

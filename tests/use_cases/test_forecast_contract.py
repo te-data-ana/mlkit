@@ -1,11 +1,212 @@
 """Tests for forecast contracts and discovery."""
 
+from dataclasses import replace
 from types import SimpleNamespace
+from typing import Annotated, Any
 
 import pandas as pd
 import pytest
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 from mlkit.use_cases import ForecastingUseCase, registry
+from mlkit.use_cases.forecasting import ForecastTargetType
+
+
+class WeatherFeatures(BaseModel):
+    temperature: float
+    clouds: Annotated[float, Field(ge=0, le=100)]
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_unavailable_weather(cls, values: Any) -> Any:
+        if values.get("clouds") == 13:
+            raise ValueError("unavailable weather")
+        return values
+
+    @field_validator("clouds")
+    @classmethod
+    def reject_invalid_clouds(cls, value: float) -> float:
+        if value == 19:
+            raise ValueError("invalid cloud value")
+        return value
+
+    @model_validator(mode="after")
+    def validate_combination(self) -> "WeatherFeatures":
+        if self.temperature > self.clouds:
+            raise ValueError("invalid weather combination")
+        return self
+
+
+@pytest.mark.unit
+def test_dynamic_schema_validates_history_and_future(
+    forecast_case: ForecastingUseCase, history_df: pd.DataFrame
+) -> None:
+    case = replace(forecast_case, dynamic_features=WeatherFeatures)
+    history = history_df.loc[history_df.zone.eq("a")].assign(
+        temperature=10.0, clouds=20.0
+    )
+    assert case.dynamic_feature_columns == ("temperature", "clouds")
+    assert case.validate(history)["clouds"].eq(20).all()
+    cutoff = history.time.max()
+    future = pd.DataFrame(
+        {
+            "zone": "a",
+            "time": pd.date_range(
+                cutoff + pd.Timedelta("10min"), periods=6, freq="10min"
+            ),
+            "temperature": 10.0,
+            "clouds": 20.0,
+        }
+    )
+    assert len(case.validate_future(future, series_ids=("a",), cutoff=cutoff)) == 6
+    with pytest.raises(ValidationError, match="less than or equal to 100"):
+        case.validate(history.assign(clouds=101))
+    with pytest.raises(ValidationError, match="less than or equal to 100"):
+        case.validate_future(
+            future.assign(clouds=101), series_ids=("a",), cutoff=cutoff
+        )
+    with pytest.raises(ValidationError, match="invalid weather combination"):
+        case.validate(history.assign(temperature=30))
+
+
+@pytest.mark.unit
+def test_partial_dynamic_validation_preserves_missing_and_reports_other_errors(
+    forecast_case: ForecastingUseCase,
+) -> None:
+    case = replace(forecast_case, dynamic_features=WeatherFeatures)
+    frame = pd.DataFrame({"temperature": [None], "clouds": [20.0]})
+    pd.testing.assert_frame_equal(
+        case.validate_dynamic_features(frame, allow_missing=True), frame
+    )
+    with pytest.raises(ValidationError) as exc:
+        case.validate_dynamic_features(frame.assign(clouds=101.0), allow_missing=True)
+    assert [error["loc"] for error in exc.value.errors()] == [(0, "clouds")]
+    with pytest.raises(ValidationError, match="unavailable weather"):
+        case.validate_dynamic_features(frame.assign(clouds=13.0), allow_missing=True)
+    with pytest.raises(ValidationError, match="invalid cloud value"):
+        case.validate_dynamic_features(frame.assign(clouds=19.0), allow_missing=True)
+
+
+@pytest.mark.unit
+def test_partial_validation_preserves_before_model_field_errors(
+    forecast_case: ForecastingUseCase,
+) -> None:
+    class Schema(BaseModel):
+        temperature: float
+
+        @model_validator(mode="before")
+        @classmethod
+        def check_input(cls, values: Any) -> Any:
+            if values["temperature"] is None:
+                raise ValidationError.from_exception_data(
+                    "Schema",
+                    [
+                        {
+                            "type": "value_error",
+                            "loc": ("temperature",),
+                            "input": None,
+                            "ctx": {
+                                "error": ValueError("model rejected missing value")
+                            },
+                        }
+                    ],
+                )
+            return values
+
+    case = replace(forecast_case, dynamic_features=Schema)
+    with pytest.raises(ValidationError, match="model rejected missing value"):
+        case.validate_dynamic_features(
+            pd.DataFrame({"temperature": [None]}), allow_missing=True
+        )
+
+
+@pytest.mark.unit
+def test_dynamic_schema_error_reports_original_chunk_position(
+    forecast_case: ForecastingUseCase,
+) -> None:
+    case = replace(forecast_case, dynamic_features=WeatherFeatures)
+    frame = pd.DataFrame({"temperature": [10.0] * 10_001, "clouds": [20.0] * 10_001})
+    frame.loc[10_000, "clouds"] = 101.0
+    with pytest.raises(ValidationError) as exc:
+        case.validate_dynamic_features(frame, allow_missing=True)
+    assert exc.value.errors()[0]["loc"] == (10_000, "clouds")
+
+
+@pytest.mark.unit
+def test_invalid_dynamic_feature_schema(forecast_case: ForecastingUseCase) -> None:
+    class NonNumeric(BaseModel):
+        weather: str
+
+    class Collision(BaseModel):
+        target: float
+
+    class OptionalField(BaseModel):
+        weather: float = 1.0
+
+    class SerializationAlias(BaseModel):
+        weather: float = Field(serialization_alias="wx")
+
+    for schema in (NonNumeric, Collision, OptionalField, SerializationAlias, BaseModel):
+        with pytest.raises(ValueError):
+            replace(forecast_case, dynamic_features=schema)
+    with pytest.raises(TypeError):
+        replace(forecast_case, dynamic_features=("weather",))
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("target_type", "value", "valid"),
+    [
+        ("continuous", -1.5, True),
+        ("continuous", 0.0, True),
+        ("nonnegative_continuous", -1.0, False),
+        ("nonnegative_continuous", 0.5, True),
+        ("count", -1, False),
+        ("count", 0, True),
+        ("count", 1.0, True),
+        ("count", 1.5, False),
+    ],
+)
+def test_target_type_validates_observed_values(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    target_type: ForecastTargetType,
+    value: float,
+    valid: bool,
+) -> None:
+    case = replace(forecast_case, target_type=target_type)
+    history = history_df.assign(target=value)
+    if valid:
+        assert case.validate(history)["target"].eq(value).all()
+    else:
+        with pytest.raises(ValueError):
+            case.validate(history)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("target_type", ["invalid", "", None, 1, True])
+def test_invalid_target_type(
+    forecast_case: ForecastingUseCase, target_type: object
+) -> None:
+    with pytest.raises((TypeError, ValueError), match="target"):
+        replace(forecast_case, target_type=target_type)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "target_type", ["continuous", "nonnegative_continuous", "count"]
+)
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_target_types_reject_nonfinite_history(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    target_type: ForecastTargetType,
+    value: float,
+) -> None:
+    with pytest.raises(ValueError):
+        replace(forecast_case, target_type=target_type).validate(
+            history_df.assign(target=value)
+        )
 
 
 @pytest.mark.unit

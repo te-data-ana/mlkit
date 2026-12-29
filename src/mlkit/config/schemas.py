@@ -8,6 +8,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
     StrictInt,
     field_validator,
     model_validator,
@@ -35,12 +36,28 @@ class TuningConfig:
             raise ValueError("tuning.metric must be roc_auc, pr_auc or mae.")
 
 
+class ForecastEarlyStoppingConfig(BaseModel):
+    """Controls LightGBM iteration selection for forecast training."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    enabled: StrictBool = True
+    n_windows: PositiveInt = 2
+    eval_every: PositiveInt = 10
+    early_stopping_evals: PositiveInt = 2
+    early_stopping_pct: float = Field(
+        default=0.01, ge=0, allow_inf_nan=False, strict=True
+    )
+
+
 class ForecastModelConfig(BaseModel):
     """Forecast estimator configuration."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     model_alias: str = Field(min_length=1)
     model_params: dict[str, Any] = Field(default_factory=dict)
+    early_stopping: ForecastEarlyStoppingConfig = Field(
+        default_factory=ForecastEarlyStoppingConfig
+    )
 
     @field_validator("model_params")
     @classmethod
@@ -127,10 +144,10 @@ class ForecastRegistrationConfig(BaseModel):
 
 
 class ForecastPreparationConfig(BaseModel):
-    """Optional UCI forecast preparation settings."""
+    """Optional forecast snapshot preparation settings."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
-    time_format: str = Field(min_length=1, pattern=r"\S")
+    max_target_gap: PositiveInt | None = None
 
 
 class ForecastSettings(BaseModel):
@@ -157,10 +174,12 @@ class ForecastConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     use_case: str = Field(min_length=1)
     dataset_id: PositiveInt | None = None
-    preparation: ForecastPreparationConfig | None = None
     random_state: StrictInt = 42
     seeds: ForecastSeedOverrides = Field(default_factory=ForecastSeedOverrides)
     model: ForecastModelConfig
+    preparation: ForecastPreparationConfig = Field(
+        default_factory=ForecastPreparationConfig
+    )
     training: ForecastTrainingConfig = Field(default_factory=ForecastTrainingConfig)
     prediction: ForecastWindowConfig = Field(default_factory=ForecastWindowConfig)
     registration: ForecastRegistrationConfig = Field(
