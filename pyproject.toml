@@ -1,6 +1,6 @@
 [project]
 name = "mlkit"
-version = "0.8.1"
+version = "0.9.0"
 description = "Personal ML engineering and MLOps toolkit for building reusable machine learning solutions and continuously evolving production-grade practices."
 readme = "README.md"
 license = "MIT"
@@ -38,7 +38,7 @@ datasets = [
 ]
 
 [project.scripts]
-mlkit = "mlkit:main"
+mlkit = "mlkit.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.12.10,<0.14.0"]

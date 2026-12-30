@@ -8,6 +8,7 @@ import pytest
 from pydantic import BaseModel
 from sklearn.linear_model import LogisticRegression
 
+from mlkit.forecasting import model_loader as forecast_loader
 from mlkit.serving import model_loader
 from mlkit.tracking.manifest import (
     ForecastingManifest,
@@ -336,9 +337,9 @@ def forecast_loader_setup(
             "prediction": manifest.to_dict()["prediction"],
         }
     }
-    monkeypatch.setattr(model_loader.mlflow, "MlflowClient", lambda: client)
+    monkeypatch.setattr(forecast_loader.mlflow, "MlflowClient", lambda: client)
     monkeypatch.setattr(
-        model_loader.mlflow.pyfunc, "load_model", Mock(return_value=model)
+        forecast_loader.mlflow.pyfunc, "load_model", Mock(return_value=model)
     )
     return manifest, client, model
 
@@ -354,7 +355,7 @@ def test_load_forecast_checks_use_case_contract(
         weather: float
 
     with pytest.raises(ValueError, match="use case"):
-        model_loader.load_forecast_model(
+        forecast_loader.load_forecast_model(
             use_case=replace(forecast_case, name="different"), manifest=manifest
         )
     changed_fields = [
@@ -368,12 +369,12 @@ def test_load_forecast_checks_use_case_contract(
     ]
     for field, value in changed_fields:
         with pytest.raises(ValueError, match="use case contract"):
-            model_loader.load_forecast_model(
+            forecast_loader.load_forecast_model(
                 use_case=replace(forecast_case, **{field: value}), manifest=manifest
             )
     client.get_logged_model.assert_not_called()
     assert (
-        model_loader.load_forecast_model(
+        forecast_loader.load_forecast_model(
             use_case=replace(forecast_case, description="New description"),
             manifest=manifest,
         )
@@ -390,25 +391,25 @@ def test_load_forecast_rejects_mismatched_metadata_or_run(
     manifest, _, model = forecast_loader_setup
     altered_training = replace(manifest.training, horizon=forecast_case.horizon + 1)
     with pytest.raises(ValueError, match="model prediction contract"):
-        model_loader.load_forecast_model(
+        forecast_loader.load_forecast_model(
             use_case=replace(forecast_case, horizon=altered_training.horizon),
             manifest=replace(manifest, training=altered_training),
         )
     with pytest.raises(ValueError, match="model prediction contract"):
-        model_loader.load_forecast_model(
+        forecast_loader.load_forecast_model(
             use_case=replace(forecast_case, target_type="count"),
             manifest=replace(
                 manifest, training=replace(manifest.training, target_type="count")
             ),
         )
     with pytest.raises(ValueError, match="logged model run"):
-        model_loader.load_forecast_model(
+        forecast_loader.load_forecast_model(
             use_case=forecast_case,
             manifest=replace(manifest, run=replace(manifest.run, run_id="different")),
         )
     model.metadata.metadata = None
     with pytest.raises(ValueError, match="model prediction contract"):
-        model_loader.load_forecast_model(use_case=forecast_case, manifest=manifest)
+        forecast_loader.load_forecast_model(use_case=forecast_case, manifest=manifest)
 
 
 @pytest.mark.unit
@@ -422,7 +423,7 @@ def test_load_forecast_validates_registered_model_identity(
         run_id="run", source="models:/id", model_id="id"
     )
     assert (
-        model_loader.load_forecast_model(use_case=forecast_case, manifest=manifest)
+        forecast_loader.load_forecast_model(use_case=forecast_case, manifest=manifest)
         is model
     )
     client.get_model_version.assert_called_once_with(
@@ -430,4 +431,4 @@ def test_load_forecast_validates_registered_model_identity(
     )
     client.get_model_version.return_value.source = "models:/other"
     with pytest.raises(ValueError, match="Registered forecast model"):
-        model_loader.load_forecast_model(use_case=forecast_case, manifest=manifest)
+        forecast_loader.load_forecast_model(use_case=forecast_case, manifest=manifest)

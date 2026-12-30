@@ -14,9 +14,9 @@ from mlkit.config.schemas import (
     TargetTransformConfig,
     TrainingConfig,
     TrainingSeedOverrides,
-    TuningConfig,
 )
 from mlkit.config.seeds import validate_seed
+from mlkit.config.tuning import TuningConfig
 
 
 def _section(raw: dict[str, Any], name: str) -> dict[str, Any]:

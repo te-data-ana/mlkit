@@ -1,4 +1,4 @@
-"""Read prepared forecasting history from a partitioned Parquet dataset."""
+"""Read forecasting history from shared partitioned Parquet storage."""
 
 import pandas as pd
 

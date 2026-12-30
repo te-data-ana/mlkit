@@ -19,8 +19,8 @@ from mlkit.config.schemas import (
     ModelConfig,
     TargetTransformConfig,
     TrainingConfig,
-    TuningConfig,
 )
+from mlkit.config.tuning import TuningConfig
 from mlkit.evaluation import permutation_feature_importance, shap_beeswarm
 from mlkit.models import IdentityFeatureBuilder, build_model_pipeline
 from mlkit.training import early_stopping

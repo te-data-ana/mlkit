@@ -5,21 +5,21 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from joblib import effective_n_jobs, parallel_backend
+from joblib import effective_n_jobs
 from matplotlib.figure import Figure
 from sklearn.base import BaseEstimator
 from sklearn.calibration import CalibratedClassifierCV
 from threadpoolctl import threadpool_limits
 
-from mlkit.config.schemas import TrainingConfig
-from mlkit.evaluation import (
-    Timer,
-    evaluate_model,
-    permutation_feature_importance,
+from mlkit._evaluation import Timer
+from mlkit.classification.calibration import (
+    fit_calibrated_classifier,
     reliability_diagram,
-    select_f1_threshold,
-    validate_and_align_probabilities,
 )
+from mlkit.classification.probabilities import validate_and_align_probabilities
+from mlkit.classification.threshold import select_f1_threshold
+from mlkit.config.schemas import TrainingConfig
+from mlkit.evaluation import evaluate_model, permutation_feature_importance
 from mlkit.evaluation.feature_importance import FeatureImportance
 from mlkit.models import (
     MODEL_CATALOG,
@@ -101,11 +101,15 @@ def fit_estimator(
     splits = make_cv_splits(
         use_case=use_case, df=train_df, n_splits=n_splits, random_state=random_state
     )
-    calibrated = CalibratedClassifierCV(
-        estimator=estimator, method=method, cv=splits, ensemble=True, n_jobs=n_jobs
+    return fit_calibrated_classifier(
+        estimator=estimator,
+        features=X_train,
+        targets=y_train,
+        method=method,
+        cv=splits,
+        n_jobs=n_jobs,
+        fit_params=fit_params,
     )
-    with parallel_backend("loky", inner_max_num_threads=1):
-        return calibrated.fit(X_train, y_train, **fit_params)
 
 
 @dataclass

@@ -13,22 +13,24 @@ from mlforecast import MLForecast
 from pandas.tseries.frequencies import to_offset
 from threadpoolctl import threadpool_limits
 
+from mlkit._evaluation import Timer
 from mlkit.config.forecasting import ForecastFeatures
-from mlkit.config.schemas import ForecastEarlyStoppingConfig, TuningConfig
 from mlkit.config.seeds import resolve_seed
-from mlkit.data.forecast_fourier import add_fourier_features
-from mlkit.evaluation import Timer, evaluate_forecast
-from mlkit.models.catalog import MODEL_CATALOG
-from mlkit.models.factory import create_forecast_model
-from mlkit.training.forecast_tuning import (
+from mlkit.config.tuning import TuningConfig
+from mlkit.forecasting.config import ForecastEarlyStoppingConfig
+from mlkit.forecasting.features import add_fourier_features
+from mlkit.forecasting.metrics import evaluate_forecast
+from mlkit.forecasting.model import create_forecast_model
+from mlkit.forecasting.tuning import (
     ForecastTuningResult,
     select_forecast_iterations,
     tune_forecast,
 )
-from mlkit.training.forecast_windows import validation_window_starts
+from mlkit.forecasting.windows import validation_window_starts
+from mlkit.models.catalog import MODEL_CATALOG
 from mlkit.use_cases.forecasting import ForecastingUseCase
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("mlkit.training.forecasting")
 
 
 @dataclass

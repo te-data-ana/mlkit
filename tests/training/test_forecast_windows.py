@@ -7,7 +7,7 @@ from mlforecast import MLForecast
 from sklearn.linear_model import LinearRegression
 
 from mlkit.config.forecasting import ForecastFeatures
-from mlkit.training.forecast_windows import feature_history, validation_window_starts
+from mlkit.forecasting.windows import feature_history, validation_window_starts
 
 
 @pytest.mark.unit

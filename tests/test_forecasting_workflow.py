@@ -1,6 +1,8 @@
 """Offline forecasting training and batch prediction integration."""
 
 import logging
+import subprocess
+import sys
 from dataclasses import asdict, replace
 from pathlib import Path
 
@@ -10,13 +12,36 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from mlkit.batch_predict import predict_forecasting_job
-from mlkit.config.schemas import ForecastConfig
 from mlkit.data.storage import write_parquet_dataset
-from mlkit.serving import load_forecast_model
+from mlkit.forecasting.config import ForecastConfig
+from mlkit.forecasting.jobs import batch as forecast_batch
+from mlkit.forecasting.jobs import training as forecast_training
+from mlkit.forecasting.jobs.batch import predict_forecasting_job
+from mlkit.forecasting.jobs.training import train_forecasting_job
+from mlkit.forecasting.model_loader import load_forecast_model
 from mlkit.tracking.manifest import ForecastingManifest
-from mlkit.train import train_forecasting_job
 from mlkit.use_cases import ForecastingUseCase
+
+
+@pytest.mark.unit
+def test_job_imports_keep_forecast_training_out_of_tabular_and_batch_jobs() -> None:
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import sys\n"
+                "import mlkit.batch_predict\n"
+                "import mlkit.train\n"
+                "assert 'mlkit.forecasting.jobs.batch' not in sys.modules\n"
+                "assert 'mlkit.forecasting.model_loader' not in sys.modules\n"
+                "import mlkit.forecasting.jobs.batch\n"
+                "assert 'mlkit.forecasting.jobs.training' not in sys.modules\n"
+                "assert 'mlkit.forecasting.tracking' not in sys.modules\n"
+            ),
+        ],
+        check=True,
+    )
 
 
 @pytest.mark.unit
@@ -46,7 +71,8 @@ def test_default_forecast_manifest_rejects_path_separators(
 ) -> None:
     monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
     monkeypatch.setattr(
-        "mlkit.train.get_forecasting_use_case",
+        forecast_training,
+        "get_forecasting_use_case",
         lambda name: replace(forecast_case, name=name),
     )
     config = tmp_path / "config.yaml"
@@ -98,12 +124,12 @@ def test_forecast_job_seed_precedence(
     monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
     monkeypatch.setattr(
-        "mlkit.train.get_forecasting_use_case", lambda name: forecast_case
+        forecast_training, "get_forecasting_use_case", lambda name: forecast_case
     )
     monkeypatch.setattr(
-        "mlkit.train.read_forecast_history", lambda **kwargs: history_df
+        forecast_training, "read_forecast_history", lambda **kwargs: history_df
     )
-    monkeypatch.setattr("mlkit.train.log_forecast", lambda **kwargs: None)
+    monkeypatch.setattr(forecast_training, "log_forecast", lambda **kwargs: None)
     config = tmp_path / "config.yaml"
     config.write_text(
         yaml.safe_dump(
@@ -139,12 +165,12 @@ def test_forecast_job_passes_lightgbm_stopping_config(
     monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
     monkeypatch.setattr(
-        "mlkit.train.get_forecasting_use_case", lambda name: forecast_case
+        forecast_training, "get_forecasting_use_case", lambda name: forecast_case
     )
     monkeypatch.setattr(
-        "mlkit.train.read_forecast_history", lambda **kwargs: history_df
+        forecast_training, "read_forecast_history", lambda **kwargs: history_df
     )
-    monkeypatch.setattr("mlkit.train.log_forecast", lambda **kwargs: None)
+    monkeypatch.setattr(forecast_training, "log_forecast", lambda **kwargs: None)
     config = tmp_path / "config.yaml"
     config.write_text(
         yaml.safe_dump(
@@ -191,7 +217,7 @@ def test_forecast_job_logs_failure_and_preserves_exception(
     monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
     monkeypatch.setattr(
-        "mlkit.train.get_forecasting_use_case", lambda name: forecast_case
+        forecast_training, "get_forecasting_use_case", lambda name: forecast_case
     )
     failure = ValueError("history unavailable")
 
@@ -200,8 +226,8 @@ def test_forecast_job_logs_failure_and_preserves_exception(
             raise failure
         return history_df
 
-    monkeypatch.setattr("mlkit.train.read_forecast_history", read_history)
-    monkeypatch.setattr("mlkit.train.log_forecast", lambda **kwargs: None)
+    monkeypatch.setattr(forecast_training, "read_forecast_history", read_history)
+    monkeypatch.setattr(forecast_training, "log_forecast", lambda **kwargs: None)
     config = tmp_path / "config.yaml"
     config.write_text(
         yaml.safe_dump(
@@ -246,13 +272,13 @@ def test_tuned_forecast_job_tracks_and_loads_final_model(
     monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
     monkeypatch.setattr(
-        "mlkit.train.get_forecasting_use_case", lambda name: forecast_case
+        forecast_training, "get_forecasting_use_case", lambda name: forecast_case
     )
     monkeypatch.setattr(
-        "mlkit.tracking.forecasting._log_forecast_shap", lambda *args: None
+        "mlkit.forecasting.tracking._log_forecast_shap", lambda *args: None
     )
     monkeypatch.setattr(
-        "mlkit.tracking.forecasting._log_forecast_figures", lambda *args: None
+        "mlkit.forecasting.tracking._log_forecast_figures", lambda *args: None
     )
     config = tmp_path / "config.yaml"
     config.write_text(
@@ -324,10 +350,10 @@ def test_forecast_training_and_batch_prediction(
     monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
     monkeypatch.setattr(
-        "mlkit.train.get_forecasting_use_case", lambda name: forecast_case
+        forecast_training, "get_forecasting_use_case", lambda name: forecast_case
     )
     monkeypatch.setattr(
-        "mlkit.batch_predict.get_forecasting_use_case", lambda name: forecast_case
+        forecast_batch, "get_forecasting_use_case", lambda name: forecast_case
     )
 
     config = tmp_path / "config.yaml"

@@ -7,7 +7,8 @@ import numpy as np
 import pandas as pd
 from pydantic import BaseModel
 
-from mlkit.evaluation import validate_and_align_probabilities
+from mlkit.classification.probabilities import validate_and_align_probabilities
+from mlkit.classification.threshold import classify_probabilities
 from mlkit.serving.model_loader import LoadedModel, ModelMetadata
 
 logger = logging.getLogger(__name__)
@@ -173,11 +174,11 @@ class Predictor:
         return probabilities
 
     def _classes(self, probabilities: np.ndarray) -> np.ndarray:
-        if len(self.use_case.class_labels) == 2:
-            if self.metadata.model_threshold is None:
-                raise ValueError("Binary prediction requires a decision threshold.")
-            return (probabilities[:, 1] >= self.metadata.model_threshold).astype(int)
-        return np.asarray(self.use_case.class_labels)[probabilities.argmax(axis=1)]
+        return classify_probabilities(
+            probabilities=probabilities,
+            classes=self.use_case.class_labels,
+            threshold=self.metadata.model_threshold,
+        )
 
     @staticmethod
     def _timestamp() -> datetime:

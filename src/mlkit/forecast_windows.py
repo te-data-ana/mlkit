@@ -9,10 +9,10 @@ import yaml
 from matplotlib.figure import Figure
 from pandas.tseries.frequencies import to_offset
 
-from mlkit.config.schemas import ForecastConfig
 from mlkit.config.settings import RuntimeSettings
-from mlkit.data.forecasting import read_forecast_history
-from mlkit.training.forecast_windows import (
+from mlkit.forecasting.config import ForecastConfig
+from mlkit.forecasting.data import read_forecast_history
+from mlkit.forecasting.windows import (
     FeatureHistory,
     feature_history,
     validation_window_starts,

@@ -10,8 +10,7 @@ import pandas as pd
 import pytest
 from sklearn.pipeline import Pipeline
 
-import mlkit
-from mlkit import batch_predict, data
+from mlkit import batch_predict, cli, data
 from mlkit.data import storage
 from mlkit.monitoring.core import build_monitoring_report
 from mlkit.serving.model_loader import LoadedModel, ModelMetadata
@@ -46,11 +45,11 @@ def test_batch_predict_cli_reads_csv_and_writes_predictions(
     )
     load_raw_data = Mock(return_value=input_df)
     predict = Mock(return_value=prediction_df)
-    monkeypatch.setattr(mlkit, "ServingSettings", lambda: settings)
+    monkeypatch.setattr(cli, "ServingSettings", lambda: settings)
     monkeypatch.setattr(data, "load_raw_data", load_raw_data)
     monkeypatch.setattr(batch_predict, "run_batch_prediction", predict)
 
-    mlkit.main(
+    cli.main(
         [
             "batch-predict",
             "--input_csv",
@@ -227,12 +226,12 @@ def test_batch_predict_cli_reads_model_manifest(
     manifest = training_manifest_factory()
     predict = Mock(return_value=prediction_df)
 
-    monkeypatch.setattr(mlkit, "ServingSettings", lambda: settings)
+    monkeypatch.setattr(cli, "ServingSettings", lambda: settings)
     monkeypatch.setattr(data, "load_raw_data", Mock(return_value=input_df))
     monkeypatch.setattr(tracking.TrainingManifest, "read", Mock(return_value=manifest))
     monkeypatch.setattr(batch_predict, "run_batch_prediction", predict)
 
-    mlkit.main(
+    cli.main(
         [
             "batch-predict",
             "--input_csv",
@@ -283,12 +282,12 @@ def test_batch_predict_cli_reads_unregistered_model_manifest(
     )
     predict = Mock(return_value=prediction_df)
 
-    monkeypatch.setattr(mlkit, "ServingSettings", lambda: settings)
+    monkeypatch.setattr(cli, "ServingSettings", lambda: settings)
     monkeypatch.setattr(data, "load_raw_data", Mock(return_value=input_df))
     monkeypatch.setattr(tracking.TrainingManifest, "read", Mock(return_value=manifest))
     monkeypatch.setattr(batch_predict, "run_batch_prediction", predict)
 
-    mlkit.main(
+    cli.main(
         [
             "batch-predict",
             "--input_csv",
@@ -349,7 +348,7 @@ def test_batch_predict_cli_reads_and_writes_partitioned_data(
     write_dataset = Mock()
 
     monkeypatch.setattr(
-        mlkit,
+        cli,
         "ServingSettings",
         lambda: SimpleNamespace(
             data_dir=Path("data"),
@@ -361,7 +360,7 @@ def test_batch_predict_cli_reads_and_writes_partitioned_data(
     monkeypatch.setattr(batch_predict, "run_batch_prediction", predict)
     monkeypatch.setattr(storage, "write_parquet_dataset", write_dataset)
 
-    mlkit.main(
+    cli.main(
         [
             "batch-predict",
             "--input_dataset",
@@ -417,11 +416,11 @@ def test_batch_predict_cli_scores_timestamp_free_parquet_with_manifest(
         predicted_probability_0=[0.9, 0.1], predicted_probability_1=[0.1, 0.9]
     )
     predict = Mock(return_value=prediction)
-    monkeypatch.setattr(mlkit, "ServingSettings", lambda: settings)
+    monkeypatch.setattr(cli, "ServingSettings", lambda: settings)
     monkeypatch.setattr(tracking.TrainingManifest, "read", Mock(return_value=manifest))
     monkeypatch.setattr(batch_predict, "run_batch_prediction", predict)
 
-    mlkit.main(
+    cli.main(
         [
             "batch-predict",
             "--use_case",
@@ -460,7 +459,7 @@ def test_batch_predict_cli_writes_opt_in_timestamp_to_unpartitioned_parquet(
     source = pd.DataFrame({"label": [0, 1]})
     source.to_parquet(tmp_path / "input.parquet", index=False)
     prediction_time = datetime(2026, 2, 1, tzinfo=UTC)
-    monkeypatch.setattr(mlkit, "ServingSettings", lambda: settings)
+    monkeypatch.setattr(cli, "ServingSettings", lambda: settings)
     monkeypatch.setattr(batch_predict, "validate_data", lambda df, use_case: df)
     monkeypatch.setattr(
         batch_predict,
@@ -471,7 +470,7 @@ def test_batch_predict_cli_writes_opt_in_timestamp_to_unpartitioned_parquet(
     )
     monkeypatch.setattr(Predictor, "_timestamp", staticmethod(lambda: prediction_time))
 
-    mlkit.main(
+    cli.main(
         [
             "batch-predict",
             "--use_case",
@@ -523,7 +522,7 @@ def test_batch_predict_cli_adds_missing_configured_time_column(
     settings = SimpleNamespace(data_dir=tmp_path)
     pd.DataFrame({"label": [0, 1]}).to_parquet(tmp_path / "input.parquet", index=False)
     prediction_time = datetime(2026, 2, 1, tzinfo=UTC)
-    monkeypatch.setattr(mlkit, "ServingSettings", lambda: settings)
+    monkeypatch.setattr(cli, "ServingSettings", lambda: settings)
     monkeypatch.setattr(batch_predict, "validate_data", lambda df, use_case: df)
     monkeypatch.setattr(
         batch_predict,
@@ -534,7 +533,7 @@ def test_batch_predict_cli_adds_missing_configured_time_column(
     )
     monkeypatch.setattr(Predictor, "_timestamp", staticmethod(lambda: prediction_time))
 
-    mlkit.main(
+    cli.main(
         [
             "batch-predict",
             "--use_case",
@@ -562,11 +561,11 @@ def test_batch_predict_cli_timestamp_override(
     settings = SimpleNamespace(data_dir=tmp_path, api_host="127.0.0.1", api_port=8000)
     source = pd.DataFrame({"timestamp": pd.to_datetime(["2026-01-01"])})
     source.to_parquet(tmp_path / "input.parquet", index=False)
-    monkeypatch.setattr(mlkit, "ServingSettings", lambda: settings)
+    monkeypatch.setattr(cli, "ServingSettings", lambda: settings)
     monkeypatch.setattr(
         batch_predict, "run_batch_prediction", Mock(return_value=source)
     )
-    mlkit.main(
+    cli.main(
         [
             "batch-predict",
             "--use_case",
@@ -587,12 +586,12 @@ def test_batch_predict_cli_rejects_timestamp_free_date_bounds(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(
-        mlkit,
+        cli,
         "ServingSettings",
         lambda: SimpleNamespace(data_dir=tmp_path),
     )
     with pytest.raises(SystemExit) as exc_info:
-        mlkit.main(
+        cli.main(
             [
                 "batch-predict",
                 "--use_case",
@@ -657,7 +656,7 @@ def test_batch_predict_cli_rejects_invalid_arguments(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     with pytest.raises(SystemExit) as exc_info:
-        mlkit.main(["batch-predict", "--use_case", "binary_uc", *arguments])
+        cli.main(["batch-predict", "--use_case", "binary_uc", *arguments])
 
     assert exc_info.value.code == 2
     assert error_message in capsys.readouterr().err

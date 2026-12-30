@@ -1,6 +1,8 @@
 """Focused tests for forecasting validation, evaluation and persistence."""
 
 import logging
+import subprocess
+import sys
 from dataclasses import replace
 from typing import Any
 
@@ -14,17 +16,35 @@ from pydantic import BaseModel
 from utilsforecast.feature_engineering import fourier
 
 from mlkit.config.forecasting import ForecastFeatures, FourierSpec
-from mlkit.config.schemas import ForecastEarlyStoppingConfig, TuningConfig
-from mlkit.data.forecast_fourier import add_fourier_features
-from mlkit.models.factory import create_forecast_model
-from mlkit.training import forecast_tuning
-from mlkit.training.forecasting import predict_forecast, train_forecast
+from mlkit.config.tuning import TuningConfig
+from mlkit.forecasting import tuning as forecast_tuning
+from mlkit.forecasting.config import ForecastEarlyStoppingConfig
+from mlkit.forecasting.features import add_fourier_features
+from mlkit.forecasting.model import create_forecast_model
+from mlkit.forecasting.training import predict_forecast, train_forecast
 from mlkit.use_cases import ForecastingUseCase
 from mlkit.use_cases.forecasting import ForecastTargetType
 
 
 class TemperatureFeatures(BaseModel):
     temperature: float
+
+
+@pytest.mark.unit
+def test_forecast_training_import_does_not_load_tabular_workflow() -> None:
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import sys\n"
+                "import mlkit.forecasting.training\n"
+                "assert 'mlkit.training' not in sys.modules\n"
+                "assert 'mlkit.evaluation' not in sys.modules\n"
+            ),
+        ],
+        check=True,
+    )
 
 
 @pytest.mark.unit
@@ -852,7 +872,7 @@ def test_train_forecast_normalizes_all_cpu_budget_for_features(
     forecast_features: ForecastFeatures,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("mlkit.training.forecasting.effective_n_jobs", lambda _: 3)
+    monkeypatch.setattr("mlkit.forecasting.training.effective_n_jobs", lambda _: 3)
     result = train_forecast(
         use_case=forecast_case,
         df=history_df,
@@ -880,7 +900,7 @@ def test_disabled_tuning_preserves_forecasting_behavior(
     def unexpected_tuning(*args: Any, **kwargs: Any) -> None:
         raise AssertionError("Tuning should not run when disabled.")
 
-    monkeypatch.setattr("mlkit.training.forecasting.tune_forecast", unexpected_tuning)
+    monkeypatch.setattr("mlkit.forecasting.training.tune_forecast", unexpected_tuning)
     result = train_forecast(
         use_case=forecast_case,
         df=history_df,

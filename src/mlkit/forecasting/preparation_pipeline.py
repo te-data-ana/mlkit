@@ -1,6 +1,7 @@
 """Reusable transformations for UCI forecasting snapshots."""
 
 import json
+import logging
 import os
 import tempfile
 from collections.abc import Iterator
@@ -10,12 +11,15 @@ import numpy as np
 import pandas as pd
 from pandas.tseries.frequencies import to_offset
 
-from mlkit.config.schemas import ForecastPreparationConfig
 from mlkit.config.settings import RuntimeSettings
-from mlkit.data.forecast_preparation import UCIForecastingPreparation
 from mlkit.data.ingestion import normalize_strings
 from mlkit.data.storage import write_parquet_dataset
+from mlkit.forecasting.config import ForecastPreparationConfig
+from mlkit.forecasting.preparation import UCIForecastingPreparation
 from mlkit.use_cases import ForecastingUseCase
+
+# Preserve the logger name used by the original UCI entry point.
+logger = logging.getLogger("mlkit.data.uci")
 
 
 def _read_snapshot(
@@ -482,3 +486,43 @@ def write_forecast_snapshot(
             raise
     audit_path = root / f"{dataset_name}.audit.json"
     audit_path.write_text(json.dumps(audit, indent=2) + "\n", encoding="utf-8")
+
+
+def prepare_uci_forecasting_snapshot(
+    snapshot_dir: Path,
+    dataset_name: str,
+    *,
+    use_case: ForecastingUseCase,
+    preparation: UCIForecastingPreparation,
+    max_target_gap: int | None = None,
+    settings: RuntimeSettings | None = None,
+) -> None:
+    """Audit and reshape a UCI snapshot into prepared forecasting history.
+
+    Args:
+        snapshot_dir: Directory with raw snapshot files.
+        dataset_name: Name of the month-partitioned Parquet dataset under the
+            data directory; the audit file is written beside it as
+            ``<dataset_name>.audit.json``.
+        use_case: Forecasting contract for validation.
+        preparation: Source layout and preparation policies.
+        max_target_gap: Maximum target gap length to forward-fill, in steps.
+        settings: Runtime snapshot used to locate the dataset.
+
+    Raises:
+        ValueError: If the snapshot or preparation specification is invalid.
+    """
+    result, audit = prepare_forecast_frame(
+        snapshot_dir=snapshot_dir,
+        use_case=use_case,
+        spec=preparation,
+        max_target_gap=max_target_gap,
+    )
+    write_forecast_snapshot(
+        df=result,
+        audit=audit,
+        dataset_name=dataset_name,
+        use_case=use_case,
+        settings=settings or RuntimeSettings(),
+    )
+    logger.info("Prepared UCI dataset '%s' with %s rows.", dataset_name, len(result))

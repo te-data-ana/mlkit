@@ -1,4 +1,4 @@
-"""History requirements and positions for rolling forecast windows."""
+"""Calculate history requirements and positions for rolling forecast windows."""
 
 from dataclasses import dataclass
 

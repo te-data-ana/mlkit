@@ -144,7 +144,7 @@ Register it under
 `mlkit.uci_forecasting_preparations` with the same name as the forecasting use
 case; see the [power](../use_cases/src/use_cases/power_cons/preparation.py) and
 [traffic](../use_cases/src/use_cases/traffic/preparation.py) specifications for
-examples. Import the class from `mlkit.data.forecast_preparation`.
+examples. Import the class from `mlkit.forecasting.preparation`.
 
 Preparation validates non-missing values, rejects off-grid timestamps and,
 by default, preserves gaps and nulls without imputation. Duplicate timestamps are rejected
@@ -259,7 +259,7 @@ For an evaluation-only perfect-information experiment, extract observed future
 features from a prepared dataset with the shared oracle:
 
 ```bash
-uv run python -m mlkit.data.forecast_oracle \
+uv run python -m mlkit.forecasting.oracle \
   --use-case demand \
   --dataset-name demand/prepared \
   --cutoff '2017-11-30 23:00:00' \
@@ -550,12 +550,23 @@ the dynamic-feature workflow.
 The corresponding code is organized as follows:
 - use case contracts: `mlkit.use_cases.forecasting`
 - use case discovery: `mlkit.use_cases.registry`
-- use case configuration: `mlkit.config.schemas`
-- model construction: `mlkit.models.factory`
-- rolling evaluation and its shared history-based prediction primitive: `mlkit.training.forecasting`
-- forecast-specific MLflow logging: `mlkit.tracking.forecasting`
-- model loading: `mlkit.serving.model_loader`
+- workflow configuration: `mlkit.forecasting.config`
+- feature configuration: `mlkit.config.forecasting`
+- prepared history: `mlkit.forecasting.data`
+- UCI snapshot preparation: `mlkit.forecasting.preparation` (specifications and
+  discovery) and `mlkit.forecasting.preparation_pipeline` (transformation and
+  auditing); generic acquisition remains in `mlkit.data.uci`
+- Fourier features: `mlkit.forecasting.features`
+- evaluation-only oracle covariates: `mlkit.forecasting.oracle`
+- model construction: `mlkit.forecasting.model`, using the shared estimator catalog
+- rolling evaluation and history-based prediction: `mlkit.forecasting.training`
+- tuning, rolling windows, and forecast metrics: `mlkit.forecasting.tuning`,
+  `mlkit.forecasting.windows`, and `mlkit.forecasting.metrics`
+- forecast-specific MLflow logging and model cards: `mlkit.forecasting.tracking`
+  and `mlkit.forecasting.model_card`
+- loading the exact forecast from its manifest: `mlkit.forecasting.model_loader`
+- MLflow pyfunc prediction: `mlkit.forecasting.pyfunc`
 - typed manifest contracts: `mlkit.tracking.manifest`
 - separate job entry points:
-    - `mlkit.train.train_forecasting_job`
-    - `mlkit.batch_predict.predict_forecasting_job`
+    - `mlkit.forecasting.jobs.training.train_forecasting_job`
+    - `mlkit.forecasting.jobs.batch.predict_forecasting_job`

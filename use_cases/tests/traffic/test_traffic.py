@@ -16,12 +16,12 @@ from use_cases.traffic import TRAFFIC_USE_CASE
 from use_cases.traffic.preparation import TRAFFIC_PREPARATION
 
 from mlkit.config.forecasting import ForecastFeatures
-from mlkit.config.schemas import ForecastConfig
 from mlkit.config.settings import RuntimeSettings
-from mlkit.data.forecast_oracle import prepare_oracle_future
-from mlkit.data.uci import prepare_uci_forecasting_snapshot
-from mlkit.tracking.forecasting import _forecast_shap_inputs
-from mlkit.training.forecasting import predict_forecast, train_forecast
+from mlkit.forecasting.config import ForecastConfig
+from mlkit.forecasting.oracle import prepare_oracle_future
+from mlkit.forecasting.preparation_pipeline import prepare_uci_forecasting_snapshot
+from mlkit.forecasting.tracking import _forecast_shap_inputs
+from mlkit.forecasting.training import predict_forecast, train_forecast
 from mlkit.use_cases import get_forecasting_use_case
 
 
@@ -89,7 +89,7 @@ def test_traffic_oracle_stage_cli(
         )
         args = shlex.split(stage.cmd)
     assert args[:4] == ["uv", "run", "python", "-m"]
-    assert args[4] == "mlkit.data.forecast_oracle"
+    assert args[4] == "mlkit.forecasting.oracle"
     assert args[args.index("--use-case") + 1] == "traffic"
     output = tmp_path / "future.parquet"
     args[args.index("--future") + 1] = str(output)
@@ -326,7 +326,7 @@ def test_registration_and_configuration() -> None:
         assert "--dataset-id 492" in stages[prefix + "prepare"].cmd
         assert "--max-target-gap 12" in stages[prefix + "prepare"].cmd
         assert "--future-covariates" in stages[prefix + "predict"].cmd
-        assert "mlkit.data.forecast_oracle" in stages[prefix + "oracle"].cmd
+        assert "mlkit.forecasting.oracle" in stages[prefix + "oracle"].cmd
     dvc = yaml.safe_load((root / "pipeline/traffic/dvc.yaml").read_text())
     assert (
         "preparation.max_target_gap"

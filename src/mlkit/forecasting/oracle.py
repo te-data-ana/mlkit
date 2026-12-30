@@ -8,7 +8,7 @@ import pandas as pd
 from pandas.tseries.frequencies import to_offset
 
 from mlkit.config.settings import RuntimeSettings
-from mlkit.data.forecasting import read_forecast_history
+from mlkit.forecasting.data import read_forecast_history
 from mlkit.use_cases import ForecastingUseCase, get_forecasting_use_case
 
 logger = logging.getLogger(__name__)

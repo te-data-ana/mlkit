@@ -9,11 +9,12 @@ import pandas as pd
 import pytest
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
-import mlkit
+from mlkit import cli
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data import uci
-from mlkit.data.forecast_preparation import UCIForecastingPreparation
 from mlkit.data.uci import fetch_uci_snapshot, prepare_uci_snapshot
+from mlkit.forecasting.preparation import UCIForecastingPreparation
+from mlkit.forecasting.preparation_pipeline import prepare_uci_forecasting_snapshot
 from mlkit.models import IdentityFeatureBuilder
 from mlkit.use_cases import ForecastingUseCase, UseCase
 
@@ -46,7 +47,7 @@ def test_prepare_uci_forecast_broadcasts_dynamic_features(
     pd.DataFrame(
         {"first": [1, 2, 3], "second": [4, 6, 8]}, index=[10, 20, 30]
     ).to_parquet(tmp_path / "targets.parquet")
-    uci.prepare_uci_forecasting_snapshot(
+    prepare_uci_forecasting_snapshot(
         snapshot_dir=tmp_path,
         dataset_name="prepared",
         use_case=replace(forecast_case, dynamic_features=WeatherFeatures),
@@ -66,7 +67,7 @@ def test_prepare_uci_forecast_broadcasts_dynamic_features(
     features["Temperature"] = [-1.0, 2.0, 3.0]
     features.to_parquet(tmp_path / "features.parquet")
     with pytest.raises(ValidationError, match="greater than or equal to 0"):
-        uci.prepare_uci_forecasting_snapshot(
+        prepare_uci_forecasting_snapshot(
             snapshot_dir=tmp_path,
             dataset_name="prepared",
             use_case=replace(forecast_case, dynamic_features=WeatherFeatures),
@@ -88,7 +89,7 @@ def test_prepare_uci_forecast_supports_explicit_time_formats(
         tmp_path / "targets.parquet"
     )
     settings = RuntimeSettings(project_root=tmp_path)
-    uci.prepare_uci_forecasting_snapshot(
+    prepare_uci_forecasting_snapshot(
         snapshot_dir=tmp_path,
         dataset_name="prepared",
         use_case=forecast_case,
@@ -105,7 +106,7 @@ def test_prepare_uci_forecast_supports_explicit_time_formats(
     assert audit["source_rows"] == 3
     assert audit["after"]["series"]["zone_1"]["missing_timestamps"] == 0
     with pytest.raises(ValueError):
-        uci.prepare_uci_forecasting_snapshot(
+        prepare_uci_forecasting_snapshot(
             snapshot_dir=tmp_path,
             dataset_name="prepared",
             use_case=forecast_case,
@@ -132,7 +133,7 @@ def test_prepare_uci_forecast_preserves_gaps(
     pd.DataFrame({"first": [1, 2], "second": [3, 4]}).to_parquet(
         tmp_path / "targets.parquet"
     )
-    uci.prepare_uci_forecasting_snapshot(
+    prepare_uci_forecasting_snapshot(
         snapshot_dir=tmp_path,
         dataset_name="out",
         use_case=forecast_case,
@@ -293,7 +294,7 @@ def test_uci_cli_includes_other_column(
     monkeypatch.setitem(
         sys.modules, "ucimlrepo", SimpleNamespace(fetch_ucirepo=lambda **_: dataset)
     )
-    mlkit.main(
+    cli.main(
         [
             "fetch-and-prepare-uci",
             "--dataset-id",
@@ -676,7 +677,7 @@ def test_uci_cli_fetches_then_prepares_with_mapping(
     )
     snapshot = tmp_path / "snapshot"
     output = tmp_path / "prepared.parquet"
-    mlkit.main(
+    cli.main(
         [
             "fetch-and-prepare-uci",
             "--dataset-id",
@@ -719,7 +720,7 @@ def test_uci_cli_rejects_invalid_mappings(
     fetch = pytest.fail
     monkeypatch.setattr(uci, "fetch_uci_snapshot", fetch)
     with pytest.raises(SystemExit) as exc:
-        mlkit.main(
+        cli.main(
             [
                 "fetch-and-prepare-uci",
                 "--dataset-id",
@@ -764,7 +765,7 @@ def test_uci_cli_resolves_use_case_before_fetch_and_preparation(
         ),
     )
     output = tmp_path / "prepared.parquet"
-    mlkit.main(
+    cli.main(
         [
             "fetch-and-prepare-uci",
             "--dataset-id",
@@ -807,7 +808,7 @@ def test_uci_cli_rejects_unknown_use_case_before_fetch(
 ) -> None:
     monkeypatch.setattr(uci, "fetch_uci_snapshot", pytest.fail)
     with pytest.raises(ValueError, match="Unknown use case"):
-        mlkit.main(
+        cli.main(
             [
                 "fetch-and-prepare-uci",
                 "--dataset-id",
@@ -832,7 +833,7 @@ def test_uci_cli_does_not_prepare_if_fetch_fails(
     monkeypatch.setattr(uci, "fetch_uci_snapshot", fail_fetch)
     monkeypatch.setattr(uci, "prepare_uci_snapshot", pytest.fail)
     with pytest.raises(RuntimeError, match="fetch failed"):
-        mlkit.main(
+        cli.main(
             [
                 "fetch-and-prepare-uci",
                 "--dataset-id",
@@ -855,7 +856,7 @@ def test_uci_cli_propagates_preparation_failure(
     monkeypatch.setattr(uci, "fetch_uci_snapshot", lambda *args: None)
     monkeypatch.setattr(uci, "prepare_uci_snapshot", fail_prepare)
     with pytest.raises(ValueError, match="preparation failed"):
-        mlkit.main(
+        cli.main(
             [
                 "fetch-and-prepare-uci",
                 "--dataset-id",

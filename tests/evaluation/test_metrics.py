@@ -1,21 +1,40 @@
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 
-from mlkit.evaluation import metrics
-from mlkit.evaluation.metrics import (
-    _evaluate_multiclass_model,
-    evaluate_forecast,
-    validate_and_align_probabilities,
-)
+from mlkit import _evaluation
+from mlkit.classification.probabilities import validate_and_align_probabilities
+from mlkit.evaluation.metrics import evaluate_model
+from mlkit.forecasting.metrics import evaluate_forecast
+
+
+@pytest.mark.unit
+def test_task_metrics_are_usable_without_loading_tabular_workflows() -> None:
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import sys\n"
+                "import mlkit.classification.metrics\n"
+                "import mlkit.regression.metrics\n"
+                "assert 'mlkit.training' not in sys.modules\n"
+                "assert 'mlkit.serving' not in sys.modules\n"
+            ),
+        ],
+        check=True,
+    )
 
 
 @pytest.mark.unit
 def test_timer_records_elapsed_duration(monkeypatch: pytest.MonkeyPatch) -> None:
     # Freeze the clock so the context manager's measured duration is deterministic.
     clock = iter([10.0, 10.25])
-    monkeypatch.setattr(metrics, "perf_counter", lambda: next(clock))
+    monkeypatch.setattr(_evaluation, "perf_counter", lambda: next(clock))
 
-    with metrics.Timer() as timer:
+    with _evaluation.Timer() as timer:
         pass
 
     assert timer.duration == pytest.approx(0.25)
@@ -24,7 +43,7 @@ def test_timer_records_elapsed_duration(monkeypatch: pytest.MonkeyPatch) -> None
 @pytest.mark.unit
 def test_evaluate_model_with_perfect_predictions_returns_perfect_metrics() -> None:
     # Use perfectly separated probabilities so every classification metric is 1.0.
-    evaluation = metrics.evaluate_model(
+    evaluation = evaluate_model(
         y_true=np.array([0, 0, 1, 1]),
         predictions=np.array([0.1, 0.4, 0.6, 0.9]),
         task="classification",
@@ -49,7 +68,7 @@ def test_evaluate_model_with_perfect_predictions_returns_perfect_metrics() -> No
 @pytest.mark.unit
 def test_evaluate_model_uses_threshold_for_classification_metrics() -> None:
     # The custom threshold changes probabilities into two positive predictions.
-    evaluation = metrics.evaluate_model(
+    evaluation = evaluate_model(
         y_true=np.array([0, 1, 1, 0]),
         predictions=np.array([0.2, 0.55, 0.8, 0.9]),
         task="classification",
@@ -74,7 +93,7 @@ def test_evaluate_model_uses_threshold_for_classification_metrics() -> None:
 def test_evaluate_model_calibration_error_on_bin_boundaries(
     labels: list[int], probabilities: list[float], bins: int, expected: float
 ) -> None:
-    evaluation = metrics.evaluate_model(
+    evaluation = evaluate_model(
         y_true=labels,
         predictions=probabilities,
         task="classification",
@@ -86,16 +105,14 @@ def test_evaluate_model_calibration_error_on_bin_boundaries(
 
 @pytest.mark.unit
 def test_evaluate_model_regression() -> None:
-    result = metrics.evaluate_model(
+    result = evaluate_model(
         y_true=[1.0, 3.0], predictions=[-1.0, 5.0], task="regression"
     )
     assert result.mae == pytest.approx(2.0)
     assert result.rmse == pytest.approx(np.sqrt(4.0))
     assert result.r2 == pytest.approx(-3.0)
     with pytest.raises(ValueError):
-        metrics.evaluate_model(
-            y_true=[1.0, 1.0], predictions=[0.0, 2.0], task="regression"
-        )
+        evaluate_model(y_true=[1.0, 1.0], predictions=[0.0, 2.0], task="regression")
 
 
 @pytest.mark.unit
@@ -144,16 +161,18 @@ def test_multiclass_probabilities_and_metrics() -> None:
             model_classes=[0, 1, 2],
             target_classes=(0, 1, 2),
         )
-    metrics = _evaluate_multiclass_model(
+    metrics = evaluate_model(
         y_true=[0, 1, 2],
-        y_prob=np.eye(3),
+        predictions=np.eye(3),
+        task="classification",
         classes=(0, 1, 2),
     )
     assert metrics.accuracy == metrics.f1 == metrics.roc_auc == metrics.pr_auc == 1
     assert metrics.brier_score == metrics.calibration_error == 0
-    metrics = _evaluate_multiclass_model(
+    metrics = evaluate_model(
         y_true=[0, 1, 2],
-        y_prob=[[0.8, 0.1, 0.1], [0.2, 0.5, 0.3], [0.1, 0.2, 0.7]],
+        predictions=[[0.8, 0.1, 0.1], [0.2, 0.5, 0.3], [0.1, 0.2, 0.7]],
+        task="classification",
         classes=(0, 1, 2),
         calibration_bins=2,
     )

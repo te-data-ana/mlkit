@@ -14,22 +14,22 @@ import pytest
 from pydantic import BaseModel, Field, ValidationError
 
 from mlkit.config.forecasting import ForecastFeatures, FourierSpec
-from mlkit.serving import load_forecast_model
-from mlkit.tracking.forecast_model_card import (
+from mlkit.forecasting.model_card import (
     ForecastModelCardContext,
     build_forecast_model_card,
     forecast_training_facts,
 )
-from mlkit.tracking.forecasting import (
+from mlkit.forecasting.model_loader import load_forecast_model
+from mlkit.forecasting.tracking import (
     _forecast_shap_inputs,
     _log_forecast_figures,
     _log_forecast_shap,
     _plot_forecast_series,
     log_forecast,
 )
+from mlkit.forecasting.training import predict_forecast, train_forecast
+from mlkit.forecasting.tuning import ForecastTuningResult
 from mlkit.tracking.manifest import ForecastingManifest
-from mlkit.training.forecast_tuning import ForecastTuningResult
-from mlkit.training.forecasting import predict_forecast, train_forecast
 from mlkit.use_cases import ForecastingUseCase
 
 
@@ -71,10 +71,10 @@ def test_count_forecast_with_dynamic_features_round_trips(
     )
     future = index.to_frame(index=False).assign(weather=11.0)
     monkeypatch.setattr(
-        "mlkit.tracking.forecasting._log_forecast_shap", lambda *_args: None
+        "mlkit.forecasting.tracking._log_forecast_shap", lambda *_args: None
     )
     monkeypatch.setattr(
-        "mlkit.tracking.forecasting._log_forecast_figures", lambda *_args: None
+        "mlkit.forecasting.tracking._log_forecast_figures", lambda *_args: None
     )
     config = tmp_path / "config.yaml"
     config.write_text("model_alias: linreg\n", encoding="utf-8")
@@ -146,7 +146,7 @@ def test_fourier_only_model_round_trips_without_future_input(
         num_validation_windows=1,
     )
     monkeypatch.setattr(
-        "mlkit.tracking.forecasting._log_forecast_figures", lambda *_args: None
+        "mlkit.forecasting.tracking._log_forecast_figures", lambda *_args: None
     )
     config = tmp_path / "config.yaml"
     config.write_text("model_alias: linreg\n", encoding="utf-8")
@@ -457,10 +457,10 @@ def test_forecast_documentation_failure_does_not_publish_manifest(
         num_validation_windows=1,
     )
     monkeypatch.setattr(
-        "mlkit.tracking.forecasting._log_forecast_shap", lambda *_args: None
+        "mlkit.forecasting.tracking._log_forecast_shap", lambda *_args: None
     )
     monkeypatch.setattr(
-        "mlkit.tracking.forecasting._log_forecast_figures", lambda *_args: None
+        "mlkit.forecasting.tracking._log_forecast_figures", lambda *_args: None
     )
     config = tmp_path / "config.yaml"
     config.write_text("model_alias: linreg\n", encoding="utf-8")
@@ -468,9 +468,9 @@ def test_forecast_documentation_failure_does_not_publish_manifest(
     manifest_path.write_text("existing manifest", encoding="utf-8")
     tracking_uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
     target = {
-        "card": "mlkit.tracking.forecasting.build_forecast_model_card",
-        "artifact": "mlkit.tracking.forecasting.mlflow.log_text",
-        "description": "mlkit.tracking.forecasting.ModelRegistry.update_model_description",
+        "card": "mlkit.forecasting.tracking.build_forecast_model_card",
+        "artifact": "mlkit.forecasting.tracking.mlflow.log_text",
+        "description": "mlkit.forecasting.tracking.ModelRegistry.update_model_description",
     }[failure]
     with (
         patch(target, side_effect=ValueError("documentation failed")),
@@ -543,7 +543,7 @@ def test_log_forecast_omits_undefined_numeric_metrics(
     config_path = tmp_path / "config.yaml"
     config_path.write_text("model_alias: linreg\n", encoding="utf-8")
 
-    with patch("mlkit.tracking.forecasting.mlflow.log_metrics") as log_metrics:
+    with patch("mlkit.forecasting.tracking.mlflow.log_metrics") as log_metrics:
         log_forecast(
             use_case=forecast_case,
             result=result,
@@ -691,12 +691,12 @@ def test_log_figures_continues_after_failure_and_uses_safe_paths(
     )
     with (
         patch(
-            "mlkit.tracking.forecasting._plot_forecast_series",
+            "mlkit.forecasting.tracking._plot_forecast_series",
             wraps=_plot_forecast_series,
             side_effect=plot_effect,
         ),
         patch(
-            "mlkit.tracking.forecasting.mlflow.log_figure",
+            "mlkit.forecasting.tracking.mlflow.log_figure",
             side_effect=log_effect,
         ) as log_figure,
     ):
@@ -736,11 +736,11 @@ def test_log_forecast_shap_records_failure_without_raising(
     caplog.set_level(logging.ERROR, logger="mlkit.tracking.forecasting")
     with (
         patch(
-            "mlkit.tracking.forecasting.shap_beeswarm_regressor",
+            "mlkit.forecasting.tracking.shap_beeswarm_regressor",
             side_effect=ValueError("cannot explain estimator"),
         ) as explain,
-        patch("mlkit.tracking.forecasting.mlflow.set_tag") as set_tag,
-        patch("mlkit.tracking.forecasting.mlflow.log_dict") as log_dict,
+        patch("mlkit.forecasting.tracking.mlflow.set_tag") as set_tag,
+        patch("mlkit.forecasting.tracking.mlflow.log_dict") as log_dict,
     ):
         _log_forecast_shap(
             result=result,

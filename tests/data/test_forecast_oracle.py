@@ -1,5 +1,6 @@
 """Tests for observed-future forecasting covariate generation."""
 
+import subprocess
 import sys
 from dataclasses import replace
 from pathlib import Path
@@ -9,8 +10,8 @@ import pytest
 from pydantic import BaseModel
 
 from mlkit.config.settings import RuntimeSettings
-from mlkit.data import forecast_oracle
 from mlkit.data.storage import write_parquet_dataset
+from mlkit.forecasting import oracle as forecast_oracle
 from mlkit.use_cases import ForecastingUseCase
 
 pytestmark = pytest.mark.unit
@@ -179,3 +180,15 @@ def test_generic_cli_resolves_use_case_and_writes_future(
     )
     forecast_oracle.main()
     assert len(pd.read_parquet(output)) == 3 * oracle_case.horizon
+
+
+def test_oracle_module_runs_as_a_command() -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "mlkit.forecasting.oracle", "--help"],
+        capture_output=True,
+        check=True,
+        text=True,
+    )
+    assert "--future" in result.stdout
+    assert "--cutoff" in result.stdout
+    assert not result.stderr

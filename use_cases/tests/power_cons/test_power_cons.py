@@ -12,10 +12,11 @@ from dvc.repo import Repo
 from use_cases.power_cons import POWER_CONS_USE_CASE
 from use_cases.power_cons.preparation import POWER_CONS_PREPARATION
 
-from mlkit.config.schemas import ForecastConfig, TuningConfig
 from mlkit.config.settings import RuntimeSettings
-from mlkit.data.uci import prepare_uci_forecasting_snapshot
-from mlkit.training.forecasting import predict_forecast, train_forecast
+from mlkit.config.tuning import TuningConfig
+from mlkit.forecasting.config import ForecastConfig
+from mlkit.forecasting.preparation_pipeline import prepare_uci_forecasting_snapshot
+from mlkit.forecasting.training import predict_forecast, train_forecast
 
 
 @pytest.mark.usecase
@@ -108,7 +109,7 @@ def test_pipeline_tracks_experiment_settings_and_metrics() -> None:
             )
             assert expected <= set(dep.params)
         assert "data/power_cons/metrics/forecast.json" in train.cmd
-        assert "mlkit.data.forecast_oracle" in oracle.cmd
+        assert "mlkit.forecasting.oracle" in oracle.cmd
         assert "--future-covariates" in train.cmd
         assert "--future-covariates" in predict.cmd
         assert params["training"]["end"] == params["prediction"]["end"]

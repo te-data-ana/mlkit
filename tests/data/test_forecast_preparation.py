@@ -10,10 +10,13 @@ import pytest
 from pydantic import BaseModel, ValidationError
 
 from mlkit.config.settings import RuntimeSettings
-from mlkit.data import forecast_preparation
-from mlkit.data.forecast_preparation import UCIForecastingPreparation
-from mlkit.data.forecast_preparation_pipeline import _audit, prepare_forecast_frame
-from mlkit.data.uci import prepare_uci_forecasting_snapshot
+from mlkit.forecasting import preparation as forecast_preparation
+from mlkit.forecasting.preparation import UCIForecastingPreparation
+from mlkit.forecasting.preparation_pipeline import (
+    _audit,
+    prepare_forecast_frame,
+    prepare_uci_forecasting_snapshot,
+)
 from mlkit.use_cases import ForecastingUseCase
 
 pytestmark = pytest.mark.unit

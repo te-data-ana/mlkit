@@ -1,5 +1,7 @@
 import importlib
 import os
+import subprocess
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -7,6 +9,7 @@ from unittest.mock import ANY, Mock, patch
 
 import pytest
 
+from mlkit import cli
 from mlkit.use_cases import UseCase
 
 pytestmark = pytest.mark.usefixtures("synthetic_use_case_registry")
@@ -20,15 +23,19 @@ def isolate_cli_environment() -> Iterator[None]:
 
 @pytest.mark.smoke
 @pytest.mark.unit
-def test_project_package_imports_successfully() -> None:
-    import mlkit
-
-    assert mlkit is not None
+def test_project_package_import_does_not_load_cli() -> None:
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; import mlkit; assert 'mlkit.cli' not in sys.modules",
+        ],
+        check=True,
+    )
 
 
 @pytest.mark.unit
-def test_package_main_dispatches_train_command(monkeypatch) -> None:
-    import mlkit
+def test_cli_dispatches_train_command(monkeypatch) -> None:
 
     observed: dict[str, object] = {}
     train_module = importlib.import_module("mlkit.train")
@@ -42,7 +49,7 @@ def test_package_main_dispatches_train_command(monkeypatch) -> None:
 
     monkeypatch.setattr(train_module, "run_training_job", fake_run_training_job)
 
-    mlkit.main(
+    cli.main(
         [
             "train",
             "--config",
@@ -77,7 +84,7 @@ def test_package_main_dispatches_train_command(monkeypatch) -> None:
     [
         (
             "forecast-train",
-            "mlkit.train",
+            "mlkit.forecasting.jobs.training",
             "train_forecasting_job",
             [
                 "--config",
@@ -106,7 +113,7 @@ def test_package_main_dispatches_train_command(monkeypatch) -> None:
         ),
         (
             "forecast-predict",
-            "mlkit.batch_predict",
+            "mlkit.forecasting.jobs.batch",
             "predict_forecasting_job",
             [
                 "--use-case",
@@ -135,11 +142,10 @@ def test_forecast_cli_dispatch(
     arguments: list[str],
     expected: tuple,
 ) -> None:
-    import mlkit
 
     callback = Mock()
     monkeypatch.setattr(importlib.import_module(module), function, callback)
-    mlkit.main([command, *arguments])
+    cli.main([command, *arguments])
     if command == "forecast-train":
         callback.assert_called_once_with(**expected, metrics_path=Path("metrics.json"))
     else:
@@ -148,13 +154,14 @@ def test_forecast_cli_dispatch(
 
 @pytest.mark.unit
 def test_forecast_cli_dispatches_dynamic_inputs(monkeypatch) -> None:
-    import mlkit
 
     callback = Mock()
     monkeypatch.setattr(
-        importlib.import_module("mlkit.train"), "train_forecasting_job", callback
+        importlib.import_module("mlkit.forecasting.jobs.training"),
+        "train_forecasting_job",
+        callback,
     )
-    mlkit.main(
+    cli.main(
         [
             "forecast-train",
             "--config",
@@ -172,13 +179,14 @@ def test_forecast_cli_dispatches_dynamic_inputs(monkeypatch) -> None:
 
 @pytest.mark.unit
 def test_forecast_train_cli_allows_default_manifest(monkeypatch) -> None:
-    import mlkit
 
     callback = Mock()
     monkeypatch.setattr(
-        importlib.import_module("mlkit.train"), "train_forecasting_job", callback
+        importlib.import_module("mlkit.forecasting.jobs.training"),
+        "train_forecasting_job",
+        callback,
     )
-    mlkit.main(
+    cli.main(
         ["forecast-train", "--config", "config.yaml", "--dataset-name", "prepared"]
     )
     assert callback.call_args.kwargs["manifest_path"] is None
@@ -189,10 +197,9 @@ def test_forecast_train_cli_allows_default_manifest(monkeypatch) -> None:
     "flag", ["--random_state", "--training_random_state", "--model_random_state"]
 )
 def test_forecast_cli_rejects_invalid_seeds(flag: str) -> None:
-    import mlkit
 
     with pytest.raises(SystemExit) as exc:
-        mlkit.main(
+        cli.main(
             [
                 "forecast-train",
                 "--config",
@@ -214,24 +221,29 @@ def test_forecast_prepare_cli_dispatch(
     monkeypatch, forecast_case, max_target_gap
 ) -> None:
     import mlkit
-    import mlkit.data.forecast_preparation
     import mlkit.data.uci
+    import mlkit.forecasting.preparation
+    import mlkit.forecasting.preparation_pipeline
     import mlkit.use_cases
 
     fetch = Mock()
     prepare = Mock()
     preparation = Mock(include_other=("Other",))
     monkeypatch.setattr(mlkit.data.uci, "fetch_uci_snapshot", fetch)
-    monkeypatch.setattr(mlkit.data.uci, "prepare_uci_forecasting_snapshot", prepare)
+    monkeypatch.setattr(
+        mlkit.forecasting.preparation_pipeline,
+        "prepare_uci_forecasting_snapshot",
+        prepare,
+    )
     monkeypatch.setattr(
         mlkit.use_cases, "get_forecasting_use_case", lambda name: forecast_case
     )
     monkeypatch.setattr(
-        mlkit.data.forecast_preparation,
+        mlkit.forecasting.preparation,
         "get_uci_forecasting_preparation",
         lambda name: preparation,
     )
-    mlkit.main(
+    cli.main(
         [
             "forecast-prepare",
             "--use-case",
@@ -274,10 +286,9 @@ def test_forecast_prepare_cli_dispatch(
     ],
 )
 def test_forecast_prepare_rejects_invalid_arguments(arguments: list[str]) -> None:
-    import mlkit
 
     with pytest.raises(SystemExit) as exc:
-        mlkit.main(
+        cli.main(
             [
                 "forecast-prepare",
                 *arguments,
@@ -292,11 +303,10 @@ def test_forecast_prepare_rejects_invalid_arguments(arguments: list[str]) -> Non
 
 @pytest.mark.smoke
 @pytest.mark.unit
-def test_package_main_prints_help_for_empty_args(capsys) -> None:
-    import mlkit
+def test_cli_prints_help_for_empty_args(capsys) -> None:
 
     try:
-        mlkit.main([])
+        cli.main([])
     except SystemExit as exc:
         assert exc.code == 0
     else:
@@ -316,7 +326,6 @@ def test_package_main_prints_help_for_empty_args(capsys) -> None:
 def test_package_main_dispatches_monitor_command(
     binary_use_case: UseCase, monkeypatch
 ) -> None:
-    import mlkit
 
     observed: dict[str, object] = {}
 
@@ -326,7 +335,7 @@ def test_package_main_dispatches_monitor_command(
     monitoring_module = importlib.import_module("mlkit.monitoring.core")
     monkeypatch.setattr(monitoring_module, "run_monitoring", fake_run_monitoring)
 
-    mlkit.main(
+    cli.main(
         [
             "monitor",
             "--reference_csv",
@@ -354,7 +363,6 @@ def test_package_main_dispatches_monitor_command(
 def test_package_main_builds_report_from_partitioned_datasets(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import mlkit
     from mlkit import data
     from mlkit.monitoring import core
 
@@ -383,7 +391,7 @@ def test_package_main_builds_report_from_partitioned_datasets(
         lambda name: use_case,
     )
 
-    mlkit.main(
+    cli.main(
         [
             "monitor",
             "--reference_dataset",
@@ -421,7 +429,6 @@ def test_package_main_uses_monitoring_model_manifest(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    import mlkit
     from mlkit import data
     from mlkit.monitoring import core
     from mlkit.tracking import TrainingManifest
@@ -438,7 +445,7 @@ def test_package_main_uses_monitoring_model_manifest(
     observed_report: dict[str, object] = {}
     observed_log: dict[str, object] = {}
 
-    monkeypatch.setattr(mlkit, "RuntimeSettings", lambda: settings)
+    monkeypatch.setattr(cli, "RuntimeSettings", lambda: settings)
 
     def fake_read_parquet_dataset(
         dataset_name: str, timestamp_column: str, *, settings: object
@@ -460,7 +467,7 @@ def test_package_main_uses_monitoring_model_manifest(
     monkeypatch.setattr(core, "build_monitoring_report", fake_build_monitoring_report)
     monkeypatch.setattr(core, "log_monitoring_run", fake_log_monitoring_run)
 
-    mlkit.main(
+    cli.main(
         [
             "monitor",
             "--reference_dataset",
@@ -509,10 +516,9 @@ def test_package_main_uses_monitoring_model_manifest(
 def test_package_main_rejects_monitor_manifest_with_explicit_model(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    import mlkit
 
     with pytest.raises(SystemExit, match="2"):
-        mlkit.main(
+        cli.main(
             [
                 "monitor",
                 "--reference_dataset",
@@ -538,19 +544,17 @@ def test_package_main_passes_manifest_to_api_for_serving(
 ) -> None:
     import uvicorn
 
-    import mlkit
-
     settings = SimpleNamespace(
         data_dir=tmp_path,
         api_host="127.0.0.1",
         api_port=8000,
     )
     run = Mock()
-    monkeypatch.setattr(mlkit, "ServingSettings", lambda: settings)
+    monkeypatch.setattr(cli, "ServingSettings", lambda: settings)
     monkeypatch.setattr(uvicorn, "run", run)
     monkeypatch.delenv("MODEL_MANIFEST", raising=False)
 
-    mlkit.main(
+    cli.main(
         [
             "serve",
             "--model_manifest",
@@ -576,14 +580,12 @@ def test_cli_port_override_wins_over_environment(
 ) -> None:
     import uvicorn
 
-    import mlkit
-
     monkeypatch.setenv("API_PORT", "not-a-port")
     monkeypatch.delenv("USE_CASE", raising=False)
     monkeypatch.delenv("MODEL_MANIFEST", raising=False)
     run = Mock()
     monkeypatch.setattr(uvicorn, "run", run)
-    mlkit.main(
+    cli.main(
         [
             "serve",
             "--use_case",
@@ -601,7 +603,6 @@ def test_cli_port_override_wins_over_environment(
 def test_non_serving_command_does_not_read_serving_settings(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import mlkit
 
     monkeypatch.setenv("MODEL_VERSION", "not-a-version")
     train_module = importlib.import_module("mlkit.train")
@@ -614,7 +615,7 @@ def test_non_serving_command_does_not_read_serving_settings(
             )
         ),
     )
-    mlkit.main(["train", "--config", "config.yaml"])
+    cli.main(["train", "--config", "config.yaml"])
 
 
 @pytest.mark.unit
@@ -623,7 +624,6 @@ def test_package_main_dispatches_api_file_monitoring_with_configured_error_log(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    import mlkit
     from mlkit.monitoring import core
 
     settings = SimpleNamespace(
@@ -638,10 +638,10 @@ def test_package_main_dispatches_api_file_monitoring_with_configured_error_log(
     def fake_run_monitoring(**kwargs: object) -> None:
         observed.update(kwargs)
 
-    monkeypatch.setattr(mlkit, "RuntimeSettings", lambda: settings)
+    monkeypatch.setattr(cli, "RuntimeSettings", lambda: settings)
     monkeypatch.setattr(core, "run_monitoring", fake_run_monitoring)
 
-    mlkit.main(
+    cli.main(
         [
             "monitor",
             "--reference_csv",
@@ -664,8 +664,7 @@ def test_package_main_dispatches_api_file_monitoring_with_configured_error_log(
 
 
 @pytest.mark.unit
-def test_package_main_dispatches_serve_command(monkeypatch) -> None:
-    import mlkit
+def test_cli_dispatches_serve_command(monkeypatch) -> None:
 
     called = {}
 
@@ -682,7 +681,7 @@ def test_package_main_dispatches_serve_command(monkeypatch) -> None:
     monkeypatch.setitem(importlib.sys.modules, "uvicorn", fake_uvicorn_module)
     monkeypatch.setenv("MODEL_NAME", "churn-rf-OOT_26Q2")
 
-    mlkit.main(
+    cli.main(
         [
             "serve",
             "--host",
@@ -710,7 +709,6 @@ def test_package_main_dispatches_prepare_data(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    import mlkit
     from mlkit import data
     from mlkit.data import storage
 
@@ -718,7 +716,7 @@ def test_package_main_dispatches_prepare_data(
     validated_data = object()
     observed: dict[str, object] = {}
     monkeypatch.setattr(
-        mlkit,
+        cli,
         "RuntimeSettings",
         lambda: SimpleNamespace(
             data_dir=tmp_path,
@@ -747,9 +745,7 @@ def test_package_main_dispatches_prepare_data(
         fake_write_parquet_dataset,
     )
 
-    mlkit.main(
-        ["prepare-data", "--input_csv", "training.csv", "--use_case", "binary_uc"]
-    )
+    cli.main(["prepare-data", "--input_csv", "training.csv", "--use_case", "binary_uc"])
 
     assert observed == {
         "load": {"file_name": "training.csv", "data_dir": tmp_path / "raw"},
@@ -770,7 +766,6 @@ def test_package_main_dispatches_create_split(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    import mlkit
     from mlkit.data import splitting
 
     use_case = SimpleNamespace(time_column="event_date", split_strategy="temporal")
@@ -782,7 +777,7 @@ def test_package_main_dispatches_create_split(
         return {"strategy": "temporal"}
 
     settings = SimpleNamespace(data_dir=tmp_path)
-    monkeypatch.setattr(mlkit, "RuntimeSettings", lambda: settings)
+    monkeypatch.setattr(cli, "RuntimeSettings", lambda: settings)
     monkeypatch.setattr(
         splitting,
         "create_split",
@@ -793,7 +788,7 @@ def test_package_main_dispatches_create_split(
         lambda name: use_case,
     )
 
-    mlkit.main(
+    cli.main(
         [
             "create-split",
             "--dataset_name",
@@ -844,10 +839,9 @@ def test_package_main_dispatches_create_split(
 def test_create_split_rejects_incompatible_arguments(
     use_case: str, args: list[str], message: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    import mlkit
 
     with pytest.raises(SystemExit):
-        mlkit.main(["create-split", "--use_case", use_case, *args])
+        cli.main(["create-split", "--use_case", use_case, *args])
     assert message in capsys.readouterr().err
 
 
@@ -860,15 +854,13 @@ def test_create_split_cli_applies_random_fractions(
 
     import pandas as pd
 
-    import mlkit
-
     pd.DataFrame({"label": [0, 1] * 50}).to_parquet(
         tmp_path / "prepared.parquet", index=False
     )
     monkeypatch.setattr(
-        mlkit, "RuntimeSettings", lambda: SimpleNamespace(data_dir=tmp_path)
+        cli, "RuntimeSettings", lambda: SimpleNamespace(data_dir=tmp_path)
     )
-    mlkit.main(
+    cli.main(
         [
             "create-split",
             "--use_case",
@@ -897,7 +889,6 @@ def test_create_split_cli_applies_random_fractions(
 def test_package_main_uses_selected_use_case_time_columns_for_monitoring(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import mlkit
     from mlkit import data
     from mlkit.monitoring import core
 
@@ -920,7 +911,7 @@ def test_package_main_uses_selected_use_case_time_columns_for_monitoring(
     monkeypatch.setattr(data, "read_parquet_dataset", fake_read_parquet_dataset)
     monkeypatch.setattr(core, "build_monitoring_report", lambda **kwargs: None)
 
-    mlkit.main(
+    cli.main(
         [
             "monitor",
             "--reference_dataset",
@@ -953,7 +944,6 @@ def test_monitor_loads_undated_reference_and_dated_analysis(
 ) -> None:
     import pandas as pd
 
-    import mlkit
     from mlkit import data
     from mlkit.monitoring import core
 
@@ -982,7 +972,7 @@ def test_monitor_loads_undated_reference_and_dated_analysis(
     ]
     if override is not None:
         arguments.extend(["--timestamp_column", override])
-    mlkit.main(arguments)
+    cli.main(arguments)
     assert loaded == [
         ("reference", expected_reference),
         ("analysis", expected_analysis),
@@ -1004,7 +994,6 @@ def test_package_main_dispatches_log_ingestion(
     function_name: str,
     dataset_name: str,
 ) -> None:
-    import mlkit
 
     ingestion = importlib.import_module("mlkit.data.ingestion")
     observed: dict[str, str] = {}
@@ -1022,7 +1011,7 @@ def test_package_main_dispatches_log_ingestion(
         lambda name: use_case,
     )
 
-    mlkit.main([command, "--use_case", "alternate"])
+    cli.main([command, "--use_case", "alternate"])
 
     assert observed == {
         "dataset_name": dataset_name,

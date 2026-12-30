@@ -1,4 +1,4 @@
-"""Classification threshold selection helpers."""
+"""Classification threshold selection and class decisions."""
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -51,3 +51,28 @@ def select_f1_threshold(
         ndigits=5,
     )
     return best_threshold
+
+
+def classify_probabilities(
+    probabilities: np.ndarray,
+    classes: tuple[int, ...],
+    threshold: float | None,
+) -> np.ndarray:
+    """Convert class-aligned probabilities to binary or multiclass labels.
+
+    Args:
+        probabilities: Validated probabilities ordered by ``classes``.
+        classes: Declared class labels.
+        threshold: Required cutoff for binary classification.
+
+    Returns:
+        One predicted label per row, with multiclass ties resolved by class order.
+
+    Raises:
+        ValueError: If the threshold is missing for binary classification.
+    """
+    if len(classes) == 2:
+        if threshold is None:
+            raise ValueError("Binary prediction requires a decision threshold.")
+        return (probabilities[:, 1] >= threshold).astype(int)
+    return np.asarray(classes)[probabilities.argmax(axis=1)]

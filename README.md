@@ -134,6 +134,7 @@ and limitations in more detail.
 | Location | Contents |
 | --- | --- |
 | [src/mlkit/](src/mlkit) | Reusable data, modeling, training, tracking, serving and monitoring code |
+| [cli.py](src/mlkit/cli.py) | Argument parsing and command dispatch behind the `mlkit` console command and `mlkit.cli.main(argv)` |
 | [use_cases/](use_cases/README.md) | Workspace package with domain contracts and features |
 | [pipeline/](pipeline/README.md) | Case-specific DVC pipelines and configurations |
 | [data/](data) | Use-case data locations and selected data-layout guides |

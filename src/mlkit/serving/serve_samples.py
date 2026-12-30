@@ -14,7 +14,7 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-from mlkit import _parse_port
+from mlkit.cli import _parse_port
 from mlkit.config import ServingSettings, configure_logging
 from mlkit.config.seeds import parse_seed, parse_seed_override, resolve_seed
 from mlkit.data.ingestion import load_raw_data, normalize_strings

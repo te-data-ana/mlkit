@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from mlkit.config.forecasting import ForecastFeatures, FourierSpec
-from mlkit.config.schemas import ForecastConfig
+from mlkit.forecasting.config import ForecastConfig
 
 
 @pytest.mark.unit

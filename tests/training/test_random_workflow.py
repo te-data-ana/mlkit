@@ -8,7 +8,8 @@ import pandas as pd
 import pytest
 from sklearn.base import BaseEstimator
 
-from mlkit.config.schemas import TrainingConfig, TrainingSeedOverrides, TuningConfig
+from mlkit.config.schemas import TrainingConfig, TrainingSeedOverrides
+from mlkit.config.tuning import TuningConfig
 from mlkit.training import model_training, tuning
 from mlkit.training.cross_validation import (
     make_cv_splits,

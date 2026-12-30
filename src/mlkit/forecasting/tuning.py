@@ -18,15 +18,16 @@ from sklearn.base import BaseEstimator
 from threadpoolctl import threadpool_limits
 from utilsforecast.processing import backtest_splits
 
+from mlkit._optuna import suggest_parameters
 from mlkit.config.forecasting import ForecastFeatures
-from mlkit.config.schemas import ForecastEarlyStoppingConfig, TuningConfig
 from mlkit.config.seeds import resolve_seed
+from mlkit.config.tuning import TuningConfig
+from mlkit.forecasting.config import ForecastEarlyStoppingConfig
 from mlkit.models.catalog import MODEL_CATALOG
 from mlkit.models.factory import create_model
-from mlkit.training.tuning import _suggest_parameters
 from mlkit.use_cases.forecasting import ForecastingUseCase
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("mlkit.training.forecast_tuning")
 
 
 @dataclass(frozen=True)
@@ -264,7 +265,7 @@ def _lightgbm_study(
     metric = _forecast_mae_metric(use_case)
 
     def objective(trial: optuna.Trial) -> float:
-        sampled = _suggest_parameters(trial, search_space=search_space)
+        sampled = suggest_parameters(trial, search_space=search_space)
         cv = LightGBMCV(freq=use_case.frequency, num_threads=1, **features.compile()[0])
         # LightGBMCV otherwise assigns every host CPU to each trial's booster.
         cv.bst_threads = 1
@@ -504,7 +505,7 @@ def tune_forecast(
                 models={
                     "forecast": AutoModel(
                         model=estimator,
-                        config=lambda trial: _suggest_parameters(
+                        config=lambda trial: suggest_parameters(
                             trial, search_space=search_space
                         ),
                     )

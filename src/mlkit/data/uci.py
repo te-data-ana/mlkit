@@ -9,15 +9,16 @@ from typing import TypeGuard
 
 import pandas as pd
 
-from mlkit.config.settings import RuntimeSettings
 from mlkit.data.deduplication import deduplicate_prepared_data
-from mlkit.data.forecast_preparation import UCIForecastingPreparation
-from mlkit.data.forecast_preparation_pipeline import (
-    prepare_forecast_frame,
-    write_forecast_snapshot,
-)
 from mlkit.data.ingestion import normalize_strings
-from mlkit.use_cases import ForecastingUseCase, UseCase
+from mlkit.use_cases import UseCase
+
+__all__ = [
+    "Scalar",
+    "fetch_uci_snapshot",
+    "parse_target_mappings",
+    "prepare_uci_snapshot",
+]
 
 logger = logging.getLogger(__name__)
 
@@ -253,43 +254,3 @@ def parse_target_mappings(
             raise ValueError(f"Duplicate source value for target '{column}'.")
         mapping[source] = result
     return mappings
-
-
-def prepare_uci_forecasting_snapshot(
-    snapshot_dir: Path,
-    dataset_name: str,
-    *,
-    use_case: ForecastingUseCase,
-    preparation: UCIForecastingPreparation,
-    max_target_gap: int | None = None,
-    settings: RuntimeSettings | None = None,
-) -> None:
-    """Audit and reshape a UCI snapshot into prepared forecasting history.
-
-    Args:
-        snapshot_dir: Directory with raw snapshot files.
-        dataset_name: Name of the month-partitioned Parquet dataset under the
-            data directory; the audit file is written beside it as
-            ``<dataset_name>.audit.json``.
-        use_case: Forecasting contract for validation.
-        preparation: Source layout and preparation policies.
-        max_target_gap: Maximum target gap length to forward-fill, in steps.
-        settings: Runtime snapshot used to locate the dataset.
-
-    Raises:
-        ValueError: If the snapshot or preparation specification is invalid.
-    """
-    result, audit = prepare_forecast_frame(
-        snapshot_dir=snapshot_dir,
-        use_case=use_case,
-        spec=preparation,
-        max_target_gap=max_target_gap,
-    )
-    write_forecast_snapshot(
-        df=result,
-        audit=audit,
-        dataset_name=dataset_name,
-        use_case=use_case,
-        settings=settings or RuntimeSettings(),
-    )
-    logger.info("Prepared UCI dataset '%s' with %s rows.", dataset_name, len(result))

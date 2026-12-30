@@ -5,7 +5,7 @@ from mlforecast.lag_transforms import RollingMean
 from mlforecast.target_transforms import LocalStandardScaler
 
 from mlkit.config.forecasting import ForecastFeatures
-from mlkit.models import create_forecast_model
+from mlkit.forecasting.model import create_forecast_model
 from mlkit.use_cases import ForecastingUseCase
 
 

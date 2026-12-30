@@ -12,11 +12,11 @@ from dvc.repo import Repo
 from use_cases.energy import ENERGY_USE_CASE
 from use_cases.energy.preparation import ENERGY_PREPARATION
 
-from mlkit.config.schemas import ForecastConfig, ForecastEarlyStoppingConfig
 from mlkit.config.settings import RuntimeSettings
-from mlkit.data.forecast_preparation import get_uci_forecasting_preparation
-from mlkit.data.uci import prepare_uci_forecasting_snapshot
-from mlkit.training.forecasting import predict_forecast, train_forecast
+from mlkit.forecasting.config import ForecastConfig, ForecastEarlyStoppingConfig
+from mlkit.forecasting.preparation import get_uci_forecasting_preparation
+from mlkit.forecasting.preparation_pipeline import prepare_uci_forecasting_snapshot
+from mlkit.forecasting.training import predict_forecast, train_forecast
 from mlkit.use_cases import get_forecasting_use_case
 
 pytestmark = pytest.mark.usecase

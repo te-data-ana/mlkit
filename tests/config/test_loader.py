@@ -1,3 +1,5 @@
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -15,6 +17,28 @@ def test_load_config_returns_config_and_resolved_path(sample_config_yaml: Path) 
     assert config.calibration.n_splits == 3
     assert sum(config.promotion.metric_weights.values()) > 0
     assert path == sample_config_yaml
+
+
+@pytest.mark.unit
+def test_loading_tabular_config_does_not_import_forecasting(
+    sample_config_yaml: Path,
+) -> None:
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import sys\n"
+                "from mlkit.config import load_config\n"
+                "load_config(sys.argv[1])\n"
+                "assert 'mlkit.forecasting.config' not in sys.modules\n"
+                "assert 'mlkit.config.forecasting' not in sys.modules\n"
+                "assert 'mlforecast' not in sys.modules\n"
+            ),
+            str(sample_config_yaml),
+        ],
+        check=True,
+    )
 
 
 @pytest.mark.unit

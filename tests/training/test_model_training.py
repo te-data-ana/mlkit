@@ -10,13 +10,13 @@ from sklearn.calibration import CalibratedClassifierCV
 from sklearn.metrics import mean_absolute_error
 from sklearn.pipeline import Pipeline
 
+from mlkit.classification.threshold import select_f1_threshold
 from mlkit.config.schemas import (
     FeatureSelectionConfig,
     ModelConfig,
     TargetTransformConfig,
     TrainingConfig,
 )
-from mlkit.evaluation import select_f1_threshold
 from mlkit.training import TrainingResult, model_training, train_model
 from mlkit.use_cases import UseCase
 

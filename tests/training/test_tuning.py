@@ -9,17 +9,17 @@ import pandas as pd
 import pytest
 from sklearn.dummy import DummyRegressor
 
+from mlkit._optuna import suggest_parameters
 from mlkit.config.schemas import (
     ModelConfig,
     TargetTransformConfig,
     TrainingConfig,
-    TuningConfig,
 )
+from mlkit.config.tuning import TuningConfig
 from mlkit.models import MODEL_CATALOG, create_model
 from mlkit.training import tuning
 from mlkit.training.tuning import (
     _align_decision_scores,
-    _suggest_parameters,
     optimize_hyperparameters,
 )
 from mlkit.use_cases import UseCase
@@ -33,7 +33,7 @@ from mlkit.use_cases import UseCase
 def test_lightgbm_search_space_produces_fittable_parameters(task: str) -> None:
     study = optuna.create_study(sampler=optuna.samplers.RandomSampler(seed=7))
     trial = study.ask()
-    params = _suggest_parameters(trial, MODEL_CATALOG["lgbm"][task]["search_space"])
+    params = suggest_parameters(trial, MODEL_CATALOG["lgbm"][task]["search_space"])
     model, _ = create_model(
         task=task, model_alias="lgbm", model_params=params, n_jobs=1, random_state=7
     )
@@ -317,7 +317,7 @@ def test_catalog_search_space_suggestions_build_each_model(
         trial = optuna.create_study(
             sampler=optuna.samplers.TPESampler(seed=7),
         ).ask()
-        suggested = _suggest_parameters(
+        suggested = suggest_parameters(
             trial=trial,
             search_space=search_space,
         )

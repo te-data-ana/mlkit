@@ -1,6 +1,6 @@
 """UCI power-consumption forecasting preparation."""
 
-from mlkit.data.forecast_preparation import UCIForecastingPreparation
+from mlkit.forecasting.preparation import UCIForecastingPreparation
 
 POWER_CONS_PREPARATION = UCIForecastingPreparation(
     use_case="power_cons",

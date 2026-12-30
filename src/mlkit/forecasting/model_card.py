@@ -1,4 +1,4 @@
-"""Forecast-specific model-card facts and Markdown rendering."""
+"""Collect forecast model-card facts and render them as Markdown."""
 
 import json
 from dataclasses import asdict, dataclass
@@ -7,7 +7,7 @@ from typing import Any
 
 import pandas as pd
 
-from mlkit.training.forecasting import ForecastingTrainingResult
+from mlkit.forecasting.training import ForecastingTrainingResult
 
 
 @dataclass(frozen=True)

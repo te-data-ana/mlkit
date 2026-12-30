@@ -17,6 +17,11 @@ For **regression**, held-out *MAE*, *RMSE* and *R²* are reported.
 The shared `evaluate_model` entry point selects task-appropriate metrics;
 regression errors are expressed in the target's units and R² can be negative.
 
+Classification metrics, probability alignment, thresholds, and calibration
+live in [`mlkit.classification`](../classification). Continuous regression metrics
+live in [`mlkit.regression`](../regression). Both tasks use the same tabular
+training and serving entry points.
+
 Binary runs select an F1-maximizing probability threshold on validation
 (`max_f1`); multiclass runs select the largest class probability (`argmax`).
 A reliability diagram compares mean predicted probability with observed

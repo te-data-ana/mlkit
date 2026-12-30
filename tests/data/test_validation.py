@@ -6,7 +6,7 @@ import pytest
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
 from pydantic_core import PydanticCustomError
 
-import mlkit
+from mlkit import cli
 from mlkit.data import load_raw_data, validate_data
 from mlkit.data.deduplication import deduplicate_prepared_data
 from mlkit.models import IdentityFeatureBuilder
@@ -282,7 +282,7 @@ def test_prepare_data_cli_deduplicates_source_rows_only_when_requested(
     )
     written: list[pd.DataFrame] = []
     monkeypatch.setattr(
-        mlkit, "RuntimeSettings", lambda: SimpleNamespace(data_dir=tmp_path)
+        cli, "RuntimeSettings", lambda: SimpleNamespace(data_dir=tmp_path)
     )
     monkeypatch.setattr(data, "load_raw_data", lambda **kwargs: source)
     monkeypatch.setattr(
@@ -293,7 +293,7 @@ def test_prepare_data_cli_deduplicates_source_rows_only_when_requested(
     args = ["prepare-data", "--input_csv", "input.csv", "--use_case", "example"]
     if deduplicate:
         args.append("--deduplicate")
-    mlkit.main(args)
+    cli.main(args)
 
     assert len(written) == 1
     result = written[0]

@@ -1,12 +1,47 @@
-"""Calibration diagnostic helpers."""
+"""Fit and visualize classification probability calibration."""
 
+from collections.abc import Mapping
 from typing import Literal
 
 import numpy as np
+import pandas as pd
+from joblib import parallel_backend
 from matplotlib.figure import Figure
 from matplotlib.ticker import MaxNLocator
 from numpy.typing import ArrayLike
-from sklearn.calibration import calibration_curve
+from sklearn.base import BaseEstimator
+from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+
+
+def fit_calibrated_classifier(
+    estimator: BaseEstimator,
+    features: pd.DataFrame,
+    targets: pd.Series,
+    *,
+    method: str,
+    cv: list[tuple[np.ndarray, np.ndarray]],
+    n_jobs: int,
+    fit_params: Mapping[str, pd.DataFrame],
+) -> CalibratedClassifierCV:
+    """Fit a calibrated classifier without regenerating the supplied folds.
+
+    Args:
+        estimator: Unfitted classifier.
+        features: Training feature values.
+        targets: Training labels.
+        method: Validated probability calibration method.
+        cv: Fit and calibration indices for each fold.
+        n_jobs: Job budget for fitting folds.
+        fit_params: Optional estimator fit arguments, such as split metadata.
+
+    Returns:
+        The fitted ensemble of fold classifiers and calibrators.
+    """
+    calibrated = CalibratedClassifierCV(
+        estimator=estimator, method=method, cv=cv, ensemble=True, n_jobs=n_jobs
+    )
+    with parallel_backend("loky", inner_max_num_threads=1):
+        return calibrated.fit(features, targets, **fit_params)
 
 
 def reliability_diagram(

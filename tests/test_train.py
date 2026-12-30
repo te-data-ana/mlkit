@@ -11,10 +11,10 @@ import pytest
 import yaml
 from mlflow import MlflowClient
 
-import mlkit
-from mlkit import train
+from mlkit import cli, train
 from mlkit.config import RuntimeSettings
-from mlkit.config.schemas import TrainingConfig, TrainingSeedOverrides, TuningConfig
+from mlkit.config.schemas import TrainingConfig, TrainingSeedOverrides
+from mlkit.config.tuning import TuningConfig
 from mlkit.data.splitting import create_data_splits, load_split_metadata
 from mlkit.serving.model_loader import LoadedModel, ModelMetadata, load_model
 from mlkit.serving.predictor import Predictor
@@ -141,7 +141,7 @@ def test_training_cli_passes_run_time_options(
     )
     monkeypatch.setattr(train, "run_training_job", training_job)
 
-    mlkit.main(
+    cli.main(
         [
             "train",
             "--config",
@@ -166,7 +166,7 @@ def test_training_cli_passes_run_time_options(
 @pytest.mark.unit
 def test_training_cli_requires_config(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit, match="2"):
-        mlkit.main(["train"])
+        cli.main(["train"])
 
     assert "--config" in capsys.readouterr().err
 

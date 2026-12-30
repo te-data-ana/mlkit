@@ -5,7 +5,7 @@ import pytest
 from matplotlib.figure import Figure
 from sklearn.calibration import calibration_curve
 
-from mlkit.evaluation.calibration import reliability_diagram
+from mlkit.classification.calibration import reliability_diagram
 
 
 @pytest.mark.unit

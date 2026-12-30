@@ -22,9 +22,9 @@ from sklearn.metrics import (
     root_mean_squared_error,
 )
 
+from mlkit.classification.probabilities import validate_and_align_probabilities
 from mlkit.config import RuntimeSettings
 from mlkit.data import normalize_strings, read_jsonl_log, validate_data
-from mlkit.evaluation import validate_and_align_probabilities
 from mlkit.use_cases import ContinuousTargetValues, UseCase
 
 logger = logging.getLogger(__name__)

@@ -4,10 +4,10 @@ import pandas as pd
 import pytest
 from pydantic import ValidationError
 
-from mlkit.config.schemas import ForecastWindowConfig
 from mlkit.config.settings import RuntimeSettings
-from mlkit.data.forecasting import read_forecast_history
 from mlkit.data.storage import write_parquet_dataset
+from mlkit.forecasting.config import ForecastWindowConfig
+from mlkit.forecasting.data import read_forecast_history
 from mlkit.use_cases import ForecastingUseCase
 
 

@@ -1,6 +1,6 @@
 """UCI Seoul bike rental forecasting preparation."""
 
-from mlkit.data.forecast_preparation import UCIForecastingPreparation
+from mlkit.forecasting.preparation import UCIForecastingPreparation
 
 B_DEMAND_PREPARATION = UCIForecastingPreparation(
     use_case="b_demand",

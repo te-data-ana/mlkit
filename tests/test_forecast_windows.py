@@ -5,11 +5,11 @@ import pandas as pd
 import pytest
 import yaml
 
-import mlkit
 import mlkit.forecast_windows as windows
-from mlkit.config.schemas import ForecastConfig
+from mlkit import cli
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data.storage import write_parquet_dataset
+from mlkit.forecasting.config import ForecastConfig
 from mlkit.use_cases import ForecastingUseCase
 
 
@@ -196,14 +196,14 @@ def test_cli_plots_and_reports_insufficient_history(
             }
         )
     )
-    monkeypatch.setattr(mlkit, "RuntimeSettings", lambda: prepared)
+    monkeypatch.setattr(cli, "RuntimeSettings", lambda: prepared)
     monkeypatch.setattr(windows, "get_forecasting_use_case", lambda _: forecast_case)
     shown = []
     monkeypatch.setattr(
         windows, "show_validation_windows", lambda result: shown.append(result)
     )
     with pytest.raises(SystemExit) as exc:
-        mlkit.main(
+        cli.main(
             [
                 "forecast-plot-windows",
                 "--config",

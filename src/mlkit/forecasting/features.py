@@ -1,4 +1,4 @@
-"""Generate timestamp-stable Fourier features for forecasting."""
+"""Generate timestamp-stable features for forecasting."""
 
 import numpy as np
 import pandas as pd

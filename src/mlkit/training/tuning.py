@@ -12,8 +12,9 @@ from sklearn.metrics import average_precision_score, mean_absolute_error, roc_au
 from sklearn.pipeline import Pipeline
 from threadpoolctl import threadpool_limits
 
+from mlkit import _optuna
+from mlkit.classification.probabilities import validate_and_align_probabilities
 from mlkit.config.schemas import TrainingConfig
-from mlkit.evaluation import validate_and_align_probabilities
 from mlkit.models import (
     MODEL_CATALOG,
     build_model_pipeline,
@@ -59,42 +60,6 @@ def _align_decision_scores(
     return scores_array[
         :, [int(np.flatnonzero(classes == value)[0]) for value in target_classes]
     ]
-
-
-def _suggest_parameters(
-    trial: optuna.Trial,
-    search_space: dict[str, dict[str, Any]],
-) -> dict[str, Any]:
-    """Sample one catalog-defined parameter set for an Optuna trial."""
-    suggestions: dict[str, Any] = {}
-    for name, definition in search_space.items():
-        kind = definition["type"]
-        if kind == "int":
-            suggestions[name] = trial.suggest_int(
-                name,
-                definition["low"],
-                definition["high"],
-                step=definition.get("step", 1),
-                log=definition.get("log", False),
-            )
-        elif kind == "float":
-            suggestions[name] = trial.suggest_float(
-                name,
-                definition["low"],
-                definition["high"],
-                step=definition.get("step"),
-                log=definition.get("log", False),
-            )
-        elif kind == "categorical":
-            suggestions[name] = trial.suggest_categorical(
-                name,
-                definition["choices"],
-            )
-        else:
-            raise ValueError(
-                f"Unsupported search-space type '{kind}' for parameter '{name}'."
-            )
-    return suggestions
 
 
 def optimize_hyperparameters(
@@ -223,7 +188,7 @@ def optimize_hyperparameters(
     score_fold = scoring_options[use_case.task]
 
     def objective(trial: optuna.Trial) -> float:
-        trial_params = _suggest_parameters(trial, search_space)
+        trial_params = _optuna.suggest_parameters(trial, search_space)
         fold_scores: list[float] = []
         best_iterations: list[int] = []
         for train_indices, validation_indices in folds:

@@ -7,7 +7,7 @@ import yaml
 
 from mlkit.config import load_config
 from mlkit.config.forecasting import FourierSpec
-from mlkit.config.schemas import ForecastConfig
+from mlkit.forecasting.config import ForecastConfig
 
 
 @pytest.mark.usecase

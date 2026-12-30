@@ -1,6 +1,6 @@
 """UCI steel-industry energy consumption preparation."""
 
-from mlkit.data.forecast_preparation import UCIForecastingPreparation
+from mlkit.forecasting.preparation import UCIForecastingPreparation
 
 ENERGY_PREPARATION = UCIForecastingPreparation(
     use_case="energy",

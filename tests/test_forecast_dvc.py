@@ -176,7 +176,7 @@ def test_dvc_compares_forecast_features_and_metrics(
     (tmp_path / "run.py").write_text(
         "from pathlib import Path\n"
         "from mlkit.use_cases import ForecastingUseCase, register_forecasting_use_case\n"
-        "from mlkit.train import train_forecasting_job\n"
+        "from mlkit.forecasting.jobs.training import train_forecasting_job\n"
         "register_forecasting_use_case(ForecastingUseCase("
         "name='synthetic', description=None, series_column='zone', "
         "time_column='time', target_column='target', horizon=6, frequency='10min'))\n"

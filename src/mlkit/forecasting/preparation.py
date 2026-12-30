@@ -1,4 +1,4 @@
-"""Configuration and discovery for UCI forecasting preparation."""
+"""Specify and discover how UCI snapshots become forecasting history."""
 
 from dataclasses import dataclass, field
 from importlib.metadata import entry_points

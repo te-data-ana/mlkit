@@ -1,6 +1,6 @@
 """UCI traffic forecasting preparation."""
 
-from mlkit.data.forecast_preparation import UCIForecastingPreparation
+from mlkit.forecasting.preparation import UCIForecastingPreparation
 
 TRAFFIC_PREPARATION = UCIForecastingPreparation(
     use_case="traffic",

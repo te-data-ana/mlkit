@@ -14,12 +14,12 @@ from pydantic import ValidationError
 from use_cases.b_demand import B_DEMAND_USE_CASE
 from use_cases.b_demand.preparation import B_DEMAND_PREPARATION
 
-from mlkit.config.schemas import ForecastConfig, ForecastEarlyStoppingConfig
 from mlkit.config.settings import RuntimeSettings
-from mlkit.data.forecast_oracle import prepare_oracle_future
-from mlkit.data.forecast_preparation import get_uci_forecasting_preparation
-from mlkit.data.uci import prepare_uci_forecasting_snapshot
-from mlkit.training.forecasting import predict_forecast, train_forecast
+from mlkit.forecasting.config import ForecastConfig, ForecastEarlyStoppingConfig
+from mlkit.forecasting.oracle import prepare_oracle_future
+from mlkit.forecasting.preparation import get_uci_forecasting_preparation
+from mlkit.forecasting.preparation_pipeline import prepare_uci_forecasting_snapshot
+from mlkit.forecasting.training import predict_forecast, train_forecast
 from mlkit.use_cases import get_forecasting_use_case
 
 pytestmark = pytest.mark.usecase
@@ -228,7 +228,7 @@ def test_registration_and_pipeline() -> None:
     }
     args = shlex.split(stages[prefix + "prepare"].cmd)
     assert args[args.index("--dataset-id") + 1] == "560"
-    assert "mlkit.data.forecast_oracle" in stages[prefix + "oracle"].cmd
+    assert "mlkit.forecasting.oracle" in stages[prefix + "oracle"].cmd
     assert "--future-covariates" in stages[prefix + "predict"].cmd
     assert all(
         str(out).startswith("data/b_demand/")
