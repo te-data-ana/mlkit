@@ -6,7 +6,6 @@ from unittest.mock import MagicMock
 import pandas as pd
 import pytest
 
-from mlkit.config import RuntimeSettings
 from mlkit.monitoring import core
 from mlkit.use_cases import UseCase
 
@@ -551,32 +550,6 @@ def test_undated_reference_assignments_are_balanced_and_reproducible_per_model(
 
 
 @pytest.mark.unit
-@pytest.mark.filterwarnings(
-    "ignore:'future.no_silent_downcasting' is deprecated",
-    "ignore:The resulting number of chunks is too low.",
-)
-def test_dated_reference_and_undated_analysis_use_assigned_chunks_for_drift(
-    binary_use_case: UseCase,
-    valid_reference_df: pd.DataFrame,
-    valid_analysis_df: pd.DataFrame,
-) -> None:
-    reference = pd.concat([valid_reference_df] * 100, ignore_index=True)
-    analysis = pd.concat([valid_analysis_df] * 50, ignore_index=True).drop(
-        columns="reference_date"
-    )
-    report = core.build_monitoring_report(
-        reference, analysis, use_case=binary_use_case, source_analysis="batch"
-    ).summary
-    assert set(report["chunk"]) == {"2026-01", "undated"}
-    for metric in (
-        "cbpe_roc_auc",
-        "univariate_drift_alert_count",
-        "reconstruction_drift_alert_count",
-    ):
-        assert report[metric].notna().all()
-
-
-@pytest.mark.unit
 def test_undated_reference_rejects_mixed_dates_and_too_few_rows(
     binary_use_case: UseCase,
     valid_reference_df: pd.DataFrame,
@@ -647,49 +620,6 @@ def test_assigned_chunker_preserves_chunk_ids() -> None:
         chunks = core._AssignedChunker().split(df)
     assert [chunk.key for chunk in chunks] == ["a", "b"]
     assert [chunk.data["value"].tolist() for chunk in chunks] == [[0, 2], [1]]
-
-
-@pytest.mark.unit
-@pytest.mark.filterwarnings(
-    "ignore:'future.no_silent_downcasting' is deprecated",
-    "ignore:The resulting number of chunks is too low.",
-)
-def test_run_monitoring_handles_batch_and_api_sources(
-    binary_use_case: UseCase,
-    valid_reference_df: pd.DataFrame,
-    valid_prediction_log_path: Path,
-    valid_error_log_path: Path,
-    tmp_path: Path,
-) -> None:
-    reference_csv = tmp_path / "reference.csv"
-    analysis_csv = tmp_path / "analysis.csv"
-    valid_reference_df.to_csv(reference_csv, index=False)
-    valid_reference_df.to_csv(analysis_csv, index=False)
-
-    batch_report = core.run_monitoring(
-        reference_csv=reference_csv,
-        analysis_csv=analysis_csv,
-        use_case=binary_use_case,
-        settings=RuntimeSettings(data_dir=tmp_path),
-    )
-    assert isinstance(batch_report, core.MonitoringReport)
-    assert batch_report.summary.empty is False
-    assert batch_report.summary_path == (
-        tmp_path / "monitoring/monitoring_summary_batch.csv"
-    )
-
-    api_report = core.run_monitoring(
-        reference_csv=reference_csv,
-        use_case=binary_use_case,
-        prediction_log=valid_prediction_log_path,
-        error_log=valid_error_log_path,
-        output_dir=tmp_path,
-    )
-    assert isinstance(api_report, core.MonitoringReport)
-    assert api_report.summary.empty is False
-
-    with pytest.raises(ValueError, match="exactly one"):
-        core.run_monitoring(reference_csv=reference_csv, use_case=binary_use_case)
 
 
 @pytest.mark.unit

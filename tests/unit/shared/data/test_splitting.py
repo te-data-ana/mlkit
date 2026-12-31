@@ -11,9 +11,6 @@ from mlkit.use_cases import UseCase
 from tests.support.integration_cases import (
     splitting_data_dir as data_dir,
 )
-from tests.support.integration_cases import (
-    splitting_parts as _parts,
-)
 
 __all__ = ["data_dir"]
 
@@ -64,19 +61,6 @@ def test_group_split_rejects_stratification() -> None:
             stratified=True,
             group_column="subject_id",
         )
-
-
-@pytest.mark.unit
-def test_random_largest_remainders_and_zero_monitoring(
-    random_use_case: UseCase, data_dir: Path
-) -> None:
-    df = pd.DataFrame({"id": range(101), "label": [0, 1] * 50 + [0]})
-    metadata = splitting.create_data_splits(
-        random_use_case, df, split_name="s", monitoring_fraction=0
-    )
-    assert [len(part) for part in _parts(data_dir)] == [81, 10, 10, 0]
-    assert metadata.monitoring_rows == metadata.monitoring_actual_fraction == 0
-    assert list(_parts(data_dir)[3].columns) == list(df.columns)
 
 
 @pytest.mark.unit

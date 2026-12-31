@@ -15,7 +15,7 @@ pytestmark = pytest.mark.usefixtures(
 )
 
 
-@pytest.mark.integration
+@pytest.mark.e2e
 def test_batch_prediction_uses_registered_model(
     binary_use_case: UseCase,
     generated_inference_csv: Path,

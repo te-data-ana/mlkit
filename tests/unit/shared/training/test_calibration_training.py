@@ -1,30 +1,11 @@
 import numpy as np
 import pandas as pd
 import pytest
-from pydantic import BaseModel
-from sklearn.calibration import CalibratedClassifierCV
-from sklearn.linear_model import LogisticRegression
 from sklearn.svm import SVC, LinearSVC
 
-from mlkit.models.features import IdentityFeatureBuilder
 from mlkit.training.cross_validation import make_temporal_cv_splits
 from mlkit.training.model_training import fit_estimator
-from mlkit.use_cases import UseCase
-
-
-class SignalFeatures(BaseModel):
-    signal: float
-
-
-SIGNAL_USE_CASE = UseCase(
-    name="signal",
-    description="Signal use case",
-    task="classification",
-    target_column="target",
-    time_column="reference_date",
-    feature_schema=SignalFeatures,
-    feature_builder_factory=IdentityFeatureBuilder,
-)
+from tests.support.integration_cases import SIGNAL_USE_CASE
 
 
 @pytest.mark.unit
@@ -166,41 +147,6 @@ def test_temporal_cv_rejects_single_class_in_any_fold(labels: list[int]) -> None
             time_column="reference_date",
             n_splits=2,
         )
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(
-    "classifier",
-    [LogisticRegression(), LinearSVC(), SVC(kernel="rbf")],
-    ids=["logistic-regression", "linear-svc", "svc"],
-)
-@pytest.mark.parametrize("method", ["sigmoid", "isotonic"])
-def test_fit_estimator_supports_configured_methods(
-    classifier: LogisticRegression | LinearSVC | SVC,
-    method: str,
-) -> None:
-    timestamps = pd.date_range("2026-01-01", periods=40)
-    labels = pd.Series(np.tile([0, 1], 20))
-    train_df = pd.DataFrame(
-        {
-            "signal": np.arange(len(labels), dtype=float),
-            "target": labels,
-            "reference_date": timestamps,
-        }
-    )
-
-    features = train_df[["signal"]]
-
-    model = fit_estimator(
-        estimator=classifier,
-        train_df=train_df,
-        use_case=SIGNAL_USE_CASE,
-        method=method,
-        n_splits=3,
-    )
-
-    assert isinstance(model, CalibratedClassifierCV)
-    assert model.predict_proba(features).shape == (40, 2)
 
 
 @pytest.mark.unit

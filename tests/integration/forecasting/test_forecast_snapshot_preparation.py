@@ -3,10 +3,11 @@
 import json
 from dataclasses import replace
 from pathlib import Path
+from typing import Annotated
 
 import pandas as pd
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, ValidationError
 
 from mlkit.config.settings import RuntimeSettings
 from mlkit.forecasting.preparation import UCIForecastingPreparation
@@ -14,6 +15,9 @@ from mlkit.forecasting.preparation_pipeline import (
     prepare_uci_forecasting_snapshot,
 )
 from mlkit.use_cases import ForecastingUseCase
+from tests.support.integration_cases import (
+    forecast_preparation as _forecast_preparation,
+)
 from tests.support.integration_cases import (
     forecast_preparation_case as _case,
 )
@@ -354,3 +358,109 @@ def test_reprepare_replaces_old_partitions(tmp_path: Path) -> None:
     assert len(frame) == 1
     assert frame["time"].iloc[0] == pd.Timestamp("2020-02-01")
     assert not (tmp_path / "data/test/prepared/year=2020/month=1").exists()
+
+
+class WeatherFeatures(BaseModel):
+    temperature: Annotated[float, Field(ge=0)]
+
+
+def test_prepare_uci_forecast_broadcasts_dynamic_features(
+    tmp_path: Path, forecast_case: ForecastingUseCase
+) -> None:
+    times = pd.date_range("2020-02-01", periods=3, freq="10min")
+    pd.DataFrame(
+        {"time": times.strftime("%Y-%m-%d %H:%M"), "Temperature": [1.0, 2.0, 3.0]},
+        index=[10, 20, 30],
+    ).to_parquet(tmp_path / "features.parquet")
+    pd.DataFrame(
+        {"first": [1, 2, 3], "second": [4, 6, 8]}, index=[10, 20, 30]
+    ).to_parquet(tmp_path / "targets.parquet")
+    prepare_uci_forecasting_snapshot(
+        snapshot_dir=tmp_path,
+        dataset_name="prepared",
+        use_case=replace(forecast_case, dynamic_features=WeatherFeatures),
+        preparation=_forecast_preparation(dynamic=True),
+        settings=RuntimeSettings(project_root=tmp_path),
+    )
+    result = pd.read_parquet(tmp_path / "data/prepared")
+    assert result.groupby("zone")["temperature"].apply(list).to_dict() == {
+        "zone_1": [1.0, 2.0, 3.0],
+        "zone_2": [1.0, 2.0, 3.0],
+    }
+    assert result.groupby("zone")["target"].apply(list).to_dict() == {
+        "zone_1": [1, 2, 3],
+        "zone_2": [4, 6, 8],
+    }
+    features = pd.read_parquet(tmp_path / "features.parquet")
+    features["Temperature"] = [-1.0, 2.0, 3.0]
+    features.to_parquet(tmp_path / "features.parquet")
+    with pytest.raises(ValidationError, match="greater than or equal to 0"):
+        prepare_uci_forecasting_snapshot(
+            snapshot_dir=tmp_path,
+            dataset_name="prepared",
+            use_case=replace(forecast_case, dynamic_features=WeatherFeatures),
+            preparation=_forecast_preparation(dynamic=True),
+            settings=RuntimeSettings(project_root=tmp_path),
+        )
+
+
+@pytest.mark.parametrize("time_format", ["%Y-%m-%d %H:%M", "%d/%m/%Y %H:%M"])
+def test_prepare_uci_forecast_supports_explicit_time_formats(
+    tmp_path: Path, forecast_case: ForecastingUseCase, time_format: str
+) -> None:
+    times = pd.date_range("2020-02-01", periods=3, freq="10min")
+    pd.DataFrame({"time": times.strftime(time_format), "unused": [1, 2, 3]}).to_parquet(
+        tmp_path / "features.parquet"
+    )
+    pd.DataFrame({"first": [1, 2, 3], "second": [4, 5, 6]}).to_parquet(
+        tmp_path / "targets.parquet"
+    )
+    settings = RuntimeSettings(project_root=tmp_path)
+    prepare_uci_forecasting_snapshot(
+        snapshot_dir=tmp_path,
+        dataset_name="prepared",
+        use_case=forecast_case,
+        preparation=_forecast_preparation(time_format=time_format),
+        settings=settings,
+    )
+    result = pd.read_parquet(tmp_path / "data" / "prepared")
+    assert (tmp_path / "data/prepared/year=2020/month=2").is_dir()
+    assert result.groupby("zone")["target"].apply(list).to_dict() == {
+        "zone_1": [1, 2, 3],
+        "zone_2": [4, 5, 6],
+    }
+    audit = json.loads((tmp_path / "data/prepared.audit.json").read_text())
+    assert audit["source_rows"] == 3
+    assert audit["after"]["series"]["zone_1"]["missing_timestamps"] == 0
+    with pytest.raises(ValueError):
+        prepare_uci_forecasting_snapshot(
+            snapshot_dir=tmp_path,
+            dataset_name="prepared",
+            use_case=forecast_case,
+            preparation=_forecast_preparation(time_format="%Y"),
+            settings=settings,
+        )
+
+
+def test_prepare_uci_forecast_preserves_gaps(
+    tmp_path: Path, forecast_case: ForecastingUseCase
+) -> None:
+    pd.DataFrame({"time": ["2020-02-01 00:00", "2020-02-01 00:20"]}).to_parquet(
+        tmp_path / "features.parquet"
+    )
+    pd.DataFrame({"first": [1, 2], "second": [3, 4]}).to_parquet(
+        tmp_path / "targets.parquet"
+    )
+    prepare_uci_forecasting_snapshot(
+        snapshot_dir=tmp_path,
+        dataset_name="out",
+        use_case=forecast_case,
+        preparation=_forecast_preparation(),
+        settings=RuntimeSettings(project_root=tmp_path),
+    )
+    audit = json.loads((tmp_path / "data/out.audit.json").read_text())
+    assert audit["after"]["series"]["zone_1"]["missing_timestamps"] == 1
+    with pytest.raises(ValueError, match="gap"):
+        forecast_case.validate(
+            pd.read_parquet(tmp_path / "data/out").drop(columns=["year", "month"])
+        )

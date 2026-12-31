@@ -3,6 +3,7 @@
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import BaseModel
 
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data import normalize_strings
@@ -10,6 +11,7 @@ from mlkit.serving.api import create_app
 from mlkit.tracking.manifest import TrainingManifest
 from mlkit.use_cases import UseCase
 from tests.e2e import train_tabular_workflow
+from tests.integration import RegisteredModel
 
 
 @pytest.mark.e2e
@@ -56,3 +58,25 @@ def test_classification_serves_the_manifest_model(
     assert prediction["metadata"]["model_reference"]["model_uri"] == (
         manifest.model.model_reference.model_uri
     )
+
+
+@pytest.mark.e2e
+@pytest.mark.usefixtures("serving_environment")
+def test_api_serves_predictions_from_registered_model(
+    binary_use_case: UseCase,
+    monkeypatch: pytest.MonkeyPatch,
+    registered_model: RegisteredModel,
+    sample_input: BaseModel,
+) -> None:
+    monkeypatch.setenv("MODEL_NAME", registered_model.model_name)
+    monkeypatch.setenv("MODEL_ALIAS", registered_model.model_alias)
+
+    with TestClient(create_app(binary_use_case)) as test_client:
+        health_response = test_client.get("/health")
+        ready_response = test_client.get("/ready")
+        predict_response = test_client.post("/predict", json=sample_input.model_dump())
+
+    assert health_response.status_code == 200
+    assert ready_response.status_code == 200
+    assert predict_response.status_code == 200
+    assert 0 <= predict_response.json()["predicted_probabilities"]["1"] <= 1

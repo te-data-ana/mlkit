@@ -20,8 +20,9 @@ configuration discovers both suites. Core [unit tests](unit/) are grouped into
 shared, classification, regression, forecasting, and tooling tests.
 [Bundled unit tests](../use_cases/tests/unit/) remain under the use-case test
 root. Run either directory directly, or select `-m unit` to include both. Core
-[integration tests](integration/) group storage, training and tuning,
-tracking, serving, forecasting, and tooling by boundary.
+[integration tests](integration/) group data preparation and storage,
+training and tuning, tracking, serving, monitoring, forecasting, and tooling
+by boundary.
 [Bundled integration tests](../use_cases/tests/integration/) stay under the
 use-case test root. Select both with `-m integration`. To run only the core
 tests without the bundled package:
@@ -67,9 +68,10 @@ uv run pytest -m "not external"
 ```
 
 The [end-to-end tests](e2e/) use small synthetic datasets and temporary
-MLflow storage. They cover classification through manifest-backed FastAPI
-serving, regression through batch scoring of a logged model, and forecasting
-from prepared history through a complete horizon. Run them with
+MLflow storage. They cover classification through manifest- and registry-backed
+serving and batch prediction, regression through batch scoring of a logged
+model, and forecasting from prepared and newer history through complete
+horizons. Run them with
 `uv run pytest tests/e2e` without downloading datasets or starting a server.
 Use `--durations=12` to inspect the longest test phases in a run.
 Fresh-process single-worker reproducibility checks cover seeded tabular and
@@ -83,6 +85,8 @@ pipeline files.
 
 Shared data builders in [`support/`](support/) return fresh frames. Use
 `sample_config_yaml` for a temporary YAML config without starting tracking.
+Monitoring fixtures shared by unit and integration tests live in
+[`integration_cases`](support/integration_cases/).
 Request `local_mlflow_uri` only for tests that use real tracking or registry
 state; it provides temporary SQLite and restores MLflow's process settings
 and environment when the test ends. The `registered_model` fixture also

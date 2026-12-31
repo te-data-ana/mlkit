@@ -69,6 +69,18 @@ def isolated_cli_environment(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 @pytest.fixture
+def serving_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep serving settings and prediction logs local to the test."""
+    monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
+    monkeypatch.setenv("LOGGING_DIR", str(tmp_path))
+    monkeypatch.setenv("LOG_FEATURES", "true")
+    monkeypatch.setenv("REQUEST_ID_HEADER", "X-Request-ID")
+    monkeypatch.setenv("API_PORT", "8000")
+    for name in ("MODEL_MANIFEST", "MODEL_NAME", "MODEL_ALIAS", "MODEL_VERSION"):
+        monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture
 def forecast_case() -> ForecastingUseCase:
     return ForecastingUseCase(
         name="sample",

@@ -230,7 +230,7 @@ def test_tuned_forecast_job_tracks_and_loads_final_model(
 
 @pytest.mark.integration
 @pytest.mark.usefixtures("forecast_mlflow_environment")
-def test_forecast_job_records_provenance_and_scores_newer_history(
+def test_forecast_job_records_provenance_and_validates_history(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     forecast_case: ForecastingUseCase,
@@ -243,10 +243,6 @@ def test_forecast_job_records_provenance_and_scores_newer_history(
     monkeypatch.setattr(
         forecast_training, "get_forecasting_use_case", lambda name: forecast_case
     )
-    monkeypatch.setattr(
-        forecast_batch, "get_forecasting_use_case", lambda name: forecast_case
-    )
-
     config = tmp_path / "config.yaml"
     config.write_text(
         yaml.safe_dump(
@@ -279,7 +275,6 @@ def test_forecast_job_records_provenance_and_scores_newer_history(
         overwrite_partitions=True,
     )
     manifest_path = tmp_path / "manifest.json"
-    output = tmp_path / "predictions" / "forecast.parquet"
     metrics_path = tmp_path / "metrics.json"
 
     result = train_forecasting_job(
@@ -360,29 +355,63 @@ def test_forecast_job_records_provenance_and_scores_newer_history(
             manifest=other_manifest,
         ).predict(short_history)
 
-    later = history_df.groupby("zone", sort=True).tail(6).copy()
-    later["time"] += pd.Timedelta(minutes=60)
-    later["target"] += 5000
-    history_df = pd.concat([history_df, later], ignore_index=True).sort_values(
-        ["zone", "time"]
-    )
-    write_parquet_dataset(
-        df=history_df,
-        dataset_name=dataset,
-        timestamp_column="time",
-        overwrite_partitions=True,
-    )
 
-    predict_forecasting_job(
-        use_case_name="sample",
-        dataset_name=dataset,
-        manifest_path=manifest_path,
-        output_path=output,
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("seeds", "overrides", "expected"),
+    [
+        ({}, {}, (42, 42)),
+        ({"training": 11, "model": 12}, {"random_state": 13}, (11, 12)),
+        (
+            {"training": 11, "model": 12},
+            {
+                "random_state": 13,
+                "training_random_state": "inherit",
+                "model_random_state": "inherit",
+            },
+            (13, 13),
+        ),
+        ({"model": 12}, {"training_random_state": 0}, (0, 12)),
+    ],
+)
+def test_forecast_job_seed_precedence(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    seeds: dict,
+    overrides: dict,
+    expected: tuple[int, int],
+) -> None:
+    monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
+    monkeypatch.setattr(
+        forecast_training, "get_forecasting_use_case", lambda name: forecast_case
     )
-
-    actual = pd.read_parquet(output)
-    expected = load_forecast_model(use_case=forecast_case, manifest=manifest).predict(
-        history_df
+    monkeypatch.setattr(
+        forecast_training, "read_forecast_history", lambda **kwargs: history_df
     )
-    pd.testing.assert_frame_equal(actual, expected)
-    assert actual["time"].min() == later["time"].max() + pd.Timedelta(minutes=10)
+    monkeypatch.setattr(forecast_training, "log_forecast", lambda **kwargs: None)
+    config = tmp_path / "config.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "use_case": "sample",
+                "seeds": seeds,
+                "model": {"model_alias": "linreg"},
+                "forecast": {
+                    "min_history": 12,
+                    "season_length": 6,
+                    "features": {"lags": [1]},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    result = train_forecasting_job(
+        config_path=config,
+        dataset_name="history",
+        manifest_path=tmp_path / "manifest.json",
+        **overrides,
+    )
+    assert (result.training_seed, result.model_seed) == expected

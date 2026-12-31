@@ -16,7 +16,6 @@ from mlkit.data import validate_data
 from mlkit.serving import api, model_loader
 from mlkit.serving.model_loader import LoadedModel, ModelMetadata
 from mlkit.use_cases import ContinuousTargetValues, UseCase
-from tests.integration import RegisteredModel
 
 pytestmark = pytest.mark.usefixtures("serving_environment")
 
@@ -24,18 +23,6 @@ pytestmark = pytest.mark.usefixtures("serving_environment")
 @pytest.fixture
 def sample_dict(sample_input: BaseModel) -> dict[str, Any]:
     return sample_input.model_dump()
-
-
-@pytest.fixture
-def serving_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep the app's settings and real prediction logs local to this test."""
-    monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
-    monkeypatch.setenv("LOGGING_DIR", str(tmp_path))
-    monkeypatch.setenv("LOG_FEATURES", "true")
-    monkeypatch.setenv("REQUEST_ID_HEADER", "X-Request-ID")
-    monkeypatch.setenv("API_PORT", "8000")
-    for name in ("MODEL_MANIFEST", "MODEL_NAME", "MODEL_ALIAS", "MODEL_VERSION"):
-        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture
@@ -388,24 +375,3 @@ def test_dataframe_and_api_share_feature_validation(
     else:
         with pytest.raises(ValidationError):
             validate_data(pd.DataFrame([payload]), binary_use_case)
-
-
-@pytest.mark.integration
-def test_api_serves_predictions_from_registered_model(
-    binary_use_case: UseCase,
-    monkeypatch: pytest.MonkeyPatch,
-    registered_model: RegisteredModel,
-    sample_dict: dict[str, Any],
-) -> None:
-    monkeypatch.setenv("MODEL_NAME", registered_model.model_name)
-    monkeypatch.setenv("MODEL_ALIAS", registered_model.model_alias)
-
-    with TestClient(api.create_app(binary_use_case)) as test_client:
-        health_response = test_client.get("/health")
-        ready_response = test_client.get("/ready")
-        predict_response = test_client.post("/predict", json=sample_dict)
-
-    assert health_response.status_code == 200
-    assert ready_response.status_code == 200
-    assert predict_response.status_code == 200
-    assert 0 <= predict_response.json()["predicted_probabilities"]["1"] <= 1

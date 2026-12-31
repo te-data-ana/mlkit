@@ -253,3 +253,16 @@ def test_loader_rejects_mismatched_metadata_count(
         splitting.load_and_validate_training_splits(
             "s", data_dir / "splits", use_case=binary_use_case, metadata=metadata
         )
+
+
+@pytest.mark.integration
+def test_random_largest_remainders_and_zero_monitoring(
+    random_use_case: UseCase, data_dir: Path
+) -> None:
+    df = pd.DataFrame({"id": range(101), "label": [0, 1] * 50 + [0]})
+    metadata = splitting.create_data_splits(
+        random_use_case, df, split_name="s", monitoring_fraction=0
+    )
+    assert [len(part) for part in _parts(data_dir)] == [81, 10, 10, 0]
+    assert metadata.monitoring_rows == metadata.monitoring_actual_fraction == 0
+    assert list(_parts(data_dir)[3].columns) == list(df.columns)

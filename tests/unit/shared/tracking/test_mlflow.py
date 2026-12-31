@@ -101,8 +101,9 @@ def test_shap_failure_is_recorded_and_figures_closed(
 def test_setup_local_experiment_returns_new_experiment_id(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    local_mlflow_uri: str,
 ) -> None:
+    mock_set_tracking_uri = MagicMock()
+    monkeypatch.setattr(tracking.mlflow, "set_tracking_uri", mock_set_tracking_uri)
     monkeypatch.setattr(
         tracking.mlflow, "create_experiment", lambda *args, **kwargs: "123"
     )
@@ -112,11 +113,12 @@ def test_setup_local_experiment_returns_new_experiment_id(
 
     experiment_id = tracking.setup_local_experiment(
         "test",
-        tracking_uri=local_mlflow_uri,
+        tracking_uri="sqlite:///unit-test.db",
         artifact_dir=tmp_path / "artifacts",
     )
 
     assert experiment_id == "123"
+    mock_set_tracking_uri.assert_called_once_with("sqlite:///unit-test.db")
     mock_set_experiment.assert_called_once()
 
 
@@ -124,8 +126,10 @@ def test_setup_local_experiment_returns_new_experiment_id(
 def test_setup_local_experiment_returns_existing_experiment_id(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
-    local_mlflow_uri: str,
 ) -> None:
+    mock_set_tracking_uri = MagicMock()
+    monkeypatch.setattr(tracking.mlflow, "set_tracking_uri", mock_set_tracking_uri)
+
     # Simulate MLflow reporting that the experiment already exists.
     def raise_exc(*args, **kwargs):
         raise MlflowException("experiment already exists")
@@ -143,11 +147,13 @@ def test_setup_local_experiment_returns_existing_experiment_id(
 
     experiment_id = tracking.setup_local_experiment(
         "test",
-        tracking_uri=local_mlflow_uri,
+        tracking_uri="sqlite:///unit-test.db",
         artifact_dir=tmp_path / "artifacts",
     )
 
     assert experiment_id == "123"
+    mock_set_tracking_uri.assert_called_once_with("sqlite:///unit-test.db")
+    mock_set_experiment.assert_called_once_with(experiment_id="123")
 
 
 @pytest.mark.unit

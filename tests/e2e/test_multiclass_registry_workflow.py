@@ -17,7 +17,7 @@ from mlkit.use_cases import UseCase
 pytestmark = pytest.mark.usefixtures("synthetic_use_case_registry")
 
 
-@pytest.mark.integration
+@pytest.mark.e2e
 def test_multiclass_registered_model_and_manifest_use_argmax(
     tmp_path: Path,
     local_mlflow_uri: str,

@@ -12,6 +12,9 @@ from pydantic import BaseModel
 from mlkit import cli
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data.storage import write_parquet_dataset
+from mlkit.forecasting.jobs.batch import predict_forecasting_job
+from mlkit.forecasting.jobs.training import train_forecasting_job
+from mlkit.forecasting.model_loader import load_forecast_model
 from mlkit.tracking.manifest import ForecastingManifest
 from mlkit.use_cases import ForecastingUseCase, register_forecasting_use_case
 from tests.support import forecast_history
@@ -107,3 +110,64 @@ def test_forecast_manifest_scores_every_series_and_horizon_step(
     grid = actual[["zone", "time"]].assign(time=actual["time"].dt.as_unit("ns"))
     pd.testing.assert_index_equal(pd.MultiIndex.from_frame(grid), expected_index)
     assert np.isfinite(actual["prediction"]).all()
+
+
+@pytest.mark.e2e
+def test_forecast_job_scores_newer_history(
+    workflow_settings: RuntimeSettings,
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+) -> None:
+    register_forecasting_use_case(forecast_case)
+    root = workflow_settings.project_root
+    config = root / "forecast-newer-history.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "use_case": forecast_case.name,
+                "model": {"model_alias": "linreg"},
+                "forecast": {
+                    "min_history": 12,
+                    "season_length": 6,
+                    "features": {
+                        "lags": [1, 6, 12],
+                        "date_features": ["hour"],
+                        "lag_transforms": {
+                            "RollingMean": [{"lags": [1], "params": {"window_size": 4}}]
+                        },
+                        "target_transforms": [{"name": "LocalStandardScaler"}],
+                    },
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    write_parquet_dataset(
+        history_df, "history", timestamp_column="time", settings=workflow_settings
+    )
+    manifest_path = root / "forecast-newer-history-manifest.json"
+    train_forecasting_job(config, "history", manifest_path)
+    manifest = ForecastingManifest.read(manifest_path)
+
+    later = history_df.groupby("zone", sort=True).tail(6).copy()
+    later["time"] += pd.Timedelta(minutes=60)
+    later["target"] += 5000
+    history_df = pd.concat([history_df, later], ignore_index=True).sort_values(
+        ["zone", "time"]
+    )
+    write_parquet_dataset(
+        history_df,
+        "history",
+        timestamp_column="time",
+        overwrite_partitions=True,
+        settings=workflow_settings,
+    )
+    output = root / "predictions" / "forecast.parquet"
+    predict_forecasting_job(forecast_case.name, "history", manifest_path, output)
+
+    actual = pd.read_parquet(output)
+    expected = load_forecast_model(use_case=forecast_case, manifest=manifest).predict(
+        history_df
+    )
+    pd.testing.assert_frame_equal(actual, expected)
+    assert actual["time"].min() == later["time"].max() + pd.Timedelta(minutes=10)

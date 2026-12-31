@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-import pandas as pd
 import pytest
 
 from mlkit.forecasting import oracle as forecast_oracle
@@ -17,55 +16,6 @@ from tests.support.integration_cases import (
 __all__ = ["oracle_case", "oracle_history"]
 
 pytestmark = pytest.mark.unit
-
-
-@pytest.mark.parametrize(
-    ("change", "message"),
-    [
-        ("missing_row", "exactly the forecast horizon"),
-        ("duplicate_row", "exactly the forecast horizon"),
-        ("missing_value", "contain no nulls"),
-        ("infinite_value", "finite numeric"),
-        ("missing_cutoff", "cutoff must occur"),
-    ],
-)
-def test_oracle_rejects_invalid_future(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    oracle_case: ForecastingUseCase,
-    oracle_history: pd.DataFrame,
-    change: str,
-    message: str,
-) -> None:
-    row = (oracle_history["zone"] == "b") & (
-        oracle_history["time"] == pd.Timestamp("2020-01-01 00:30")
-    )
-    if change == "missing_row":
-        oracle_history = oracle_history.loc[~row]
-    elif change == "duplicate_row":
-        oracle_history = pd.concat([oracle_history, oracle_history.loc[row]])
-    elif change == "missing_value":
-        oracle_history.loc[row, "wind_speed"] = None
-    elif change == "infinite_value":
-        oracle_history.loc[row, "wind_speed"] = float("inf")
-    else:
-        oracle_history = oracle_history.loc[
-            ~(
-                (oracle_history["zone"] == "b")
-                & (oracle_history["time"] == pd.Timestamp("2020-01-01 00:20"))
-            )
-        ]
-    monkeypatch.setattr(
-        forecast_oracle, "read_forecast_history", lambda **_: oracle_history
-    )
-    with pytest.raises(ValueError, match=message):
-        forecast_oracle.prepare_oracle_future(
-            "prepared",
-            tmp_path / "future.parquet",
-            "2020-01-01 00:20",
-            use_case=oracle_case,
-        )
-    assert not (tmp_path / "future.parquet").exists()
 
 
 @pytest.mark.parametrize(
