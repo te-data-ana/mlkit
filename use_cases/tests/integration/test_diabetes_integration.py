@@ -1,0 +1,127 @@
+"""Tests for the CDC diabetes use case."""
+
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+import pandas as pd
+import pytest
+from _case_support import (
+    diabetes_record as _record,
+)
+from pydantic import ValidationError
+from sklearn.linear_model import LogisticRegression
+from use_cases.diabetes import (
+    DIABETES_USE_CASE,
+    DiabetesFeatureBuilder,
+)
+
+from mlkit.data.uci import fetch_uci_snapshot, prepare_uci_snapshot
+from mlkit.models.pipelines import build_model_pipeline
+from mlkit.use_cases import get_use_case
+
+
+def _features(rows: int) -> pd.DataFrame:
+    """Create representative source columns with both binary classes."""
+    data = pd.DataFrame(
+        {
+            "HighBP": np.arange(rows) % 2,
+            "HighChol": np.arange(rows) % 2,
+            "CholCheck": np.ones(rows, dtype=int),
+            "BMI": 20 + np.arange(rows) % 20,
+            "Smoker": np.arange(rows) % 2,
+            "Stroke": np.zeros(rows, dtype=int),
+            "HeartDiseaseorAttack": np.zeros(rows, dtype=int),
+            "PhysActivity": np.ones(rows, dtype=int),
+            "Fruits": np.ones(rows, dtype=int),
+            "Veggies": np.ones(rows, dtype=int),
+            "HvyAlcoholConsump": np.zeros(rows, dtype=int),
+            "AnyHealthcare": np.ones(rows, dtype=int),
+            "NoDocbcCost": np.zeros(rows, dtype=int),
+            "GenHlth": 1 + np.arange(rows) % 5,
+            "MentHlth": np.arange(rows) % 31,
+            "PhysHlth": np.arange(rows) % 31,
+            "DiffWalk": np.zeros(rows, dtype=int),
+            "Sex": np.arange(rows) % 2,
+            "Age": 1 + np.arange(rows) % 13,
+            "Education": 1 + np.arange(rows) % 6,
+            "Income": 1 + np.arange(rows) % 8,
+        }
+    )
+    return data
+
+
+@pytest.mark.usecase
+@pytest.mark.integration
+def test_contract_is_discovered() -> None:
+    assert get_use_case("diabetes") is DIABETES_USE_CASE
+    assert DIABETES_USE_CASE.target_column == "diabetes_binary"
+    assert DIABETES_USE_CASE.time_column is None
+    assert DIABETES_USE_CASE.split_strategy == "stratified_random"
+    assert DIABETES_USE_CASE.index_column == "id"
+    assert DIABETES_USE_CASE.metadata_fields == {"id": int}
+    assert "id" not in DIABETES_USE_CASE.feature_columns
+
+
+@pytest.mark.usecase
+@pytest.mark.integration
+def test_snapshot_preparation_preserves_target_and_filters_extras(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dataset = SimpleNamespace(
+        data=SimpleNamespace(
+            features=_features(4),
+            targets=pd.DataFrame({"Diabetes_binary": [0, 1, 0, 1]}),
+            ids=pd.DataFrame({"ID": [0, 1, 2, 3]}),
+        ),
+        metadata={},
+        variables=pd.DataFrame({"name": ["ID", "Diabetes_binary"]}),
+    )
+    monkeypatch.setitem(
+        sys.modules, "ucimlrepo", SimpleNamespace(fetch_ucirepo=lambda **_: dataset)
+    )
+    fetch_uci_snapshot(891, tmp_path)
+    output = tmp_path / "prepared.parquet"
+    prepare_uci_snapshot(tmp_path, output, use_case=DIABETES_USE_CASE)
+    result = pd.read_parquet(output)
+    assert result["diabetes_binary"].tolist() == [0, 1, 0, 1]
+    assert list(result.columns) == [
+        *DIABETES_USE_CASE.feature_columns,
+        "id",
+        "diabetes_binary",
+    ]
+    assert result["id"].tolist() == [0, 1, 2, 3]
+
+
+@pytest.mark.usecase
+@pytest.mark.integration
+def test_identifier_metadata_is_validated_when_present() -> None:
+    record = _record()
+    result = DIABETES_USE_CASE.validate(pd.DataFrame([record | {"id": 42}]))
+    assert result["id"].tolist() == [42]
+    with pytest.raises(ValidationError):
+        DIABETES_USE_CASE.validate(pd.DataFrame([record | {"id": "invalid"}]))
+
+
+@pytest.mark.usecase
+@pytest.mark.integration
+def test_feature_builder_and_shared_preprocessor_handle_categories() -> None:
+    source = DIABETES_USE_CASE.validate(
+        pd.DataFrame([_record(), _record() | {"high_bp": 1}])
+    )
+    original = source.copy(deep=True)
+    transformed = DiabetesFeatureBuilder().fit_transform(source)
+    pd.testing.assert_frame_equal(source, original)
+    categorical = set(transformed.select_dtypes(include="category").columns)
+    assert categorical == {"gen_hlth", "age", "education", "income"}
+
+    pipeline = build_model_pipeline(
+        model=LogisticRegression(),
+        feature_builder=DiabetesFeatureBuilder(),
+    )
+    pipeline.fit(source, [0, 1])
+    names = pipeline.named_steps["preprocessor"].get_feature_names_out()
+    assert {"gen_hlth_1", "age_1", "education_1", "income_1"}.issubset(names)
+    unseen = pd.DataFrame([_record() | {"age": 13, "education": 6}])
+    assert pipeline.predict_proba(unseen).shape == (1, 2)

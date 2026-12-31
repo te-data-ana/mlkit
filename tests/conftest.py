@@ -1,15 +1,15 @@
 """Fixtures shared by configuration, model, and training tests."""
 
-from collections.abc import Callable
+import os
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
 import pytest
-import yaml
 
 from mlkit.config.forecasting import ForecastFeatures
 from mlkit.config.schemas import (
@@ -33,7 +33,39 @@ from mlkit.use_cases import (
     UseCase,
     registry,
 )
+from tests.integration import local_mlflow_uri, registered_model
 from tests.sample_cases import RegressionFeatures, SampleFeatureBuilder, SampleFeatures
+from tests.support import (
+    forecast_history,
+    mock_model_factory,
+    mock_training_result,
+    regression_frame,
+    sample_config_yaml,
+    sample_features_df,
+    sample_input,
+    valid_reference_df,
+)
+
+__all__ = [
+    "local_mlflow_uri",
+    "mock_model_factory",
+    "mock_training_result",
+    "registered_model",
+    "sample_config_yaml",
+    "sample_features_df",
+    "sample_input",
+    "valid_reference_df",
+]
+
+
+@pytest.fixture
+def isolated_cli_environment(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Exercise CLI dispatch without replacing pytest's root log handlers."""
+    from mlkit import cli
+
+    monkeypatch.setattr(cli, "configure_logging", lambda: None)
+    with patch.dict(os.environ):
+        yield
 
 
 @pytest.fixture
@@ -56,16 +88,7 @@ def forecast_features() -> ForecastFeatures:
 
 @pytest.fixture
 def history_df() -> pd.DataFrame:
-    times = pd.date_range("2020-01-01", periods=100, freq="10min")
-    return pd.concat(
-        [
-            pd.DataFrame(
-                {"zone": zone, "time": times, "target": np.arange(100, dtype=float) + i}
-            )
-            for i, zone in enumerate(("a", "b", "c"))
-        ],
-        ignore_index=True,
-    )
+    return forecast_history()
 
 
 @pytest.fixture
@@ -130,16 +153,7 @@ def regression_use_case() -> UseCase:
 
 @pytest.fixture
 def regression_data_factory() -> Callable[[int], pd.DataFrame]:
-    def make_frame(rows: int) -> pd.DataFrame:
-        return pd.DataFrame(
-            {
-                "amount": np.arange(rows, dtype=float),
-                "cycle": 1.0 + np.arange(rows) % 30,
-                "target": np.arange(rows, dtype=float) / 3 + 0.25,
-            }
-        )
-
-    return make_frame
+    return regression_frame
 
 
 @pytest.fixture
@@ -387,116 +401,3 @@ def generated_inference_csv(
     path = tmp_path / "inference.csv"
     generated_training_df.drop(columns=["label"]).rename_axis("CustomerID").to_csv(path)
     return path
-
-
-@pytest.fixture
-def mlflow_test_setup(tmp_path: Path) -> dict[str, Any]:
-    """Return a dictionary of MLflow test parameters for use in training and inference tests."""
-    return {
-        "tmp_path": tmp_path,
-        "tracking_uri": f"sqlite:///{tmp_path / 'mlflow.db'}",
-    }
-
-
-@pytest.fixture
-def sample_config_yaml(mlflow_test_setup: dict[str, Any]) -> Path:
-    """Write a sample training configuration to a temporary YAML file."""
-
-    tmp_path = mlflow_test_setup["tmp_path"]
-    config_path = tmp_path / "training.yaml"
-    config_path.write_text(
-        yaml.safe_dump(
-            {
-                "use_case": "binary_uc",
-                "split": {"name": "integration"},
-                "random_state": 26,
-                "seeds": {"model": 42},
-                "model": {
-                    "model_alias": "lr",
-                    "model_params": {},
-                },
-                "preprocessing": {
-                    "numeric_impute_strategy": "median",
-                    "categorical_impute_strategy": "most_frequent",
-                },
-                "calibration": {
-                    "n_splits": 3,
-                    "n_bins": 10,
-                },
-                "promotion": {
-                    "min_delta": 0.005,
-                    "metric_weights": {
-                        "roc_auc": 0.2,
-                        "pr_auc": 0.2,
-                        "f1": 0.2,
-                        "brier_score": 0.2,
-                        "calibration_error": 0.2,
-                    },
-                },
-            }
-        )
-    )
-    return config_path
-
-
-@pytest.fixture
-def registered_model(
-    monkeypatch: pytest.MonkeyPatch,
-    generated_training_df: pd.DataFrame,
-    mlflow_test_setup: dict[str, Any],
-    sample_config_yaml: Path,
-    binary_use_case: UseCase,
-    synthetic_use_case_registry: None,
-) -> dict[str, object]:
-    """Train and register a model in an isolated temporary MLflow store."""
-    from mlkit import train
-    from mlkit.data import splitting, storage
-
-    use_case = binary_use_case.name
-    tmp_path = mlflow_test_setup["tmp_path"]
-    tracking_uri = mlflow_test_setup["tracking_uri"]
-    artifact_dir = tmp_path / "artifacts"
-
-    settings = SimpleNamespace(
-        config_dir=tmp_path,
-        data_dir=tmp_path,
-        artifact_dir=tmp_path / "artifacts",
-        mlflow_tracking_uri=tracking_uri,
-    )
-    monkeypatch.setattr(storage, "RuntimeSettings", lambda: settings)
-    monkeypatch.setattr(splitting, "RuntimeSettings", lambda: settings)
-    monkeypatch.setattr(train, "RuntimeSettings", lambda: settings)
-
-    split_name = "integration"
-
-    df = pd.concat([generated_training_df] * 10, ignore_index=True)
-    df.columns = splitting.normalize_strings(df.columns)
-    df["reference_date"] = pd.date_range("2026-01-01", periods=len(df))
-
-    storage.write_parquet_dataset(
-        df=df,
-        dataset_name="integration",
-        timestamp_column="reference_date",
-    )
-
-    _ = splitting.create_data_splits(
-        use_case=binary_use_case,
-        df=df,
-        split_name=split_name,
-    )
-
-    result = train.run_training_job(
-        config_file=sample_config_yaml,
-        tracking_uri=tracking_uri,
-        artifact_dir=artifact_dir,
-        register_model=True,
-        promote_model=True,
-    )
-
-    return {
-        "result": result,
-        "tracking_uri": tracking_uri,
-        "artifact_dir": artifact_dir,
-        "model_name": f"{use_case}-model",
-        "model_alias": "champion",
-    }

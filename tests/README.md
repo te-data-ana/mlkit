@@ -16,8 +16,15 @@ uv run ruff format --check .
 For a focused test, pass its path to `uv run pytest`. Core tests in `tests/`
 use synthetic use cases and configuration; bundled contract, configuration,
 and DVC pipeline tests live in `use_cases/tests/`. The default pytest
-configuration discovers both suites and reports coverage for `src/mlkit`.
-To run only the core tests without the bundled package:
+configuration discovers both suites. Core [unit tests](unit/) are grouped into
+shared, classification, regression, forecasting, and tooling tests.
+[Bundled unit tests](../use_cases/tests/unit/) remain under the use-case test
+root. Run either directory directly, or select `-m unit` to include both. Core
+[integration tests](integration/) group storage, training and tuning,
+tracking, serving, forecasting, and tooling by boundary.
+[Bundled integration tests](../use_cases/tests/integration/) stay under the
+use-case test root. Select both with `-m integration`. To run only the core
+tests without the bundled package:
 
 ```bash
 uv run --isolated --no-group use-cases pytest tests
@@ -29,47 +36,79 @@ them with `uv run pre-commit run --all-files`.
 
 ## Test markers
 
-Each test must have at least one isolation marker. `unit` tests focus on a
-component with external dependencies isolated; temporary local files are
-fine. `integration` tests exercise multiple production components or real
-service/tool boundaries. Markers can be inherited from a module or class.
+Each test must have exactly one testing level. The marker may be declared on
+the test or inherited from a module or class.
 
-The other markers describe independent aspects and may overlap with either
-isolation marker:
+- `unit`: focused tests of a component with external dependencies isolated.
+- `integration`: tests spanning real components or service/tool boundaries.
+- `e2e`: representative complete workflows from input through output.
+
+The other markers describe execution characteristics and may be combined with
+any level:
 
 - `smoke`: a fast, representative critical-path check.
 - `dvc`: DVC pipeline behavior.
 - `usecase`: a bundled use-case contract or workflow.
+- `slow`: a test with a measured high runtime.
+- `external`: a test that requires a live service or network access. Local
+  SQLite, subprocesses, and in-process API clients are not external.
 
 All tests in `use_cases/tests` should have the `usecase` marker, including
 integration tests. Pytest rejects unregistered markers and reports tests
-missing an isolation marker during collection, before `-m` deselection.
-Select tests without producing partial coverage reports, for example:
+with missing or conflicting levels before `-m` deselection.
 
 ```bash
-uv run pytest --no-cov -m unit
-uv run pytest --no-cov -m smoke
-uv run pytest --no-cov -m "usecase and integration"
-uv run pytest --no-cov -m "dvc and integration"
+uv run pytest tests/unit
+uv run pytest use_cases/tests/unit
+uv run pytest -m "unit and not slow and not external"
+uv run pytest -m "integration and not external"
+uv run pytest -m "e2e and not external"
+uv run pytest -m "not external"
 ```
+
+The [end-to-end tests](e2e/) use small synthetic datasets and temporary
+MLflow storage. They cover classification through manifest-backed FastAPI
+serving, regression through batch scoring of a logged model, and forecasting
+from prepared history through a complete horizon. Run them with
+`uv run pytest tests/e2e` without downloading datasets or starting a server.
+Use `--durations=12` to inspect the longest test phases in a run.
+Fresh-process single-worker reproducibility checks cover seeded tabular and
+forecast tuning and predictions; they do not guarantee deterministic results
+for parallel training or across dependency and platform versions.
 
 Keep fixtures near their consumers, sharing only genuinely common setup.
 Prefer deterministic data, function-scoped temporary paths and isolated
 MLflow/DVC state. Core tests should not depend on bundled use cases or their
 pipeline files.
 
+Shared data builders in [`support/`](support/) return fresh frames. Use
+`sample_config_yaml` for a temporary YAML config without starting tracking.
+Request `local_mlflow_uri` only for tests that use real tracking or registry
+state; it provides temporary SQLite and restores MLflow's process settings
+and environment when the test ends. The `registered_model` fixture also
+trains and promotes a model, so reserve it for registry-backed integration
+tests. API tests use real prediction logs in a temporary directory, and
+in-process CLI dispatch tests keep pytest's logging handlers intact.
+
 ## Coverage
 
-CI runs locked installation, Ruff, format checks and tests with at least 90%
-core statement coverage; see
+Coverage is opt-in for local runs. CI runs locked installation, Ruff, format
+checks and the full offline suite with at least 90% core statement coverage; see
 [CI](../.github/workflows/ci.yaml).
+
+To run the same coverage gate locally:
+
+```bash
+uv run pytest -m "not external" --cov=src/mlkit \
+  --cov-report=term-missing --cov-fail-under=90
+```
 
 The 90% gate is **core statement coverage**; bundled use-case code and
 branch coverage are not gated. To inspect branch coverage for both packages
 and report each scope separately:
 
 ```bash
-uv run pytest -o "addopts=--import-mode=prepend --strict-markers" \
+uv run pytest -m "not external" \
   --cov=src/mlkit --cov=use_cases/src/use_cases --cov-branch --cov-report=term
 uv run coverage report --include="src/mlkit/*"
 uv run coverage report --include="use_cases/src/use_cases/*"
