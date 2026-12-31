@@ -6,7 +6,6 @@ import pytest
 from mlkit.data.jsonl_logs import read_jsonl_log
 
 
-@pytest.mark.unit
 def test_read_jsonl_log_flattens_features(tmp_path: Path) -> None:
     jsonl_path = tmp_path / "predictions.jsonl"
 
@@ -40,7 +39,6 @@ def test_read_jsonl_log_flattens_features(tmp_path: Path) -> None:
     assert result.loc[0, "predicted_value"] == 0
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("content", [None, "", "not valid json"])
 def test_read_jsonl_log_returns_empty_for_unreadable_logs(
     tmp_path: Path,
@@ -55,7 +53,6 @@ def test_read_jsonl_log_returns_empty_for_unreadable_logs(
     assert result.empty
 
 
-@pytest.mark.unit
 def test_read_jsonl_log_preserves_flat_records(tmp_path: Path) -> None:
     jsonl_path = tmp_path / "events.jsonl"
     jsonl_path.write_text(json.dumps({"event": "prediction", "value": 1}))

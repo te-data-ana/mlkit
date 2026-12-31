@@ -52,8 +52,6 @@ def _features(rows: int) -> pd.DataFrame:
     return data
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_contract_is_discovered() -> None:
     assert get_use_case("diabetes") is DIABETES_USE_CASE
     assert DIABETES_USE_CASE.target_column == "diabetes_binary"
@@ -64,8 +62,6 @@ def test_contract_is_discovered() -> None:
     assert "id" not in DIABETES_USE_CASE.feature_columns
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_snapshot_preparation_preserves_target_and_filters_extras(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -94,8 +90,6 @@ def test_snapshot_preparation_preserves_target_and_filters_extras(
     assert result["id"].tolist() == [0, 1, 2, 3]
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_identifier_metadata_is_validated_when_present() -> None:
     record = _record()
     result = DIABETES_USE_CASE.validate(pd.DataFrame([record | {"id": 42}]))
@@ -104,8 +98,6 @@ def test_identifier_metadata_is_validated_when_present() -> None:
         DIABETES_USE_CASE.validate(pd.DataFrame([record | {"id": "invalid"}]))
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_feature_builder_and_shared_preprocessor_handle_categories() -> None:
     source = DIABETES_USE_CASE.validate(
         pd.DataFrame([_record(), _record() | {"high_bp": 1}])

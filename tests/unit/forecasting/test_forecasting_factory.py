@@ -9,7 +9,6 @@ from mlkit.forecasting.model import create_forecast_model
 from mlkit.use_cases import ForecastingUseCase
 
 
-@pytest.mark.unit
 def test_forecast_factory_uses_regression_catalog(
     forecast_case: ForecastingUseCase, forecast_features: ForecastFeatures
 ) -> None:
@@ -29,7 +28,6 @@ def test_forecast_factory_uses_regression_catalog(
         )
 
 
-@pytest.mark.unit
 def test_forecast_factory_forwards_and_isolates_transforms(
     forecast_case: ForecastingUseCase,
 ) -> None:
@@ -59,7 +57,6 @@ def test_forecast_factory_forwards_and_isolates_transforms(
     assert first.ts.target_transforms[0] is not second.ts.target_transforms[0]
 
 
-@pytest.mark.unit
 def test_forecast_factory_applies_estimator_and_feature_thread_budgets(
     forecast_case: ForecastingUseCase,
     forecast_features: ForecastFeatures,
@@ -76,7 +73,6 @@ def test_forecast_factory_applies_estimator_and_feature_thread_budgets(
     assert model.ts.num_threads == 3
 
 
-@pytest.mark.unit
 def test_forecast_factory_accepts_absent_optional_features(
     forecast_case: ForecastingUseCase,
 ) -> None:
@@ -89,7 +85,6 @@ def test_forecast_factory_accepts_absent_optional_features(
     assert model.ts.date_features == []
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("num_threads", [0, -1, True])
 def test_forecast_factory_rejects_invalid_feature_thread_counts(
     forecast_case: ForecastingUseCase,

@@ -19,7 +19,6 @@ from mlkit.tracking.manifest import (
 from mlkit.use_cases import ForecastingUseCase, UseCase
 
 
-@pytest.mark.unit
 def test_load_model_returns_model_with_registry_metadata(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -60,7 +59,6 @@ def test_load_model_returns_model_with_registry_metadata(
     )
 
 
-@pytest.mark.unit
 def test_load_model_requires_registry_name_without_manifest(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -79,7 +77,6 @@ def test_load_model_requires_registry_name_without_manifest(
         model_loader.load_model(use_case=binary_use_case)
 
 
-@pytest.mark.unit
 def test_load_model_uses_exact_registered_version(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -115,7 +112,6 @@ def test_load_model_uses_exact_registered_version(
     )
 
 
-@pytest.mark.unit
 def test_load_model_uses_manifest_threshold_for_registered_version(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -158,7 +154,6 @@ def test_load_model_uses_manifest_threshold_for_registered_version(
     registry.validate_manifest_identity.assert_not_called()
 
 
-@pytest.mark.unit
 def test_load_model_uses_logged_model_reference_without_registry(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -196,7 +191,6 @@ def test_load_model_uses_logged_model_reference_without_registry(
     registry.load_registered_model.assert_not_called()
 
 
-@pytest.mark.unit
 def test_load_model_rejects_manifest_for_another_use_case(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -216,7 +210,6 @@ def test_load_model_rejects_manifest_for_another_use_case(
     registry_factory.assert_not_called()
 
 
-@pytest.mark.unit
 def test_load_model_rejects_mismatched_manifest_strategy(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -234,7 +227,6 @@ def test_load_model_rejects_mismatched_manifest_strategy(
     registry_factory.assert_not_called()
 
 
-@pytest.mark.unit
 def test_load_model_rejects_changed_target_contract(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -288,7 +280,6 @@ def forecast_loader_setup(
     return manifest, client, model
 
 
-@pytest.mark.unit
 def test_load_forecast_checks_use_case_contract(
     forecast_case: ForecastingUseCase,
     forecast_loader_setup: tuple[ForecastingManifest, Mock, Mock],
@@ -327,7 +318,6 @@ def test_load_forecast_checks_use_case_contract(
     client.get_model_version.assert_not_called()
 
 
-@pytest.mark.unit
 def test_load_forecast_rejects_mismatched_metadata_or_run(
     forecast_case: ForecastingUseCase,
     forecast_loader_setup: tuple[ForecastingManifest, Mock, Mock],
@@ -356,7 +346,6 @@ def test_load_forecast_rejects_mismatched_metadata_or_run(
         forecast_loader.load_forecast_model(use_case=forecast_case, manifest=manifest)
 
 
-@pytest.mark.unit
 def test_load_forecast_validates_registered_model_identity(
     forecast_case: ForecastingUseCase,
     forecast_loader_setup: tuple[ForecastingManifest, Mock, Mock],

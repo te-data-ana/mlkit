@@ -19,7 +19,6 @@ from tests.support.integration_cases import (
 __all__ = ["valid_analysis_df", "valid_error_log_path", "valid_prediction_log_path"]
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:The resulting number of chunks is too low.",
 )
@@ -45,7 +44,6 @@ def test_regression_monitoring_unlabeled_analysis(
     assert (reference["realized_mae"] == 1.0).all()
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'future.no_silent_downcasting' is deprecated",
     "ignore:The resulting number of chunks is too low.",
@@ -80,7 +78,6 @@ def test_regression_monitoring_with_categorical_strings(
     assert pd.get_option("future.infer_string") == original_infer_string
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'future.no_silent_downcasting' is deprecated",
     "ignore:The resulting number of chunks is too low.",
@@ -140,7 +137,6 @@ def test_undated_reference_has_six_baselines_and_monthly_drift(
     )
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'future.no_silent_downcasting' is deprecated",
     "ignore:The resulting number of chunks is too low.",
@@ -166,7 +162,6 @@ def test_dated_reference_and_undated_analysis_use_assigned_chunks_for_drift(
         assert report[metric].notna().all()
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'future.no_silent_downcasting' is deprecated",
     "ignore:The resulting number of chunks is too low.",

@@ -7,7 +7,6 @@ from sklearn.datasets import make_classification, make_regression
 from mlkit.models import IdentityFeatureBuilder, build_model_pipeline, create_model
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'force_all_finite' was renamed",
 )

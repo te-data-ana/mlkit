@@ -37,8 +37,11 @@ them with `uv run pre-commit run --all-files`.
 
 ## Test markers
 
-Each test must have exactly one testing level. The marker may be declared on
-the test or inherited from a module or class.
+Each test must have exactly one testing level. Tests under `tests/unit`,
+`tests/integration`, and `tests/e2e` receive their respective level
+automatically, including tests in subdirectories. The `use_cases/tests/unit`
+and `use_cases/tests/integration` directories similarly apply their respective
+level and the `usecase` marker.
 
 - `unit`: focused tests of a component with external dependencies isolated.
 - `integration`: tests spanning real components or service/tool boundaries.
@@ -54,8 +57,9 @@ any level:
 - `external`: a test that requires a live service or network access. Local
   SQLite, subprocesses, and in-process API clients are not external.
 
-All tests in `use_cases/tests` should have the `usecase` marker, including
-integration tests. Pytest rejects unregistered markers and reports tests
+Add execution-characteristic markers explicitly where applicable. Tests
+outside the directories above must declare a level on the test or inherit one
+from a module or class. Pytest rejects unregistered markers and reports tests
 with missing or conflicting levels before `-m` deselection.
 
 ```bash

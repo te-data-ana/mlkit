@@ -17,10 +17,7 @@ from use_cases.bikerent import (
 
 from mlkit.config import load_config
 
-pytestmark = pytest.mark.usecase
 
-
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("field", "value"),
     [
@@ -43,7 +40,6 @@ def test_invalid_features(field: str, value: object) -> None:
         BikerentInputFeatures.model_validate(_record() | {field: value})
 
 
-@pytest.mark.unit
 def test_schema_and_target_boundaries() -> None:
     BikerentInputFeatures.model_validate(_record() | {"hr": 0, "temp": 1.0})
     missing = _record()
@@ -57,7 +53,6 @@ def test_schema_and_target_boundaries() -> None:
             BIKERENT_USE_CASE.validate(pd.DataFrame([_record() | {"cnt": target}]))
 
 
-@pytest.mark.unit
 def test_bikerent_configuration_and_pipeline_wiring() -> None:
     root = Path(__file__).resolve().parents[4]
     pipeline_dir = root / "pipeline" / "bikerent"

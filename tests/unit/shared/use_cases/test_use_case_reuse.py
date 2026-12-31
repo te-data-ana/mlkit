@@ -15,7 +15,6 @@ from tests.support.integration_cases import (
 )
 
 
-@pytest.mark.unit
 def test_synthetic_registry_discovers_use_cases(
     synthetic_use_case_registry: None,
     binary_use_case: UseCase,
@@ -27,7 +26,6 @@ def test_synthetic_registry_discovers_use_cases(
         get_use_case("missing")
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("classes", "strategy"),
     [
@@ -43,7 +41,6 @@ def test_class_selection_strategy_follows_target_classes(
     assert use_case.class_selection_strategy == strategy
 
 
-@pytest.mark.unit
 def test_use_case_rejects_negative_multiclass_label(
     multiclass_use_case: UseCase,
 ) -> None:
@@ -51,7 +48,6 @@ def test_use_case_rejects_negative_multiclass_label(
         replace(multiclass_use_case, target_values=ClassTargetValues((-1, 0, 1)))
 
 
-@pytest.mark.unit
 def test_target_values_must_match_task() -> None:
     with pytest.raises(ValueError, match="Classification requires class"):
         replace(ALTERNATE_USE_CASE, target_values=ContinuousTargetValues())
@@ -59,7 +55,6 @@ def test_target_values_must_match_task() -> None:
         replace(ALTERNATE_USE_CASE, task="regression")
 
 
-@pytest.mark.unit
 def test_split_strategy_contract_validates_time_and_event_metadata() -> None:
     random_case = replace(
         ALTERNATE_USE_CASE, time_column=None, split_strategy="stratified_random"
@@ -73,7 +68,6 @@ def test_split_strategy_contract_validates_time_and_event_metadata() -> None:
         replace(ALTERNATE_USE_CASE, split_strategy="invalid")
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("feature_column", ["label", "event_date"])
 def test_use_case_rejects_target_and_time_as_features(
     feature_column: str,

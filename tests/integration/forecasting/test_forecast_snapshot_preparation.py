@@ -28,8 +28,6 @@ from tests.support.integration_cases import (
     forecast_preparation_spec as _spec,
 )
 
-pytestmark = pytest.mark.integration
-
 
 class Rain(BaseModel):
     rain: float

@@ -9,7 +9,6 @@ from mlkit.forecasting.data import read_forecast_history
 from mlkit.use_cases import ForecastingUseCase
 
 
-@pytest.mark.integration
 def test_read_forecast_history_selects_months_and_drops_partitions(
     tmp_path: Path, forecast_case: ForecastingUseCase
 ) -> None:

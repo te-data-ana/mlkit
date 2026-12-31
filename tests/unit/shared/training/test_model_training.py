@@ -10,7 +10,6 @@ from mlkit.training import train_model
 from mlkit.use_cases import UseCase
 
 
-@pytest.mark.unit
 def test_train_rejects_unknown_classifier(
     binary_use_case: UseCase,
     config_factory: Callable[..., TrainingConfig],
@@ -31,7 +30,6 @@ def test_train_rejects_unknown_classifier(
         )
 
 
-@pytest.mark.unit
 def test_train_rejects_missing_use_case_feature(
     binary_use_case: UseCase,
     config_factory: Callable[..., TrainingConfig],

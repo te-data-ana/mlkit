@@ -13,8 +13,6 @@ from use_cases.students import StudentsInputFeatures
 from use_cases.students.features import CATEGORICAL_COLUMNS, StudentsFeatureBuilder
 
 
-@pytest.mark.usecase
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("field", "value"),
     [
@@ -32,8 +30,6 @@ def test_schema_rejects_invalid_values(field: str, value: object) -> None:
         StudentsInputFeatures.model_validate(_record() | {field: value})
 
 
-@pytest.mark.usecase
-@pytest.mark.unit
 def test_builder_marks_categories_without_mutating_input() -> None:
     source = _frame(6).drop(columns="target")
     original = source.copy()

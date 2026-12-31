@@ -24,10 +24,7 @@ from mlkit.models.pipelines import build_model_pipeline
 from mlkit.training.cross_validation import make_cv_splits
 from mlkit.use_cases import get_use_case
 
-pytestmark = pytest.mark.usecase
 
-
-@pytest.mark.integration
 def test_builder_and_regression_pipeline() -> None:
     frame = pd.DataFrame([_record() | {"hr": hour} for hour in range(6)])
     original = frame.copy()
@@ -49,7 +46,6 @@ def test_builder_and_regression_pipeline() -> None:
     assert np.isfinite(pipeline.predict(frame)).all()
 
 
-@pytest.mark.integration
 def test_uci_snapshot_and_temporal_groups(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

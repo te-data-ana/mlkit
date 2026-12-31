@@ -8,8 +8,6 @@ from mlkit.serving.schemas import (
     PredictionEvent,
 )
 
-pytestmark = pytest.mark.unit
-
 
 def test_prediction_event_has_default_event_name(
     sample_prediction_event: PredictionEvent,

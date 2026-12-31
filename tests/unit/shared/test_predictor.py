@@ -13,7 +13,6 @@ from mlkit.serving.predictor import PredictionResult, Predictor
 from mlkit.use_cases import UseCase
 
 
-@pytest.mark.unit
 def test_multiclass_prediction_uses_model_class_order(
     multiclass_use_case: UseCase, sample_input: BaseModel
 ) -> None:
@@ -38,7 +37,6 @@ def test_multiclass_prediction_uses_model_class_order(
     assert batch["predicted_probability_0"].tolist() == [0.1]
 
 
-@pytest.mark.unit
 def test_predict_returns_probability_class_and_metadata(
     mock_model_factory: Callable[..., LoadedModel], sample_input: BaseModel
 ) -> None:
@@ -55,7 +53,6 @@ def test_predict_returns_probability_class_and_metadata(
     assert result.metadata.model_threshold == 0.5
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("probability", "threshold", "expected_class"),
     [
@@ -78,7 +75,6 @@ def test_predict_classifies_depending_on_threshold(
     assert result.predicted_value == expected_class
 
 
-@pytest.mark.unit
 def test_binary_predictions_align_classes_and_preserve_threshold(
     binary_use_case: UseCase, sample_input: BaseModel
 ) -> None:
@@ -100,7 +96,6 @@ def test_binary_predictions_align_classes_and_preserve_threshold(
     assert batch["predicted_value"].tolist() == [0]
 
 
-@pytest.mark.unit
 def test_one_dimensional_binary_probabilities_are_rejected(
     binary_use_case: UseCase, sample_input: BaseModel
 ) -> None:
@@ -117,7 +112,6 @@ def test_one_dimensional_binary_probabilities_are_rejected(
         predictor.predict(sample_input)
 
 
-@pytest.mark.unit
 def test_predict_batch_returns_predictions_and_preserves_index(
     mock_model_factory: Callable[..., LoadedModel],
 ) -> None:
@@ -140,7 +134,6 @@ def test_predict_batch_returns_predictions_and_preserves_index(
     assert loaded_model.use_case.event_time_column not in result
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("time_column", [None, "event_date"])
 def test_predict_batch_opt_in_adds_one_utc_timestamp_without_mutating_input(
     mock_model_factory: Callable[..., LoadedModel],
@@ -172,7 +165,6 @@ def test_predict_batch_opt_in_adds_one_utc_timestamp_without_mutating_input(
     )
 
 
-@pytest.mark.unit
 def test_predict_batch_opt_in_preserves_existing_event_times(
     mock_model_factory: Callable[..., LoadedModel], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -189,7 +181,6 @@ def test_predict_batch_opt_in_preserves_existing_event_times(
     clock.assert_not_called()
 
 
-@pytest.mark.unit
 def test_timestamp_returns_utc_datetime() -> None:
     ts = Predictor._timestamp()
 

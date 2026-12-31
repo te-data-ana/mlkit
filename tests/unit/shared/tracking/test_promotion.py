@@ -6,7 +6,6 @@ import pytest
 from mlkit.tracking.promotion import PromotionDecision, PromotionService
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("task", "weights", "delta"),
     [
@@ -25,7 +24,6 @@ def test_promotion_configuration_rejects_invalid_inputs(
         PromotionService.validate_configuration(task, weights, delta)
 
 
-@pytest.mark.unit
 def test_regression_promotion_minimizes_mae_and_rejects_nonfinite() -> None:
     service = PromotionService()
     common = {
@@ -42,7 +40,6 @@ def test_regression_promotion_minimizes_mae_and_rejects_nonfinite() -> None:
         service.evaluate_candidate(candidate_metrics={"mae": float("nan")}, **common)
 
 
-@pytest.mark.unit
 def test_regression_missing_champion_metric_rejects_without_promotion() -> None:
     service = PromotionService()
     decision = service.evaluate_candidate(
@@ -60,7 +57,6 @@ def test_regression_missing_champion_metric_rejects_without_promotion() -> None:
         service.promote_candidate(decision, Mock(), "model", 1)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("champion_mae", [float("nan"), -1.0])
 def test_regression_rejects_invalid_champion_metric(champion_mae: float) -> None:
     with pytest.raises(ValueError, match="Champion MAE"):
@@ -73,7 +69,6 @@ def test_regression_rejects_invalid_champion_metric(champion_mae: float) -> None
         )
 
 
-@pytest.mark.unit
 def test_weighted_promotion_allows_first_champion() -> None:
     decision = PromotionService().evaluate_candidate(
         task="classification",
@@ -90,7 +85,6 @@ def test_weighted_promotion_allows_first_champion() -> None:
     assert decision.min_delta == pytest.approx(0.02)
 
 
-@pytest.mark.unit
 def test_weighted_promotion_requires_strict_score_improvement() -> None:
     service = PromotionService()
     common = {
@@ -110,7 +104,6 @@ def test_weighted_promotion_requires_strict_score_improvement() -> None:
     assert above_decision.promote
 
 
-@pytest.mark.unit
 def test_weighted_promotion_rejects_insufficient_improvement() -> None:
     decision = PromotionService().evaluate_candidate(
         task="classification",
@@ -124,7 +117,6 @@ def test_weighted_promotion_rejects_insufficient_improvement() -> None:
     assert decision.score_delta == pytest.approx(0.01)
 
 
-@pytest.mark.unit
 def test_weighted_promotion_rewards_calibration_and_ranking_metrics() -> None:
     weights = {
         "roc_auc": 0.2,
@@ -162,7 +154,6 @@ def test_weighted_promotion_rewards_calibration_and_ranking_metrics() -> None:
     assert decision.score_delta == pytest.approx(0.04)
 
 
-@pytest.mark.unit
 def test_weighted_promotion_blocks_champion_missing_required_metrics() -> None:
     decision = PromotionService().evaluate_candidate(
         task="classification",
@@ -178,7 +169,6 @@ def test_weighted_promotion_blocks_champion_missing_required_metrics() -> None:
     assert "missing required metrics" in decision.reason
 
 
-@pytest.mark.unit
 def test_promote_candidate_first_champion() -> None:
     registry = Mock()
     decision = PromotionDecision(
@@ -204,7 +194,6 @@ def test_promote_candidate_first_champion() -> None:
     )
 
 
-@pytest.mark.unit
 def test_promote_candidate_replaces_champion() -> None:
     registry = Mock()
     registry.get_champion_version.return_value = SimpleNamespace(version=2)
@@ -238,7 +227,6 @@ def test_promote_candidate_replaces_champion() -> None:
     ]
 
 
-@pytest.mark.unit
 def test_promote_candidate_rejection() -> None:
     decision = PromotionDecision(
         candidate_score=0.81,

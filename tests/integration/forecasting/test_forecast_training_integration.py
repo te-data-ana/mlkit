@@ -24,7 +24,6 @@ from tests.support.integration_cases import (
 )
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("with_weather", [False, True])
 def test_fourier_training_tuning_and_prediction(
     forecast_case: ForecastingUseCase, history_df: pd.DataFrame, with_weather: bool
@@ -92,7 +91,6 @@ def test_fourier_training_tuning_and_prediction(
             predict_forecast(history_df=history, **(kwargs | {"future_df": None}))
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("target_type", "expected_negative"),
     [("continuous", -1.5), ("nonnegative_continuous", 0.0), ("count", 0.0)],
@@ -175,7 +173,6 @@ def test_target_type_applies_to_rolling_and_batch_predictions(
         )
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("target_type", "expected_loss"),
     [("continuous", 2.0), ("nonnegative_continuous", 1.5), ("count", 1.5)],
@@ -217,7 +214,6 @@ def test_target_type_applies_to_tuning_loss(
     assert captured == [expected_loss]
 
 
-@pytest.mark.integration
 def test_tuning_configures_rolling_windows_and_mae(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
@@ -308,7 +304,6 @@ def test_tuning_configures_rolling_windows_and_mae(
     assert "Forecast hyperparameter tuning is disabled" not in caplog.text
 
 
-@pytest.mark.integration
 def test_lightgbm_forecast_stops_without_tuning(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
@@ -351,7 +346,6 @@ def test_lightgbm_forecast_stops_without_tuning(
     assert setups[0]["df"]["time"].max() == result.predictions["origin"].min()
 
 
-@pytest.mark.integration
 def test_disabled_forecast_stopping_without_tuning_uses_estimator_cap(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
@@ -380,7 +374,6 @@ def test_disabled_forecast_stopping_without_tuning_uses_estimator_cap(
     assert result.model.models_["forecast"].n_estimators == 2
 
 
-@pytest.mark.integration
 def test_lightgbm_forecast_tuning_selects_iterations_and_respects_boundaries(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
@@ -459,7 +452,6 @@ def test_lightgbm_forecast_tuning_selects_iterations_and_respects_boundaries(
     )
 
 
-@pytest.mark.integration
 def test_disabled_forecast_lightgbm_stopping_uses_automl(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
@@ -485,7 +477,6 @@ def test_disabled_forecast_lightgbm_stopping_uses_automl(
     assert result.model.models_["forecast"].n_estimators == 2
 
 
-@pytest.mark.integration
 def test_lightgbm_cv_uses_tuned_dataset_parameters(
     forecast_case: ForecastingUseCase,
 ) -> None:
@@ -515,7 +506,6 @@ def test_lightgbm_cv_uses_tuned_dataset_parameters(
     assert all(booster.feature_importance()[0] > 0 for _, booster, _ in cv.items)
 
 
-@pytest.mark.integration
 def test_parallel_lightgbm_forecast_trials_respect_cpu_budget(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
@@ -546,7 +536,6 @@ def test_parallel_lightgbm_forecast_trials_respect_cpu_budget(
     assert 1 <= result.best_params["n_estimators"] <= 2
 
 
-@pytest.mark.integration
 def test_lightgbm_tuning_is_independent_of_outer_targets(
     forecast_case: ForecastingUseCase, history_df: pd.DataFrame
 ) -> None:
@@ -573,7 +562,6 @@ def test_lightgbm_tuning_is_independent_of_outer_targets(
     )
 
 
-@pytest.mark.integration
 def test_train_forecast_normalizes_all_cpu_budget_for_features(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
@@ -595,7 +583,6 @@ def test_train_forecast_normalizes_all_cpu_budget_for_features(
     assert result.model.models["forecast"].n_jobs == -1
 
 
-@pytest.mark.integration
 def test_disabled_tuning_preserves_forecasting_behavior(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
@@ -634,7 +621,6 @@ def test_disabled_tuning_preserves_forecasting_behavior(
     assert str(result.metrics) in caplog.text
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("step_size", [2, 8])
 def test_tuning_excludes_outer_windows_and_freezes_parameters(
     forecast_case: ForecastingUseCase,
@@ -686,7 +672,6 @@ def test_tuning_excludes_outer_windows_and_freezes_parameters(
     np.testing.assert_allclose(left["baseline"], right["baseline"])
 
 
-@pytest.mark.integration
 def test_tuning_rejects_missing_space_and_insufficient_history(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
@@ -710,7 +695,6 @@ def test_tuning_rejects_missing_space_and_insufficient_history(
         train_forecast(use_case=forecast_case, df=short, model_alias="ridge", **kwargs)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("season_length", [4, 8])
 def test_daily_frequency_forecasting(
     history_df: pd.DataFrame, season_length: int
@@ -761,7 +745,6 @@ def test_daily_frequency_forecasting(
     assert result.predictions["time"].max() == result.cutoff
 
 
-@pytest.mark.integration
 def test_rolling_predictions_do_not_use_future_targets(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
@@ -810,7 +793,6 @@ def test_rolling_predictions_do_not_use_future_targets(
         )
 
 
-@pytest.mark.integration
 def test_training_with_date_features_and_no_lags(
     forecast_case: ForecastingUseCase, history_df: pd.DataFrame
 ) -> None:
@@ -825,7 +807,6 @@ def test_training_with_date_features_and_no_lags(
     assert len(result.predictions) == 3 * 18
 
 
-@pytest.mark.integration
 def test_constant_series_has_undefined_mase(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
@@ -851,7 +832,6 @@ def test_constant_series_has_undefined_mase(
     assert all(window["baseline_mase"] is None for window in result.window_metrics)
 
 
-@pytest.mark.integration
 def test_training_with_lag_transforms_and_no_raw_lags(
     forecast_case: ForecastingUseCase, history_df: pd.DataFrame
 ) -> None:
@@ -873,7 +853,6 @@ def test_training_with_lag_transforms_and_no_raw_lags(
     assert len(result.predictions) == 3 * 18
 
 
-@pytest.mark.integration
 def test_differenced_target_accepts_declared_minimum_history(
     forecast_case: ForecastingUseCase, history_df: pd.DataFrame
 ) -> None:
@@ -910,7 +889,6 @@ def test_differenced_target_accepts_declared_minimum_history(
     assert np.isfinite(forecast["prediction"]).all()
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("step_size", [2, 8])
 @pytest.mark.parametrize(("refit_every", "expected_fits"), [(None, 2), (2, 3)])
 def test_validation_spacing_and_refit_cadence(
@@ -952,7 +930,6 @@ def test_validation_spacing_and_refit_cadence(
     assert fits[-1] == result.cutoff
 
 
-@pytest.mark.integration
 def test_cv_matches_explicit_first_origin_with_target_transforms(
     forecast_case: ForecastingUseCase, history_df: pd.DataFrame
 ) -> None:
@@ -998,7 +975,6 @@ def test_cv_matches_explicit_first_origin_with_target_transforms(
     pd.testing.assert_frame_equal(actual, expected, check_exact=False, rtol=1e-10)
 
 
-@pytest.mark.integration
 def test_forecast_rejects_earlier_or_off_grid_history(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
@@ -1028,7 +1004,6 @@ def test_forecast_rejects_earlier_or_off_grid_history(
             )
 
 
-@pytest.mark.integration
 def test_insufficient_history_and_unavailable_mase_scale(
     forecast_case: ForecastingUseCase, history_df: pd.DataFrame
 ) -> None:

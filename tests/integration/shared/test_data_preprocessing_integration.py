@@ -13,7 +13,6 @@ from mlkit.models import IdentityFeatureBuilder
 from mlkit.use_cases import UseCase
 
 
-@pytest.mark.integration
 @pytest.mark.usefixtures("synthetic_use_case_registry")
 def test_preprocess_raw_data_creates_output_file(
     binary_use_case: UseCase,
@@ -37,7 +36,6 @@ def test_preprocess_raw_data_creates_output_file(
     assert result["customer_id"].tolist() == list(range(1001, 1013))
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("deduplicate", [False, True])
 @pytest.mark.usefixtures("isolated_cli_environment")
 def test_prepare_data_cli_deduplicates_source_rows_only_when_requested(

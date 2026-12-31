@@ -11,10 +11,7 @@ from _case_support import (
 from pydantic import ValidationError
 from use_cases.news_pop import NewsPopInputFeatures
 
-pytestmark = pytest.mark.usecase
 
-
-@pytest.mark.unit
 def test_news_features_accept_source_quirks_and_reject_invalid_values() -> None:
     record = _record() | {"n_unique_tokens": 701.0, "kw_min_min": -1.0}
     NewsPopInputFeatures.model_validate(record)
@@ -28,7 +25,6 @@ def test_news_features_accept_source_quirks_and_reject_invalid_values() -> None:
             NewsPopInputFeatures.model_validate(record | {field: value})
 
 
-@pytest.mark.unit
 def test_news_pipeline_uses_api_sample_and_log_transform() -> None:
     directory = Path(__file__).resolve().parents[4] / "pipeline" / "news_pop"
     params = yaml.safe_load((directory / "params.yaml").read_text())

@@ -13,7 +13,6 @@ from mlkit.training.cross_validation import (
 from mlkit.use_cases import UseCase
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("strategy", ["stratified_random", "temporal", "group_random"])
 def test_early_stopping_split_preserves_boundaries(strategy: str) -> None:
     labels = np.tile([0, 1], 40)
@@ -47,7 +46,6 @@ def test_early_stopping_split_preserves_boundaries(strategy: str) -> None:
         )
 
 
-@pytest.mark.unit
 def test_early_stopping_split_rejects_missing_classes() -> None:
     with pytest.raises(ValueError, match="disable model.early_stopping"):
         make_early_stopping_split(
@@ -62,7 +60,6 @@ def test_early_stopping_split_rejects_missing_classes() -> None:
         )
 
 
-@pytest.mark.unit
 def test_regression_random_cv_is_seeded_and_disjoint(
     regression_use_case: UseCase,
     regression_data_factory: Callable[[int], pd.DataFrame],
@@ -81,7 +78,6 @@ def test_regression_random_cv_is_seeded_and_disjoint(
     )
 
 
-@pytest.mark.unit
 def test_group_cv_keeps_subjects_disjoint_and_seeded(
     regression_use_case: UseCase,
     regression_data_factory: Callable[[int], pd.DataFrame],
@@ -110,7 +106,6 @@ def test_group_cv_keeps_subjects_disjoint_and_seeded(
         make_cv_splits(use_case, frame.drop(columns="subject_id"), n_splits=4)
 
 
-@pytest.mark.unit
 def test_random_cv_is_seeded_stratified_without_timestamps(
     binary_use_case: UseCase,
 ) -> None:
@@ -137,7 +132,6 @@ def test_random_cv_is_seeded_stratified_without_timestamps(
         assert set(train).isdisjoint(test)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("labels", [[0, 0, 0, 0], [0, 0, 0, 1], [0, 1, None, 1]])
 def test_random_cv_rejects_invalid_labels(labels: list[int | None]) -> None:
     data = pd.DataFrame({"label": labels})

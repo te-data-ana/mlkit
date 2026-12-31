@@ -1,13 +1,10 @@
 from dataclasses import replace
 from types import SimpleNamespace
 
-import pytest
-
 from mlkit.config.schemas import ModelConfig, TargetTransformConfig, TrainingConfig
 from mlkit.tracking.model_card import ModelCardBuilder, ModelCardContext
 
 
-@pytest.mark.unit
 def test_model_card_renders_training_facts(binary_use_case, config_factory) -> None:
     result = SimpleNamespace(
         metrics={
@@ -92,7 +89,6 @@ def test_model_card_renders_training_facts(binary_use_case, config_factory) -> N
     assert "No champion" in card
 
 
-@pytest.mark.unit
 def test_multiclass_card_describes_argmax(multiclass_use_case, config_factory) -> None:
     result = SimpleNamespace(
         metrics={
@@ -132,7 +128,6 @@ def test_multiclass_card_describes_argmax(multiclass_use_case, config_factory) -
     assert "class with the highest probability" in card
 
 
-@pytest.mark.unit
 def test_target_transform_card_escapes_custom_paths(regression_use_case) -> None:
     config = TrainingConfig(
         model=ModelConfig("dummy", {}),

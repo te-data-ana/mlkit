@@ -9,7 +9,6 @@ from mlkit.serving import serve_samples
 from mlkit.use_cases import UseCase
 
 pytestmark = [
-    pytest.mark.integration,
     pytest.mark.usefixtures("synthetic_use_case_registry"),
 ]
 

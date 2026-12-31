@@ -26,7 +26,6 @@ from tests.support.integration_cases import (
 )
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(("classes", "calibration"), [(3, "sigmoid"), (12, "none")])
 @pytest.mark.filterwarnings(
     "ignore:'future.no_silent_downcasting' is deprecated",
@@ -104,7 +103,6 @@ def test_synthetic_multiclass_training_api_and_monitoring(
     assert baseline["univariate_drift_alert_count"].notna().all()
 
 
-@pytest.mark.integration
 def test_alternate_use_case_runs_training_batch_api_and_monitoring(
     config_factory,
     monkeypatch: pytest.MonkeyPatch,

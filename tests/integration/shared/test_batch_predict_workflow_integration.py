@@ -16,7 +16,6 @@ from mlkit.tracking.manifest import TrainingManifest
 from mlkit.use_cases import UseCase
 
 pytestmark = [
-    pytest.mark.integration,
     pytest.mark.usefixtures("isolated_cli_environment", "synthetic_use_case_registry"),
 ]
 

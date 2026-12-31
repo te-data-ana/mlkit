@@ -20,7 +20,6 @@ def target_tags(use_case: UseCase) -> dict[str, str]:
     }
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("source_run_id", "model_uri"),
     [("other-run", "runs:/run-123/model"), ("run-123", "models:/other")],
@@ -37,7 +36,6 @@ def test_manifest_rejects_logged_model_identity_mismatch(
         registry.validate_manifest_identity(training_manifest_factory())
 
 
-@pytest.mark.unit
 def test_manifest_rejects_changed_run_threshold(
     registry: ModelRegistry, training_manifest_factory, binary_use_case: UseCase
 ) -> None:
@@ -57,7 +55,6 @@ def test_manifest_rejects_changed_run_threshold(
         registry.validate_manifest_identity(manifest)
 
 
-@pytest.mark.unit
 def test_multiclass_comparison_requires_matching_metric_contract(
     registry: ModelRegistry, multiclass_use_case: UseCase
 ) -> None:
@@ -85,7 +82,6 @@ def test_multiclass_comparison_requires_matching_metric_contract(
         )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "fixture_name",
     ["binary_use_case", "multiclass_use_case", "regression_use_case"],
@@ -131,7 +127,6 @@ def test_comparison_contract_for_all_tasks(
             registry.get_comparable_metrics(**kwargs)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("count", [None, "bad", "2"])
 def test_comparison_rejects_bad_multiclass_count(
     registry: ModelRegistry, multiclass_use_case: UseCase, count: str | None
@@ -146,7 +141,6 @@ def test_comparison_rejects_bad_multiclass_count(
         registry.get_comparable_metrics("run", multiclass_use_case, "s", {})
 
 
-@pytest.mark.unit
 def test_registry_registers_model_info_uri(
     registry: ModelRegistry,
     monkeypatch: pytest.MonkeyPatch,
@@ -168,7 +162,6 @@ def test_registry_registers_model_info_uri(
     )
 
 
-@pytest.mark.unit
 def test_registry_set_alias_calls_mlflow_client(registry: ModelRegistry) -> None:
     registry.set_alias(
         model_name="my_model",
@@ -183,7 +176,6 @@ def test_registry_set_alias_calls_mlflow_client(registry: ModelRegistry) -> None
     )
 
 
-@pytest.mark.unit
 def test_registry_get_model_version(registry: ModelRegistry) -> None:
     registry.get_model_version(
         model_name="my_model",
@@ -195,7 +187,6 @@ def test_registry_get_model_version(registry: ModelRegistry) -> None:
     )
 
 
-@pytest.mark.unit
 def test_registry_loads_an_exact_model_version(
     registry: ModelRegistry,
     monkeypatch: pytest.MonkeyPatch,
@@ -208,7 +199,6 @@ def test_registry_loads_an_exact_model_version(
     load_model.assert_called_once_with("models:/my_model/7")
 
 
-@pytest.mark.unit
 def test_registry_loads_registered_alias_with_its_threshold(
     binary_use_case: UseCase,
     registry: ModelRegistry,
@@ -246,7 +236,6 @@ def test_registry_loads_registered_alias_with_its_threshold(
     registry.client.get_run.assert_called_once_with(run_id="run-7")
 
 
-@pytest.mark.unit
 def test_registry_loads_registered_version_with_its_threshold(
     binary_use_case: UseCase,
     registry: ModelRegistry,
@@ -279,7 +268,6 @@ def test_registry_loads_registered_version_with_its_threshold(
     )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("model_id", ["model-123", None])
 def test_registry_loads_manifest_with_one_version_and_run_lookup(
     binary_use_case: UseCase,
@@ -327,7 +315,6 @@ def test_registry_loads_manifest_with_one_version_and_run_lookup(
     )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("version", "run_id", "source", "model_id"),
     [
@@ -364,7 +351,6 @@ def test_registry_rejects_manifest_version_mismatch_before_loading(
     registry.load_model_by_version.assert_not_called()
 
 
-@pytest.mark.unit
 def test_registry_rejects_manifest_threshold_mismatch_before_loading(
     binary_use_case: UseCase, registry: ModelRegistry, training_manifest_factory
 ) -> None:
@@ -400,7 +386,6 @@ def test_registry_rejects_manifest_threshold_mismatch_before_loading(
     registry.load_model_by_version.assert_not_called()
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("selector", ["alias", "version"])
 def test_registry_loads_multiclass_strategy(
     multiclass_use_case: UseCase, registry: ModelRegistry, selector: str
@@ -426,7 +411,6 @@ def test_registry_loads_multiclass_strategy(
     assert loaded.model_threshold is None
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "params",
     [
@@ -457,7 +441,6 @@ def test_registry_rejects_invalid_class_selection_metadata(
     registry.load_model_by_version.assert_not_called()
 
 
-@pytest.mark.unit
 def test_registry_rejects_inconsistent_multiclass_metadata(
     multiclass_use_case: UseCase,
     registry: ModelRegistry,
@@ -480,7 +463,6 @@ def test_registry_rejects_inconsistent_multiclass_metadata(
         )
 
 
-@pytest.mark.unit
 def test_registry_requires_exactly_one_version_selector(
     binary_use_case: UseCase,
     registry: ModelRegistry,
@@ -492,7 +474,6 @@ def test_registry_requires_exactly_one_version_selector(
         )
 
 
-@pytest.mark.unit
 def test_registry_rejects_mismatched_use_case_before_loading_model(
     binary_use_case: UseCase,
     registry: ModelRegistry,
@@ -518,7 +499,6 @@ def test_registry_rejects_mismatched_use_case_before_loading_model(
     load_model.assert_not_called()
 
 
-@pytest.mark.unit
 def test_registry_rejects_runs_without_use_case_identity(
     binary_use_case: UseCase,
     registry: ModelRegistry,
@@ -542,7 +522,6 @@ def test_registry_rejects_runs_without_use_case_identity(
     load_model.assert_not_called()
 
 
-@pytest.mark.unit
 def test_registry_update_model_description(registry: ModelRegistry) -> None:
     model_version = Mock()
     registry.client.update_model_version.return_value = model_version
@@ -562,7 +541,6 @@ def test_registry_update_model_description(registry: ModelRegistry) -> None:
     assert result is model_version
 
 
-@pytest.mark.unit
 def test_registry_get_metrics_by_alias(registry: ModelRegistry) -> None:
     version = Mock()
     version.run_id = "abc"
@@ -579,7 +557,6 @@ def test_registry_get_metrics_by_alias(registry: ModelRegistry) -> None:
     assert metrics == {"roc_auc": 0.84, "calibration_error": 0.09}
 
 
-@pytest.mark.unit
 def test_registry_returns_none_when_champion_alias_is_missing(
     registry: ModelRegistry,
 ) -> None:
@@ -593,7 +570,6 @@ def test_registry_returns_none_when_champion_alias_is_missing(
     assert champion is None
 
 
-@pytest.mark.unit
 def test_registry_returns_champion_version_when_alias_exists(
     registry: ModelRegistry,
 ) -> None:

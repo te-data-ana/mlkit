@@ -27,11 +27,9 @@ from mlkit.serving import api
 from mlkit.serving.model_loader import LoadedModel, ModelMetadata
 from mlkit.serving.predictor import Predictor
 
-pytestmark = pytest.mark.usecase
 ROOT = Path(__file__).resolve().parents[3]
 
 
-@pytest.mark.integration
 def test_uci_snapshot_includes_color_and_deduplicates(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -71,7 +69,6 @@ def test_uci_snapshot_includes_color_and_deduplicates(
     assert result["p_h"].tolist() == [3.51, 3.51]
 
 
-@pytest.mark.integration
 def test_trained_model_reload_and_serving(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -147,7 +144,6 @@ def test_trained_model_reload_and_serving(
 
 
 @pytest.mark.dvc
-@pytest.mark.integration
 def test_wine_pipeline_configuration() -> None:
     config, _ = load_config(ROOT / "pipeline/winequal/params.yaml")
     assert config.use_case == "winequal"

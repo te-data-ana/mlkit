@@ -34,7 +34,6 @@ class MockResponse:
         pass
 
 
-@pytest.mark.unit
 def test_load_sample_data_is_reproducible(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -79,7 +78,6 @@ def test_load_sample_data_is_reproducible(
     )
 
 
-@pytest.mark.unit
 def test_load_sample_data_rejects_empty_or_missing_parquet(
     binary_use_case: UseCase, tmp_path: Path
 ) -> None:
@@ -105,7 +103,6 @@ def test_load_sample_data_rejects_empty_or_missing_parquet(
         )
 
 
-@pytest.mark.unit
 def test_predict_samples_combines_predictions(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -144,7 +141,6 @@ def test_predict_samples_combines_predictions(
     assert len(result) == 2
 
 
-@pytest.mark.unit
 def test_predict_samples_sends_missing_features_as_json_null(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -172,7 +168,6 @@ def test_predict_samples_sends_missing_features_as_json_null(
     pd.testing.assert_frame_equal(frame, original)
 
 
-@pytest.mark.unit
 def test_predict_samples_raises_http_error(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -197,7 +192,6 @@ def test_predict_samples_raises_http_error(
         )
 
 
-@pytest.mark.unit
 def test_predict_samples_sends_use_case_timestamp_as_generic_query_parameter(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -232,7 +226,6 @@ def test_predict_samples_sends_use_case_timestamp_as_generic_query_parameter(
     assert "timestamp" in captured_params[0]
 
 
-@pytest.mark.unit
 def test_predict_samples_supports_alternate_use_case_time_column(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -270,7 +263,6 @@ def test_predict_samples_supports_alternate_use_case_time_column(
     assert "reference_date" not in result.columns
 
 
-@pytest.mark.unit
 def test_save_predictions_writes_csv(
     tmp_path: Path,
 ) -> None:
@@ -294,7 +286,6 @@ def test_save_predictions_writes_csv(
     assert len(result) == 2
 
 
-@pytest.mark.unit
 def test_sample_client_rejects_ephemeral_port(
     binary_use_case: UseCase,
 ) -> None:
@@ -305,7 +296,6 @@ def test_sample_client_rejects_ephemeral_port(
         )
 
 
-@pytest.mark.unit
 def test_serve_samples_calls_dependencies(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -364,7 +354,6 @@ def test_serve_samples_calls_dependencies(
     )
 
 
-@pytest.mark.unit
 def test_start_api_server(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -386,7 +375,6 @@ def test_start_api_server(
     popen_mock.assert_called_once()
 
 
-@pytest.mark.unit
 def test_wait_for_api_returns_when_healthy(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -409,7 +397,6 @@ def test_wait_for_api_returns_when_healthy(
     response_mock.assert_called_once()
 
 
-@pytest.mark.unit
 def test_wait_for_api_times_out(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -433,7 +420,6 @@ def test_wait_for_api_times_out(
     sleep.assert_called_once_with(serve_samples.API_HEALTH_CHECK_INTERVAL_SECONDS)
 
 
-@pytest.mark.unit
 def test_stop_api_server() -> None:
     process = Mock()
 
@@ -443,7 +429,6 @@ def test_stop_api_server() -> None:
     process.wait.assert_called_once_with(timeout=10)
 
 
-@pytest.mark.unit
 def test_stop_api_server_kills_when_timeout_occurs() -> None:
     process = Mock()
     process.wait.side_effect = [
@@ -454,7 +439,6 @@ def test_stop_api_server_kills_when_timeout_occurs() -> None:
     process.kill.assert_called_once()
 
 
-@pytest.mark.unit
 def test_custom_parser_uses_settings_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("USE_CASE", raising=False)
     settings = Mock(
@@ -477,7 +461,6 @@ def test_custom_parser_uses_settings_defaults(monkeypatch: pytest.MonkeyPatch) -
     assert args.model_manifest is None
 
 
-@pytest.mark.unit
 def test_custom_parser_requires_exactly_one_input() -> None:
     parser = custom_parser(Mock(api_host="localhost", api_port=8000))
 
@@ -488,7 +471,6 @@ def test_custom_parser_requires_exactly_one_input() -> None:
     assert parser.parse_args(["--input_parquet", "input.parquet"]).input_csv is None
 
 
-@pytest.mark.unit
 def test_configure_model_environment_from_manifest(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -504,7 +486,6 @@ def test_configure_model_environment_from_manifest(
     assert os.environ["MODEL_MANIFEST"] == str(tmp_path / "manifest.json")
 
 
-@pytest.mark.unit
 def test_configure_model_environment_from_manifest_without_settings(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -519,7 +500,6 @@ def test_configure_model_environment_from_manifest_without_settings(
     assert os.environ["MODEL_MANIFEST"] == str(tmp_path / "manifest.json")
 
 
-@pytest.mark.unit
 def test_configure_model_environment_from_model_name_version(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -538,7 +518,6 @@ def test_configure_model_environment_from_model_name_version(
     assert os.environ["MODEL_VERSION"] == "3"
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("random_state", "override", "expected"), [(0, None, 0), (42, 7, 7)]
 )
@@ -642,7 +621,6 @@ def test_main_starts_api_serves_samples_and_stops_server(
     stop_api_server_mock.assert_called_once_with(mock_process)
 
 
-@pytest.mark.unit
 def test_main_uses_cli_connection_overrides_for_server_and_client(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -677,7 +655,6 @@ def test_main_uses_cli_connection_overrides_for_server_and_client(
     assert settings.api_port == 9123
 
 
-@pytest.mark.unit
 def test_main_stops_server_when_serving_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -744,7 +721,6 @@ def test_main_stops_server_when_serving_fails(
     stop_api_server_mock.assert_called_once_with(mock_process)
 
 
-@pytest.mark.unit
 def test_main_rejects_manifest_and_model_version(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

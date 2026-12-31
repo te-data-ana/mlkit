@@ -45,14 +45,10 @@ def _frame(rows_per_class: int) -> pd.DataFrame:
     return frame
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_contract_registration() -> None:
     assert get_use_case("iot_network") is IOT_NETWORK_USE_CASE
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_snapshot_mapping(tmp_path: Path) -> None:
     assert len(IOT_NETWORK_USE_CASE.feature_columns) == 83
     source = (
@@ -86,8 +82,6 @@ def test_snapshot_mapping(tmp_path: Path) -> None:
     assert prepared["fwd_pkts_payload_avg"].iloc[0] == 1.25
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_schema_and_builder_accept_new_categories_without_mutation() -> None:
     record = _record() | {"proto": "new-protocol", "service": "-"}
     assert IotnwInputFeatures.model_validate(record).service == "-"
@@ -106,8 +100,6 @@ def test_schema_and_builder_accept_new_categories_without_mutation() -> None:
     assert pd.api.types.is_numeric_dtype(result["fwd_iat_avg"])
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_pipeline_accepts_previously_unseen_service() -> None:
     frame = IOT_NETWORK_USE_CASE.validate(_frame(3))
     pipeline = build_model_pipeline(

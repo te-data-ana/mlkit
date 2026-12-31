@@ -8,8 +8,6 @@ from sklearn.svm import SVC, LinearSVC
 from mlkit.training.model_training import fit_estimator
 from tests.support.integration_cases import SIGNAL_USE_CASE
 
-pytestmark = pytest.mark.integration
-
 
 @pytest.mark.parametrize(
     "classifier",

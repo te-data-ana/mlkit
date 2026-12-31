@@ -14,7 +14,6 @@ from mlkit.training import train_model
 from mlkit.use_cases import UseCase
 
 
-@pytest.mark.integration
 def test_regressor_training_uses_continuous_targets(
     regression_use_case: UseCase,
     regression_data_factory: Callable[[int], pd.DataFrame],
@@ -52,7 +51,6 @@ def test_regressor_training_uses_continuous_targets(
     assert predictions.tolist() == pytest.approx([3.25] * 4)
 
 
-@pytest.mark.integration
 def test_transformed_regressor_selection_and_original_scale_metrics(
     regression_use_case: UseCase,
     regression_data_factory: Callable[[int], pd.DataFrame],

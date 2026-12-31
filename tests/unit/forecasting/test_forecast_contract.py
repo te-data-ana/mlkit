@@ -37,7 +37,6 @@ class WeatherFeatures(BaseModel):
         return self
 
 
-@pytest.mark.unit
 def test_dynamic_schema_validates_history_and_future(
     forecast_case: ForecastingUseCase, history_df: pd.DataFrame
 ) -> None:
@@ -69,7 +68,6 @@ def test_dynamic_schema_validates_history_and_future(
         case.validate(history.assign(temperature=30))
 
 
-@pytest.mark.unit
 def test_partial_dynamic_validation_preserves_missing_and_reports_other_errors(
     forecast_case: ForecastingUseCase,
 ) -> None:
@@ -87,7 +85,6 @@ def test_partial_dynamic_validation_preserves_missing_and_reports_other_errors(
         case.validate_dynamic_features(frame.assign(clouds=19.0), allow_missing=True)
 
 
-@pytest.mark.unit
 def test_partial_validation_preserves_before_model_field_errors(
     forecast_case: ForecastingUseCase,
 ) -> None:
@@ -120,7 +117,6 @@ def test_partial_validation_preserves_before_model_field_errors(
         )
 
 
-@pytest.mark.unit
 def test_dynamic_schema_error_reports_original_chunk_position(
     forecast_case: ForecastingUseCase,
 ) -> None:
@@ -132,7 +128,6 @@ def test_dynamic_schema_error_reports_original_chunk_position(
     assert exc.value.errors()[0]["loc"] == (10_000, "clouds")
 
 
-@pytest.mark.unit
 def test_invalid_dynamic_feature_schema(forecast_case: ForecastingUseCase) -> None:
     class NonNumeric(BaseModel):
         weather: str
@@ -153,7 +148,6 @@ def test_invalid_dynamic_feature_schema(forecast_case: ForecastingUseCase) -> No
         replace(forecast_case, dynamic_features=("weather",))
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("target_type", "value", "valid"),
     [
@@ -183,7 +177,6 @@ def test_target_type_validates_observed_values(
             case.validate(history)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("target_type", ["invalid", "", None, 1, True])
 def test_invalid_target_type(
     forecast_case: ForecastingUseCase, target_type: object
@@ -192,7 +185,6 @@ def test_invalid_target_type(
         replace(forecast_case, target_type=target_type)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "target_type", ["continuous", "nonnegative_continuous", "count"]
 )
@@ -209,7 +201,6 @@ def test_target_types_reject_nonfinite_history(
         )
 
 
-@pytest.mark.unit
 def test_history_validation_rejects_gaps_and_unexpected_features(
     forecast_case: ForecastingUseCase, history_df: pd.DataFrame
 ) -> None:
@@ -227,7 +218,6 @@ def test_history_validation_rejects_gaps_and_unexpected_features(
         forecast_case.validate(history_df.assign(target=float("inf")))
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("frequency", "horizon"),
     [("invalid", 6), ("10min", 0), ("10min", True), ("-10min", 6)],
@@ -245,7 +235,6 @@ def test_invalid_forecast_contract(frequency: str, horizon: int) -> None:
         )
 
 
-@pytest.mark.unit
 def test_forecast_registry_discovers_independently(
     monkeypatch: pytest.MonkeyPatch, forecast_case: ForecastingUseCase
 ) -> None:

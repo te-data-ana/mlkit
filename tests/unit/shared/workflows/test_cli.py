@@ -17,7 +17,6 @@ pytestmark = pytest.mark.usefixtures(
 
 
 @pytest.mark.smoke
-@pytest.mark.unit
 def test_project_package_import_does_not_load_cli() -> None:
     subprocess.run(
         [
@@ -29,7 +28,6 @@ def test_project_package_import_does_not_load_cli() -> None:
     )
 
 
-@pytest.mark.unit
 def test_cli_dispatches_train_command(monkeypatch) -> None:
 
     observed: dict[str, object] = {}
@@ -73,7 +71,6 @@ def test_cli_dispatches_train_command(monkeypatch) -> None:
     }
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("command", "module", "function", "arguments", "expected"),
     [
@@ -147,7 +144,6 @@ def test_forecast_cli_dispatch(
         callback.assert_called_once_with(**expected, start=None, end=None)
 
 
-@pytest.mark.unit
 def test_forecast_cli_dispatches_dynamic_inputs(monkeypatch) -> None:
 
     callback = Mock()
@@ -172,7 +168,6 @@ def test_forecast_cli_dispatches_dynamic_inputs(monkeypatch) -> None:
     assert callback.call_args.kwargs["future_covariates"] == Path("weather.parquet")
 
 
-@pytest.mark.unit
 def test_forecast_train_cli_allows_default_manifest(monkeypatch) -> None:
 
     callback = Mock()
@@ -187,7 +182,6 @@ def test_forecast_train_cli_allows_default_manifest(monkeypatch) -> None:
     assert callback.call_args.kwargs["manifest_path"] is None
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "flag", ["--random_state", "--training_random_state", "--model_random_state"]
 )
@@ -210,7 +204,6 @@ def test_forecast_cli_rejects_invalid_seeds(flag: str) -> None:
     assert exc.value.code == 2
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("max_target_gap", [None, 12])
 def test_forecast_prepare_cli_dispatch(
     monkeypatch, forecast_case, max_target_gap
@@ -268,7 +261,6 @@ def test_forecast_prepare_cli_dispatch(
     )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "arguments",
     [
@@ -297,7 +289,6 @@ def test_forecast_prepare_rejects_invalid_arguments(arguments: list[str]) -> Non
 
 
 @pytest.mark.smoke
-@pytest.mark.unit
 def test_cli_prints_help_for_empty_args(capsys) -> None:
 
     try:
@@ -317,7 +308,6 @@ def test_cli_prints_help_for_empty_args(capsys) -> None:
     assert "serve" in captured.out
 
 
-@pytest.mark.unit
 def test_package_main_dispatches_monitor_command(
     binary_use_case: UseCase, monkeypatch
 ) -> None:
@@ -354,7 +344,6 @@ def test_package_main_dispatches_monitor_command(
     }
 
 
-@pytest.mark.unit
 def test_package_main_builds_report_from_partitioned_datasets(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -418,7 +407,6 @@ def test_package_main_builds_report_from_partitioned_datasets(
     }
 
 
-@pytest.mark.unit
 def test_package_main_uses_monitoring_model_manifest(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -507,7 +495,6 @@ def test_package_main_uses_monitoring_model_manifest(
     }
 
 
-@pytest.mark.unit
 def test_package_main_rejects_monitor_manifest_with_explicit_model(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -532,7 +519,6 @@ def test_package_main_rejects_monitor_manifest_with_explicit_model(
     assert "--model_manifest cannot be combined" in capsys.readouterr().err
 
 
-@pytest.mark.unit
 def test_package_main_passes_manifest_to_api_for_serving(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -569,7 +555,6 @@ def test_package_main_passes_manifest_to_api_for_serving(
     )
 
 
-@pytest.mark.unit
 def test_cli_port_override_wins_over_environment(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -594,7 +579,6 @@ def test_cli_port_override_wins_over_environment(
     assert run.call_args.kwargs["port"] == 9123
 
 
-@pytest.mark.unit
 def test_non_serving_command_does_not_read_serving_settings(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -613,7 +597,6 @@ def test_non_serving_command_does_not_read_serving_settings(
     cli.main(["train", "--config", "config.yaml"])
 
 
-@pytest.mark.unit
 def test_package_main_dispatches_api_file_monitoring_with_configured_error_log(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -658,7 +641,6 @@ def test_package_main_dispatches_api_file_monitoring_with_configured_error_log(
     }
 
 
-@pytest.mark.unit
 def test_cli_dispatches_serve_command(monkeypatch) -> None:
 
     called = {}
@@ -698,7 +680,6 @@ def test_cli_dispatches_serve_command(monkeypatch) -> None:
     }
 
 
-@pytest.mark.unit
 def test_package_main_dispatches_prepare_data(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -756,7 +737,6 @@ def test_package_main_dispatches_prepare_data(
     }
 
 
-@pytest.mark.unit
 def test_package_main_dispatches_create_split(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -818,7 +798,6 @@ def test_package_main_dispatches_create_split(
     }
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("use_case", "args", "message"),
     [
@@ -840,7 +819,6 @@ def test_create_split_rejects_incompatible_arguments(
     assert message in capsys.readouterr().err
 
 
-@pytest.mark.unit
 def test_package_main_uses_selected_use_case_time_columns_for_monitoring(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -886,7 +864,6 @@ def test_package_main_uses_selected_use_case_time_columns_for_monitoring(
     ]
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("override", "expected_reference", "expected_analysis"),
     [(None, None, "timestamp"), ("event_date", "event_date", "event_date")],
@@ -935,7 +912,6 @@ def test_monitor_loads_undated_reference_and_dated_analysis(
     ]
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("command", "function_name", "dataset_name"),
     [

@@ -20,8 +20,6 @@ from tests.support.integration_cases import (
 
 __all__ = ["oracle_case", "oracle_history"]
 
-pytestmark = pytest.mark.integration
-
 
 def test_oracle_writes_complete_feature_only_horizon(
     tmp_path: Path, oracle_case: ForecastingUseCase, oracle_history: pd.DataFrame

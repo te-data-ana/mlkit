@@ -17,7 +17,6 @@ def sample_training_data(
     return X, y
 
 
-@pytest.mark.integration
 @pytest.mark.smoke
 def test_classifier_pipeline_predicts_after_fitting(
     sample_training_data: tuple[Any, Series],

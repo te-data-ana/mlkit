@@ -9,7 +9,6 @@ from mlkit.data import ingestion
 from mlkit.data.ingestion import load_raw_data, normalize_strings
 
 
-@pytest.mark.unit
 def test_load_raw_data_returns_clean_indexed_dataframe(generated_training_csv) -> None:
     df = load_raw_data(generated_training_csv, index_col="customer_id")
 
@@ -22,7 +21,6 @@ def test_load_raw_data_returns_clean_indexed_dataframe(generated_training_csv) -
     assert all(col == col.lower() for col in df.columns)
 
 
-@pytest.mark.unit
 def test_load_raw_data_drops_normalized_columns(tmp_path: Path) -> None:
     source = tmp_path / "source.csv"
     pd.DataFrame(
@@ -42,7 +40,6 @@ def test_load_raw_data_drops_normalized_columns(tmp_path: Path) -> None:
     assert df.columns.tolist() == ["customer_id", "label"]
 
 
-@pytest.mark.unit
 def test_explicit_data_dir_does_not_read_unrelated_environment(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -54,7 +51,6 @@ def test_explicit_data_dir_does_not_read_unrelated_environment(
     assert df["value"].tolist() == [42]
 
 
-@pytest.mark.unit
 def test_normalize_strings_strips_and_normalizes_column_names() -> None:
     names = [
         " Customer ID ",
@@ -80,7 +76,6 @@ def test_normalize_strings_strips_and_normalizes_column_names() -> None:
     assert normalize_strings(expected) == expected
 
 
-@pytest.mark.unit
 def test_ingest_jsonl_log_writes_nonempty_records(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -118,7 +113,6 @@ def test_ingest_jsonl_log_writes_nonempty_records(
     assert write_args["overwrite_partitions"] is True
 
 
-@pytest.mark.unit
 def test_ingest_jsonl_log_writes_empty_logs(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -152,7 +146,6 @@ def test_ingest_jsonl_log_writes_empty_logs(
     )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("function_name", "log_path_attribute", "dataset_name"),
     [

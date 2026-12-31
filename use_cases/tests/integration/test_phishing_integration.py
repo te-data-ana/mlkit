@@ -2,7 +2,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pytest
 from use_cases.phishing import PHISHING_USE_CASE
 
 from mlkit.data.uci import prepare_uci_snapshot
@@ -62,8 +61,6 @@ def _features(rows: int) -> pd.DataFrame:
     return pd.DataFrame(data)
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_snapshot_normalizes_numeric_features_and_inverts_target(
     tmp_path: Path,
 ) -> None:

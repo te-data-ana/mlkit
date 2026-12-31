@@ -13,10 +13,7 @@ from use_cases.news_pop import NEWS_POP_USE_CASE
 from mlkit.config.schemas import TargetTransformConfig
 from mlkit.models.pipelines import build_model_pipeline
 
-pytestmark = pytest.mark.usecase
 
-
-@pytest.mark.integration
 def test_news_target_validation_and_log_transformed_model() -> None:
     frame = pd.DataFrame([_record() | {"n_tokens_title": float(i)} for i in range(8)])
     target = np.arange(8, dtype=float)

@@ -12,8 +12,6 @@ from mlkit.models import IdentityFeatureBuilder
 from mlkit.use_cases import UseCase
 from tests.support.integration_cases import write_snapshot as _write_snapshot
 
-pytestmark = pytest.mark.integration
-
 
 @pytest.mark.usefixtures("isolated_cli_environment")
 def test_uci_cli_includes_other_column(

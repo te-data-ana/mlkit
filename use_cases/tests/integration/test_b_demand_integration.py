@@ -27,10 +27,7 @@ from mlkit.forecasting.preparation import get_uci_forecasting_preparation
 from mlkit.forecasting.training import predict_forecast, train_forecast
 from mlkit.use_cases import get_forecasting_use_case
 
-pytestmark = pytest.mark.usecase
 
-
-@pytest.mark.integration
 def test_oracle_and_train_predict(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -106,7 +103,6 @@ def test_oracle_and_train_predict(
         )
 
 
-@pytest.mark.integration
 def test_preparation_preserves_sources_and_encodes_categories(tmp_path: Path) -> None:
     times = _snapshot(tmp_path, periods=4)
     frame = _prepare(tmp_path)
@@ -135,7 +131,6 @@ def test_preparation_preserves_sources_and_encodes_categories(tmp_path: Path) ->
     B_DEMAND_USE_CASE.validate(frame)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("column", "value", "error"),
     [
@@ -157,7 +152,6 @@ def test_invalid_source_rejected(
         _prepare(tmp_path)
 
 
-@pytest.mark.integration
 def test_duplicate_timestamps_rejected(tmp_path: Path) -> None:
     _snapshot(tmp_path)
     for name in ("features", "targets"):
@@ -169,7 +163,6 @@ def test_duplicate_timestamps_rejected(tmp_path: Path) -> None:
 
 
 @pytest.mark.dvc
-@pytest.mark.integration
 def test_registration_and_pipeline() -> None:
     assert get_forecasting_use_case("b_demand") == B_DEMAND_USE_CASE
     assert get_uci_forecasting_preparation("b_demand") == B_DEMAND_PREPARATION

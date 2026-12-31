@@ -8,6 +8,11 @@ from mlkit.config.settings import RuntimeSettings
 from mlkit.use_cases import registry
 
 
+def pytest_itemcollected(item: pytest.Item) -> None:
+    """Mark collected core end-to-end tests."""
+    item.add_marker(pytest.mark.e2e)
+
+
 @pytest.fixture
 def workflow_settings(
     tmp_path: Path,

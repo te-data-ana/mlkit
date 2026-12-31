@@ -8,7 +8,6 @@ from mlkit.training.model_training import fit_estimator
 from tests.support.integration_cases import SIGNAL_USE_CASE
 
 
-@pytest.mark.unit
 def test_temporal_cv_folds_only_use_historical_observations() -> None:
     data = pd.DataFrame(
         {
@@ -31,7 +30,6 @@ def test_temporal_cv_folds_only_use_historical_observations() -> None:
         assert historical_dates.max() < val_dates.min()
 
 
-@pytest.mark.unit
 def test_temporal_cv_folds_keep_equal_timestamps_together() -> None:
     dates = pd.date_range("2026-01-01", periods=5).repeat(2)
     data = pd.DataFrame(
@@ -57,7 +55,6 @@ def test_temporal_cv_folds_keep_equal_timestamps_together() -> None:
         assert data.iloc[val_indices]["target"].nunique() == 2
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("data", "target_column", "time_column", "n_splits", "error"),
     [
@@ -124,7 +121,6 @@ def test_temporal_cv_rejects_invalid_inputs(
         )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "labels",
     [
@@ -149,7 +145,6 @@ def test_temporal_cv_rejects_single_class_in_any_fold(labels: list[int]) -> None
         )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("classifier", [LinearSVC(), SVC(kernel="rbf")])
 def test_uncalibrated_svm_is_rejected(classifier: LinearSVC | SVC) -> None:
     train_df = pd.DataFrame(

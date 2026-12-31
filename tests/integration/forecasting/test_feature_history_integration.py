@@ -10,7 +10,6 @@ from mlkit.config.forecasting import ForecastFeatures
 from mlkit.forecasting.windows import feature_history
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("spec", "minimum"),
     [

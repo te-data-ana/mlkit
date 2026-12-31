@@ -38,7 +38,6 @@ def client(
         yield test_client
 
 
-@pytest.mark.integration
 def test_health_endpoint_preserves_and_generates_request_ids(
     client: TestClient,
 ) -> None:
@@ -56,7 +55,6 @@ def test_health_endpoint_preserves_and_generates_request_ids(
     assert response.headers["X-Request-ID"]
 
 
-@pytest.mark.integration
 def test_ready_endpoint_returns_ready_status(client: TestClient) -> None:
     response = client.get("/ready")
 
@@ -64,7 +62,6 @@ def test_ready_endpoint_returns_ready_status(client: TestClient) -> None:
     assert response.json()["status"] == "ready"
 
 
-@pytest.mark.integration
 def test_predict_endpoint_returns_prediction_payload(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -95,7 +92,6 @@ def test_predict_endpoint_returns_prediction_payload(
     assert 0 <= payload["predicted_probabilities"]["1"] <= 1
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("predicted_value", [30.0, 0.0])
 def test_regression_api_and_prediction_log(
     tmp_path: Path,
@@ -123,7 +119,6 @@ def test_regression_api_and_prediction_log(
     assert "predicted_probabilities" not in event
 
 
-@pytest.mark.integration
 def test_regression_api_allows_finite_predictions_outside_observed_target_domain(
     monkeypatch: pytest.MonkeyPatch,
     regression_use_case: UseCase,
@@ -147,7 +142,6 @@ def test_regression_api_allows_finite_predictions_outside_observed_target_domain
     assert response.json()["predicted_value"] == -0.5
 
 
-@pytest.mark.integration
 def test_predict_logs_error_when_prediction_fails(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -177,7 +171,6 @@ def test_predict_logs_error_when_prediction_fails(
     assert isinstance(calls["exception"], RuntimeError)
 
 
-@pytest.mark.integration
 def test_predict_handles_log_error_failure(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -205,7 +198,6 @@ def test_predict_handles_log_error_failure(
     assert "Failed to persist prediction error event." in caplog.text
 
 
-@pytest.mark.integration
 def test_predictor_loads_once_per_api_lifetime(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -238,7 +230,6 @@ def test_predictor_loads_once_per_api_lifetime(
     assert loaded_settings[0] is test_client.app.state.settings
 
 
-@pytest.mark.integration
 def test_api_loads_model_from_manifest_at_startup(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -272,7 +263,6 @@ def test_api_loads_model_from_manifest_at_startup(
     )
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("model_version", "expected_alias"),
     [(None, "champion"), (9, None)],
@@ -313,7 +303,6 @@ def test_api_loads_configured_model_selector(
     )
 
 
-@pytest.mark.integration
 def test_api_reports_not_ready_when_model_loading_fails(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -335,14 +324,12 @@ def test_api_reports_not_ready_when_model_loading_fails(
     assert predict_response.status_code == 503
 
 
-@pytest.mark.integration
 def test_predict_endpoint_rejects_invalid_features(client: TestClient) -> None:
     response = client.post("/predict", json={"age": 45, "gender": "XY"})
 
     assert response.status_code == 422
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("field", "value", "valid"),
     [

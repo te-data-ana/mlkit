@@ -15,7 +15,6 @@ from mlkit.models import IdentityFeatureBuilder, build_model_pipeline
 from mlkit.models.pipelines import _requires_scaling
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "classifier",
     [
@@ -31,7 +30,6 @@ def test_requires_scaling_returns_true_for_scaling_classifiers(
     assert _requires_scaling(classifier) is True
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "classifier",
     [
@@ -62,7 +60,6 @@ def test_requires_scaling_returns_false_for_non_scaling_classifiers(
     assert _requires_scaling(classifier) is False
 
 
-@pytest.mark.unit
 def test_classifier_pipeline_contains_expected_steps() -> None:
     pipeline = build_model_pipeline(
         model=LogisticRegression(),

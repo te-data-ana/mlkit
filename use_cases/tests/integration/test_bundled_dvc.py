@@ -7,11 +7,8 @@ import pytest
 import yaml
 from dvc.repo import Repo
 
-pytestmark = pytest.mark.usecase
-
 
 @pytest.mark.dvc
-@pytest.mark.integration
 @pytest.mark.parametrize("use_case", ["b_demand", "energy", "power_cons", "traffic"])
 def test_forecast_pipeline_uses_named_manifest(use_case: str) -> None:
     root = Path(__file__).resolve().parents[3]
@@ -31,7 +28,6 @@ def test_forecast_pipeline_uses_named_manifest(use_case: str) -> None:
 
 
 @pytest.mark.dvc
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("use_case", "dataset_id", "target"),
     [
@@ -85,7 +81,6 @@ def test_new_regression_pipelines_wire_api_monitoring(
 
 
 @pytest.mark.dvc
-@pytest.mark.integration
 def test_dvc_stages_track_and_configure_seed_parameters() -> None:
     root = Path(__file__).resolve().parents[3]
     expected = {
@@ -124,7 +119,6 @@ def test_dvc_stages_track_and_configure_seed_parameters() -> None:
 
 
 @pytest.mark.dvc
-@pytest.mark.integration
 def test_diabetes_pipeline_targets_and_outputs() -> None:
     root = Path(__file__).resolve().parents[3]
     with Repo(str(root)) as repo:
@@ -163,7 +157,6 @@ def test_diabetes_pipeline_targets_and_outputs() -> None:
 
 
 @pytest.mark.dvc
-@pytest.mark.integration
 def test_all_pipelines_track_training_config_sections() -> None:
     root = Path(__file__).resolve().parents[3]
     with Repo(str(root)) as repo:
@@ -201,7 +194,6 @@ def test_all_pipelines_track_training_config_sections() -> None:
 
 
 @pytest.mark.dvc
-@pytest.mark.integration
 def test_dvc_parameter_changes_invalidate_only_consuming_stages(tmp_path: Path) -> None:
     root = Path(__file__).resolve().parents[3]
     source = root / "pipeline/churn/params.yaml"

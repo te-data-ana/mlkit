@@ -23,7 +23,6 @@ from tests.support.integration_cases import (
 )
 
 
-@pytest.mark.unit
 def test_forecast_training_import_does_not_load_tabular_workflow() -> None:
     subprocess.run(
         [
@@ -40,7 +39,6 @@ def test_forecast_training_import_does_not_load_tabular_workflow() -> None:
     )
 
 
-@pytest.mark.unit
 def test_fourier_values_are_stable_across_windows_and_series(
     forecast_case: ForecastingUseCase,
 ) -> None:
@@ -94,7 +92,6 @@ def test_fourier_values_are_stable_across_windows_and_series(
         add_fourier_features(df=generated, use_case=forecast_case, features=features)
 
 
-@pytest.mark.unit
 def test_fourier_and_generated_forecast_names_must_not_collide(
     forecast_case: ForecastingUseCase,
 ) -> None:
@@ -109,7 +106,6 @@ def test_fourier_and_generated_forecast_names_must_not_collide(
         )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("tuning_enabled", [False, True])
 @pytest.mark.parametrize("offset", [10, -20, -1])
 @pytest.mark.parametrize(
@@ -148,7 +144,6 @@ def test_training_rejects_missing_history(
         )
 
 
-@pytest.mark.unit
 def test_forecast_stopping_requires_pre_evaluation_history(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
@@ -170,7 +165,6 @@ def test_forecast_stopping_requires_pre_evaluation_history(
         )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("scores", "cap", "expected_rounds", "best", "expected_score"),
     [
@@ -229,7 +223,6 @@ def test_lightgbm_tuning_stopping_and_cap(
     assert result.best_score == expected_score
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "params",
     [
@@ -261,7 +254,6 @@ def test_forecast_lightgbm_rejects_conflicting_stopping_parameters(
         )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("n_jobs", [0, -2, True])
 def test_train_forecast_rejects_invalid_job_budgets(
     forecast_case: ForecastingUseCase,
@@ -281,7 +273,6 @@ def test_train_forecast_rejects_invalid_job_budgets(
         )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "options",
     [

@@ -9,7 +9,6 @@ from mlkit.config import load_config
 from mlkit.config.schemas import PromotionConfig
 
 
-@pytest.mark.unit
 def test_load_config_returns_config_and_resolved_path(sample_config_yaml: Path) -> None:
     config, path = load_config(file=sample_config_yaml)
 
@@ -19,7 +18,6 @@ def test_load_config_returns_config_and_resolved_path(sample_config_yaml: Path) 
     assert path == sample_config_yaml
 
 
-@pytest.mark.unit
 def test_loading_tabular_config_does_not_import_forecasting(
     sample_config_yaml: Path,
 ) -> None:
@@ -41,7 +39,6 @@ def test_loading_tabular_config_does_not_import_forecasting(
     )
 
 
-@pytest.mark.unit
 def test_load_target_transform_config(sample_config_yaml: Path) -> None:
     raw = yaml.safe_load(sample_config_yaml.read_text())
     raw["target_transform"] = {
@@ -58,7 +55,6 @@ def test_load_target_transform_config(sample_config_yaml: Path) -> None:
     assert config.target_transform.epsilon == 0.0001
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("settings", "enabled", "rounds"),
     [({}, True, 50), ({"enabled": False, "stopping_rounds": 7}, False, 7)],
@@ -74,13 +70,11 @@ def test_load_early_stopping_config(
     assert config.model.early_stopping.stopping_rounds == rounds
 
 
-@pytest.mark.unit
 def test_promotion_config_rejects_negative_min_delta() -> None:
     with pytest.raises(ValueError, match="min_delta"):
         PromotionConfig(min_delta=-0.1)
 
 
-@pytest.mark.unit
 def test_training_rejects_model_seed_in_model_params(
     sample_config_yaml: Path,
 ) -> None:
@@ -91,7 +85,6 @@ def test_training_rejects_model_seed_in_model_params(
         load_config(file=sample_config_yaml)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("field", "value", "error"),
     [
@@ -140,7 +133,6 @@ def test_invalid_experiment_configuration_fails(
         load_config(sample_config_yaml)
 
 
-@pytest.mark.unit
 def test_external_relative_config_path(
     sample_config_yaml: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

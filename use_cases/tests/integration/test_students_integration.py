@@ -4,7 +4,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pytest
 from _case_support import (
     students_frame as _frame,
 )
@@ -17,8 +16,6 @@ from mlkit.models.pipelines import build_model_pipeline
 from mlkit.use_cases import get_use_case
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_contract_and_snapshot_mapping(tmp_path: Path) -> None:
     assert get_use_case("students") is STUDENTS_USE_CASE
     assert len(STUDENTS_USE_CASE.feature_columns) == 36
@@ -40,8 +37,6 @@ def test_contract_and_snapshot_mapping(tmp_path: Path) -> None:
     )
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_student_categories_are_usable_in_model_pipeline() -> None:
     frame = STUDENTS_USE_CASE.validate(_frame(30))
     pipeline = build_model_pipeline(

@@ -5,7 +5,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pytest
 from _case_support import (
     parkinsons_record as _record,
 )
@@ -19,10 +18,7 @@ from mlkit.models.pipelines import build_model_pipeline
 from mlkit.serving.serve_samples import load_sample_data
 from mlkit.training.cross_validation import make_cv_splits
 
-pytestmark = pytest.mark.usecase
 
-
-@pytest.mark.integration
 def test_parkinsons_preparation_group_split_and_api_sample(tmp_path: Path) -> None:
     raw = tmp_path / "raw"
     raw.mkdir()

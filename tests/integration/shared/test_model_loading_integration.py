@@ -2,7 +2,6 @@ from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
-import pytest
 from sklearn.linear_model import LogisticRegression
 
 from mlkit.serving import model_loader
@@ -13,7 +12,6 @@ from mlkit.tracking.manifest import (
 from mlkit.use_cases import UseCase
 
 
-@pytest.mark.integration
 def test_load_model_loads_logged_mlflow_model_using_manifest(
     binary_use_case: UseCase,
     local_mlflow_uri: str,

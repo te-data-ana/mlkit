@@ -23,8 +23,6 @@ from tests.support.integration_cases import (
     forecast_preparation_spec as _spec,
 )
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize("max_target_gap", [0, -1, True, 1.5, "2"])
 def test_imputation_rejects_invalid_limit(

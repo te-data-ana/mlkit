@@ -15,7 +15,6 @@ from mlkit.data.storage import write_parquet_dataset
 
 
 @pytest.mark.dvc
-@pytest.mark.integration
 def test_dvc_tracks_forecast_seed_overrides(tmp_path: Path) -> None:
     def run(*args: str) -> str:
         return subprocess.run(
@@ -51,7 +50,6 @@ def test_dvc_tracks_forecast_seed_overrides(tmp_path: Path) -> None:
 
 
 @pytest.mark.dvc
-@pytest.mark.integration
 def test_dvc_tracks_forecast_preparation_parameters(tmp_path: Path) -> None:
     def run(*args: str) -> str:
         return subprocess.run(
@@ -128,7 +126,6 @@ def test_dvc_tracks_forecast_preparation_parameters(tmp_path: Path) -> None:
 
 
 @pytest.mark.dvc
-@pytest.mark.integration
 def test_dvc_compares_forecast_features_and_metrics(
     tmp_path: Path, history_df: pd.DataFrame
 ) -> None:

@@ -13,7 +13,6 @@ from tests.support.integration_cases import (
 )
 
 
-@pytest.mark.unit
 def test_selection_rejects_empty_duplicate_and_missing_features() -> None:
     with pytest.raises(ValueError, match="No transformed features"):
         select_influential_features(importance(["x"], [0.0]))
@@ -31,7 +30,6 @@ def test_selection_rejects_empty_duplicate_and_missing_features() -> None:
         model.fit(pd.DataFrame({"x": [0, 1]}), [0, 1])
 
 
-@pytest.mark.unit
 def test_aggregate_importances_uses_only_shared_features() -> None:
     first = importance(["x", "only_first", "z"], [0.2, 0.9, 0.1])
     second = importance(["z", "x", "only_second"], [0.3, 0.4, 0.8])

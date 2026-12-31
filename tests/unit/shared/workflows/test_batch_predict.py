@@ -17,7 +17,6 @@ pytestmark = pytest.mark.usefixtures(
 )
 
 
-@pytest.mark.unit
 def test_batch_predict_cli_reads_csv_and_writes_predictions(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -80,7 +79,6 @@ def test_batch_predict_cli_reads_csv_and_writes_predictions(
     )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("target_classes", [(0, 1), (0, 1, 2)])
 def test_run_batch_prediction_validates_and_returns_prediction_dataframe(
     binary_use_case: UseCase,
@@ -128,7 +126,6 @@ def test_run_batch_prediction_validates_and_returns_prediction_dataframe(
         )
 
 
-@pytest.mark.unit
 def test_run_batch_prediction_uses_exact_model_version(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -162,7 +159,6 @@ def test_run_batch_prediction_uses_exact_model_version(
     )
 
 
-@pytest.mark.unit
 def test_run_batch_prediction_uses_manifest(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -199,7 +195,6 @@ def test_run_batch_prediction_uses_manifest(
     )
 
 
-@pytest.mark.unit
 def test_batch_predict_cli_reads_model_manifest(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -251,7 +246,6 @@ def test_batch_predict_cli_reads_model_manifest(
     assert (tmp_path / "custom/scored.csv").exists()
 
 
-@pytest.mark.unit
 def test_batch_predict_cli_reads_unregistered_model_manifest(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -306,7 +300,6 @@ def test_batch_predict_cli_reads_unregistered_model_manifest(
     )
 
 
-@pytest.mark.unit
 def test_batch_prediction_logs_and_reraises_on_failure(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -328,7 +321,6 @@ def test_batch_prediction_logs_and_reraises_on_failure(
     log_exception.assert_called_once()
 
 
-@pytest.mark.unit
 def test_batch_predict_cli_reads_and_writes_partitioned_data(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -393,7 +385,6 @@ def test_batch_predict_cli_reads_and_writes_partitioned_data(
     )
 
 
-@pytest.mark.unit
 def test_batch_predict_cli_rejects_timestamp_free_date_bounds(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -422,7 +413,6 @@ def test_batch_predict_cli_rejects_timestamp_free_date_bounds(
     assert "Date bounds require a timestamp column" in capsys.readouterr().err
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("arguments", "error_message"),
     [

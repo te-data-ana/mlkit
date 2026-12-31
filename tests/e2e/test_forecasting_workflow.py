@@ -5,7 +5,6 @@ from dataclasses import replace
 
 import numpy as np
 import pandas as pd
-import pytest
 import yaml
 from pydantic import BaseModel
 
@@ -26,7 +25,6 @@ class Weather(BaseModel):
     temperature: float
 
 
-@pytest.mark.e2e
 def test_forecast_manifest_scores_every_series_and_horizon_step(
     workflow_settings: RuntimeSettings, forecast_case: ForecastingUseCase
 ) -> None:
@@ -112,7 +110,6 @@ def test_forecast_manifest_scores_every_series_and_horizon_step(
     assert np.isfinite(actual["prediction"]).all()
 
 
-@pytest.mark.e2e
 def test_forecast_job_scores_newer_history(
     workflow_settings: RuntimeSettings,
     forecast_case: ForecastingUseCase,

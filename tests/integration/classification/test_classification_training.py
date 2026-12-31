@@ -33,7 +33,6 @@ def assert_training_result(result) -> None:
     assert metrics["fit_time_sec"] >= 0
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("method", ["none", "sigmoid"])
 def test_training_refits_selected_features(
     binary_use_case: UseCase,
@@ -67,7 +66,6 @@ def test_training_refits_selected_features(
     ).shape == (10, 2)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("classifier", ["lr", "dt", "rf", "hgb"])
 def test_train_returns_valid_result_for_supported_classifier(
     binary_use_case: UseCase,
@@ -119,7 +117,6 @@ def test_train_returns_valid_result_for_supported_classifier(
     assert ((probas >= 0) & (probas <= 1)).all()
 
 
-@pytest.mark.integration
 def test_train_returns_reproducible_metrics_for_same_input(
     binary_use_case: UseCase,
     config_factory: Callable[..., TrainingConfig],
@@ -149,7 +146,6 @@ def test_train_returns_reproducible_metrics_for_same_input(
     assert result1.metrics["accuracy"] == result2.metrics["accuracy"]
 
 
-@pytest.mark.integration
 def test_train_uses_override_and_declared_feature_columns(
     binary_use_case: UseCase,
     config_factory: Callable[..., TrainingConfig],
@@ -175,7 +171,6 @@ def test_train_uses_override_and_declared_feature_columns(
     assert "customer_id" not in result.feature_names_in
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("method", ["sigmoid", "isotonic"])
 def test_train_fits_time_aware_calibrated_classifier(
     binary_use_case: UseCase,
@@ -214,7 +209,6 @@ def test_train_fits_time_aware_calibrated_classifier(
     assert 0 <= result.metrics["calibration_error"] <= 1
 
 
-@pytest.mark.integration
 def test_train_uses_job_budget_for_uncalibrated_classifier(
     binary_use_case: UseCase,
     config_factory: Callable[..., TrainingConfig],
@@ -238,7 +232,6 @@ def test_train_uses_job_budget_for_uncalibrated_classifier(
     assert result.model_config["n_jobs"] == 2
 
 
-@pytest.mark.integration
 def test_train_fits_once_and_selects_threshold_from_validation(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,

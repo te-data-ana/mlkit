@@ -21,7 +21,6 @@ class WeatherFeatures(BaseModel):
     weather: float
 
 
-@pytest.mark.unit
 def test_regression_manifest_round_trip(tmp_path: Path) -> None:
     payload = {
         "run_id": "run",
@@ -52,7 +51,6 @@ def test_regression_manifest_round_trip(tmp_path: Path) -> None:
         TrainingManifest.read(path)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("registered", [True, False])
 def test_manifest_round_trip(
     tmp_path: Path, training_manifest_factory, registered: bool
@@ -71,7 +69,6 @@ def test_manifest_round_trip(
     }
 
 
-@pytest.mark.unit
 def test_multiclass_manifest_round_trip(
     tmp_path: Path, training_manifest_factory
 ) -> None:
@@ -90,7 +87,6 @@ def test_multiclass_manifest_round_trip(
     assert TrainingManifest.read(path) == manifest
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("section", "key", "value"),
     [
@@ -115,7 +111,6 @@ def test_manifest_rejects_invalid_data(
         TrainingManifest.read(path)
 
 
-@pytest.mark.unit
 def test_multiclass_manifest_rejects_threshold(
     tmp_path: Path, training_manifest_factory
 ) -> None:
@@ -131,7 +126,6 @@ def test_multiclass_manifest_rejects_threshold(
         TrainingManifest.read(path)
 
 
-@pytest.mark.unit
 def test_manifest_rejects_missing_task_and_invalid_target_values(
     tmp_path: Path, training_manifest_factory
 ) -> None:
@@ -148,7 +142,6 @@ def test_manifest_rejects_missing_task_and_invalid_target_values(
         TrainingManifest.read(path)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("version", [None, 2])
 def test_forecasting_manifest_round_trip(
     tmp_path: Path, version: int | None, forecast_case: ForecastingUseCase
@@ -188,7 +181,6 @@ def test_forecasting_manifest_round_trip(
     assert json.loads(manifest.serialize()) == manifest.to_dict() == payload
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "target_type", ["continuous", "nonnegative_continuous", "count"]
 )
@@ -212,7 +204,6 @@ def test_forecast_manifest_target_and_dynamic_feature_round_trip(
         assert ManifestForecast._from_dict(payload, use_case_name=case.name) == snapshot
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("section", "key", "value"),
     [
@@ -283,7 +274,6 @@ def test_forecasting_manifest_rejects_invalid_data(
         ForecastingManifest.read(path)
 
 
-@pytest.mark.unit
 def test_forecast_manifest_rejects_missing_and_invalid_snapshot_on_write(
     tmp_path: Path, forecast_case: ForecastingUseCase
 ) -> None:

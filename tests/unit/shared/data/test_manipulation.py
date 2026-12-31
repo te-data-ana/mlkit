@@ -16,7 +16,6 @@ from mlkit.use_cases import UseCase
 pytestmark = pytest.mark.usefixtures("synthetic_use_case_registry")
 
 
-@pytest.mark.unit
 def test_main_passes_cli_config_to_preprocess_raw_data(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -62,7 +61,6 @@ def test_main_passes_cli_config_to_preprocess_raw_data(
     )
 
 
-@pytest.mark.unit
 def test_assign_split_values_creates_balanced_splits() -> None:
     df = pd.DataFrame({"x": range(100)})
 
@@ -79,7 +77,6 @@ def test_assign_split_values_creates_balanced_splits() -> None:
     assert counts.max() - counts.min() <= 1
 
 
-@pytest.mark.unit
 def test_assign_split_values_is_reproducible() -> None:
     df = pd.DataFrame({"x": range(42)})
     vals = ["A", "B", "C"]
@@ -96,7 +93,6 @@ def test_assign_split_values_is_reproducible() -> None:
     )
 
 
-@pytest.mark.unit
 def test_preprocess_raw_data_uses_selected_use_case_time_column(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,

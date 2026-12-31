@@ -13,7 +13,6 @@ from mlkit.forecasting.jobs.training import train_forecasting_job
 from mlkit.use_cases import ForecastingUseCase
 
 
-@pytest.mark.unit
 def test_job_imports_keep_forecast_training_out_of_tabular_and_batch_jobs() -> None:
     subprocess.run(
         [
@@ -34,7 +33,6 @@ def test_job_imports_keep_forecast_training_out_of_tabular_and_batch_jobs() -> N
     )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("name", "alias"),
     [("../sample", "linreg"), (r"..\sample", "linreg"), ("sample", "a/b")],

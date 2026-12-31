@@ -5,7 +5,6 @@ from mlkit.classification.probabilities import validate_and_align_probabilities
 from mlkit.evaluation.metrics import evaluate_model
 
 
-@pytest.mark.unit
 def test_evaluate_model_with_perfect_predictions_returns_perfect_metrics() -> None:
     # Use perfectly separated probabilities so every classification metric is 1.0.
     evaluation = evaluate_model(
@@ -30,7 +29,6 @@ def test_evaluate_model_with_perfect_predictions_returns_perfect_metrics() -> No
     assert evaluation.pred_time_sec == 0.3
 
 
-@pytest.mark.unit
 def test_evaluate_model_uses_threshold_for_classification_metrics() -> None:
     # The custom threshold changes probabilities into two positive predictions.
     evaluation = evaluate_model(
@@ -47,7 +45,6 @@ def test_evaluate_model_uses_threshold_for_classification_metrics() -> None:
     assert evaluation.f1 == pytest.approx(0.5)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("labels", "probabilities", "bins", "expected"),
     [
@@ -68,7 +65,6 @@ def test_evaluate_model_calibration_error_on_bin_boundaries(
     assert evaluation.calibration_error == pytest.approx(expected)
 
 
-@pytest.mark.unit
 def test_multiclass_probabilities_and_metrics() -> None:
     probabilities = validate_and_align_probabilities(
         probabilities=[[0.7, 0.1, 0.2]],
@@ -101,7 +97,6 @@ def test_multiclass_probabilities_and_metrics() -> None:
     assert metrics.calibration_error == pytest.approx(round(7 / 45, 5))
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "probabilities",
     [

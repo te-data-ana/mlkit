@@ -15,8 +15,6 @@ from tests.support.integration_cases import (
 
 __all__ = ["oracle_case", "oracle_history"]
 
-pytestmark = pytest.mark.unit
-
 
 @pytest.mark.parametrize(
     "cutoff", ["NaT", "2020-01-01 00:21", "2020-01-01 00:20+00:00"]

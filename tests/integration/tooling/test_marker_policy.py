@@ -6,8 +6,6 @@ import pytest
 
 pytest_plugins = ("pytester",)
 
-pytestmark = pytest.mark.integration
-
 
 @pytest.fixture
 def marker_project(
@@ -22,6 +20,87 @@ def marker_project(
         + "\n".join(f"    {marker}" for marker in markers)
     )
     return pytester
+
+
+@pytest.fixture
+def directory_marker_project(
+    marker_project: pytest.Pytester, pytestconfig: pytest.Config
+) -> pytest.Pytester:
+    directories = (
+        "tests/unit",
+        "tests/integration",
+        "tests/e2e",
+        "use_cases/tests/unit",
+        "use_cases/tests/integration",
+    )
+    for name in directories:
+        directory = marker_project.path / name
+        nested = directory / "nested"
+        nested.mkdir(parents=True)
+        conftest = pytestconfig.rootpath / name / "conftest.py"
+        (directory / "conftest.py").write_text(
+            conftest.read_text(encoding="utf-8"), encoding="utf-8"
+        )
+        test_file = f"test_{name.replace('/', '_')}.py"
+        (nested / test_file).write_text(
+            "import pytest\n\n"
+            "def test_default():\n    pass\n\n"
+            "@pytest.mark.external\n"
+            "def test_external():\n    pass\n",
+            encoding="utf-8",
+        )
+    return marker_project
+
+
+@pytest.mark.parametrize(
+    ("directory", "expression"),
+    [
+        ("tests/unit", "unit and not usecase and not external"),
+        ("tests/integration", "integration and not usecase and not external"),
+        ("tests/e2e", "e2e and not usecase and not external"),
+        ("use_cases/tests/unit", "unit and usecase and not external"),
+        ("use_cases/tests/integration", "integration and usecase and not external"),
+    ],
+)
+def test_directory_marks_apply_to_nested_files(
+    directory_marker_project: pytest.Pytester, directory: str, expression: str
+) -> None:
+    path = f"{directory}/nested/test_{directory.replace('/', '_')}.py"
+    result = directory_marker_project.runpytest_subprocess(
+        "--collect-only", "-q", path, "-m", expression
+    )
+    assert result.ret == pytest.ExitCode.OK
+    result.stdout.fnmatch_lines([f"*{path}::test_default", "*1/2 tests collected*"])
+
+
+def test_usecase_selection_covers_both_directories(
+    directory_marker_project: pytest.Pytester,
+) -> None:
+    result = directory_marker_project.runpytest_subprocess(
+        "--collect-only", "-q", "tests", "use_cases/tests", "-m", "usecase"
+    )
+    assert result.ret == pytest.ExitCode.OK
+    lines = result.stdout.str().splitlines()
+    assert sum("::test_" in line for line in lines) == 4
+    assert all(
+        line.startswith("use_cases/tests/") for line in lines if "::test_" in line
+    )
+    result.stdout.fnmatch_lines(["*4/10 tests collected*"])
+
+
+def test_directory_level_conflict_fails_before_deselection(
+    directory_marker_project: pytest.Pytester,
+) -> None:
+    path = directory_marker_project.path / "tests/unit/nested/test_conflict.py"
+    path.write_text(
+        "import pytest\n\n@pytest.mark.integration\ndef test_conflict():\n    pass\n",
+        encoding="utf-8",
+    )
+    result = directory_marker_project.runpytest_subprocess(
+        "--collect-only", "-q", "tests/unit", "-m", "not unit"
+    )
+    assert result.ret == pytest.ExitCode.USAGE_ERROR
+    result.stderr.fnmatch_lines(["*test_conflict.py::test_conflict: unit, integration"])
 
 
 def test_level_marker_can_be_inherited_and_repeated(

@@ -4,7 +4,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pytest
 from joblib import dump, load
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.linear_model import LogisticRegression
@@ -16,7 +15,6 @@ from tests.support.integration_cases import (
 )
 
 
-@pytest.mark.integration
 def test_select_features_exclusive_threshold_and_refit() -> None:
     selection = select_influential_features(importance(["x", "z"], [0.2, 0.0]))
     assert selection.selected == ("x",)
@@ -33,7 +31,6 @@ def test_select_features_exclusive_threshold_and_refit() -> None:
     assert original.named_steps["model"].n_features_in_ == 2
 
 
-@pytest.mark.integration
 def test_selected_pipeline_works_in_calibration_and_survives_serialization(
     tmp_path: Path,
 ) -> None:

@@ -43,7 +43,6 @@ class RecordingFeatures(TransformerMixin, BaseEstimator):
         return X
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'force_all_finite' was renamed",
 )
@@ -83,7 +82,6 @@ def test_regression_early_stopping_refits_and_serializes(
     np.testing.assert_allclose(joblib.load(path).predict(X), fitted.predict(X))
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'force_all_finite' was renamed",
 )
@@ -141,7 +139,6 @@ def test_calibration_splits_stopping_metadata_per_fold(
     )
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'force_all_finite' was renamed",
 )
@@ -207,7 +204,6 @@ def test_calibration_keeps_inner_stopping_within_temporal_or_group_folds(
     assert seen == expected
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'force_all_finite' was renamed",
 )
@@ -243,7 +239,6 @@ def test_parallel_calibration_preserves_fold_iterations(
     )
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'force_all_finite' was renamed",
 )
@@ -284,7 +279,6 @@ def test_training_uses_or_disables_early_stopping(
         assert result.trained_pipeline.named_steps["model"].n_estimators == 20
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'force_all_finite' was renamed",
 )
@@ -325,7 +319,6 @@ def test_tuning_selects_iterations_inside_each_fold(
     assert len(seen) == 2 and seen[0].isdisjoint(seen[1])
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'force_all_finite' was renamed",
 )
@@ -360,7 +353,6 @@ def test_inner_preprocessing_excludes_stopping_rows(
     assert RecordingFeatures.seen[0].isdisjoint(stop)
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'force_all_finite' was renamed",
 )
@@ -405,7 +397,6 @@ def test_stopping_uses_inner_fitted_target_transform(
     np.testing.assert_allclose(captured[0][1], np.log1p(y[stop]))
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'force_all_finite' was renamed",
 )
@@ -434,7 +425,6 @@ def test_multiclass_early_stopping(
     ).shape == (120, 3)
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'force_all_finite' was renamed",
 )
@@ -482,7 +472,6 @@ def test_inner_selection_zero_fills_categories_missing_from_training(
     assert np.isfinite(selected.predict(X)).all()
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'force_all_finite' was renamed",
 )

@@ -37,7 +37,6 @@ def prepared(tmp_path: Path, history_df: pd.DataFrame) -> RuntimeSettings:
     return settings
 
 
-@pytest.mark.integration
 def test_plot_windows_uses_actual_grid_and_overlaps(
     forecast_case: ForecastingUseCase,
     window_config: ForecastConfig,
@@ -60,7 +59,6 @@ def test_plot_windows_uses_actual_grid_and_overlaps(
         plt.close(result.figure)
 
 
-@pytest.mark.integration
 def test_plot_insufficient_history_and_tuning(
     forecast_case: ForecastingUseCase,
     window_config: ForecastConfig,
@@ -103,7 +101,6 @@ def test_plot_insufficient_history_and_tuning(
         plt.close(result.figure)
 
 
-@pytest.mark.integration
 def test_plot_respects_config_date_range_and_exact_history_guard(
     forecast_case: ForecastingUseCase,
     window_config: ForecastConfig,
@@ -148,7 +145,6 @@ def test_plot_respects_config_date_range_and_exact_history_guard(
         plt.close(exact.figure)
 
 
-@pytest.mark.integration
 def test_plot_rejects_missing_series_and_mismatched_grid(
     forecast_case: ForecastingUseCase,
     window_config: ForecastConfig,
@@ -174,7 +170,6 @@ def test_plot_rejects_missing_series_and_mismatched_grid(
         )
 
 
-@pytest.mark.integration
 @pytest.mark.usefixtures("isolated_cli_environment")
 def test_cli_plots_and_reports_insufficient_history(
     monkeypatch: pytest.MonkeyPatch,

@@ -23,7 +23,6 @@ from mlkit.training.tuning import (
 from mlkit.use_cases import UseCase
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'force_all_finite' was renamed",
 )
@@ -42,7 +41,6 @@ def test_lightgbm_search_space_produces_fittable_parameters(task: str) -> None:
     assert np.isfinite(model.predict(X)).all()
 
 
-@pytest.mark.integration
 def test_optimize_regression_mae(
     regression_use_case: UseCase,
     regression_data_factory: Callable[[int], pd.DataFrame],
@@ -60,7 +58,6 @@ def test_optimize_regression_mae(
     assert result.best_score >= 0
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("name", "targets", "expected"),
     [
@@ -95,7 +92,6 @@ def test_tuning_scores_inverse_transformed_predictions(
     )
 
 
-@pytest.mark.integration
 def test_optimize_multiclass_pr_auc(
     multiclass_use_case: UseCase,
     multiclass_data_factory: Callable[[int], pd.DataFrame],
@@ -112,7 +108,6 @@ def test_optimize_multiclass_pr_auc(
     assert 0 <= result.best_score <= 1
 
 
-@pytest.mark.integration
 def test_optimize_hyperparameters_returns_study_result_and_limits_parallel_jobs(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,

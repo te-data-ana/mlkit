@@ -14,8 +14,6 @@ from mlkit.config.forecasting import ForecastFeatures
 from mlkit.forecasting.training import predict_forecast
 
 
-@pytest.mark.usecase
-@pytest.mark.unit
 def test_negative_predictions_are_clipped_and_nonfinite_rejected() -> None:
     history = _history()
     cutoff = history.date_time.iloc[-1]

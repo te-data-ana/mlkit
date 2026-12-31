@@ -19,8 +19,6 @@ from mlkit.forecasting.preparation_pipeline import prepare_uci_forecasting_snaps
 from mlkit.forecasting.training import predict_forecast, train_forecast
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 @pytest.mark.slow
 def test_tuning_power_forecast_with_configured_transforms() -> None:
     case = POWER_CONS_USE_CASE
@@ -68,8 +66,6 @@ def test_tuning_power_forecast_with_configured_transforms() -> None:
     )
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_power_forecast_with_transforms() -> None:
     case = POWER_CONS_USE_CASE
     config_path = (
@@ -206,8 +202,6 @@ def test_power_forecast_with_transforms() -> None:
         )
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_prepare_reshapes_zone_targets_and_broadcasts_weather(tmp_path: Path) -> None:
     use_case = POWER_CONS_USE_CASE
     series_column = use_case.series_column
@@ -258,8 +252,6 @@ def test_prepare_reshapes_zone_targets_and_broadcasts_weather(tmp_path: Path) ->
 
 
 @pytest.mark.dvc
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_pipeline_tracks_experiment_settings_and_metrics() -> None:
     root = Path(__file__).resolve().parents[3]
     params = yaml.safe_load((root / "pipeline/power_cons/params.yaml").read_text())

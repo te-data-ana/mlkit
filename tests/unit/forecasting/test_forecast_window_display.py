@@ -4,7 +4,6 @@ import pytest
 import mlkit.forecast_windows as windows
 
 
-@pytest.mark.unit
 def test_show_requires_interactive_backend(monkeypatch: pytest.MonkeyPatch) -> None:
     fig = plt.figure()
     try:

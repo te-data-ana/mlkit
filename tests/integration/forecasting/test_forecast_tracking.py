@@ -37,7 +37,6 @@ class WeatherFeatures(BaseModel):
     weather: Annotated[float, Field(ge=0, le=100)]
 
 
-@pytest.mark.integration
 def test_count_forecast_with_dynamic_features_round_trips(
     tmp_path: Path,
     local_mlflow_uri: str,
@@ -126,7 +125,6 @@ def test_count_forecast_with_dynamic_features_round_trips(
         )
 
 
-@pytest.mark.integration
 def test_fourier_only_model_round_trips_without_future_input(
     tmp_path: Path,
     local_mlflow_uri: str,
@@ -180,7 +178,6 @@ def test_fourier_only_model_round_trips_without_future_input(
     )
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("register_model", [False, True])
 def test_mlflow_forecast_roundtrip(
     tmp_path: Path,
@@ -350,7 +347,6 @@ def test_mlflow_forecast_roundtrip(
         )
 
 
-@pytest.mark.integration
 def test_forecast_card_uses_actual_facts_and_handles_optional_values(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
@@ -434,7 +430,6 @@ def test_forecast_card_uses_actual_facts_and_handles_optional_values(
     assert "Best iteration" in card
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("failure", ["card", "artifact", "description"])
 def test_forecast_documentation_failure_does_not_publish_manifest(
     tmp_path: Path,
@@ -491,7 +486,6 @@ def test_forecast_documentation_failure_does_not_publish_manifest(
     assert runs[0].info.status == "FAILED"
 
 
-@pytest.mark.integration
 def test_log_forecast_rejects_changed_prediction_contract(
     tmp_path: Path,
     forecast_case: ForecastingUseCase,
@@ -519,7 +513,6 @@ def test_log_forecast_rejects_changed_prediction_contract(
     assert not (tmp_path / "manifest.json").exists()
 
 
-@pytest.mark.integration
 def test_log_forecast_omits_undefined_numeric_metrics(
     tmp_path: Path,
     local_mlflow_uri: str,
@@ -558,7 +551,6 @@ def test_log_forecast_omits_undefined_numeric_metrics(
     assert "val_prediction_mase" in caplog.text
 
 
-@pytest.mark.integration
 def test_failed_forecast_run_does_not_publish_manifest(
     tmp_path: Path,
     local_mlflow_uri: str,
@@ -595,7 +587,6 @@ def test_failed_forecast_run_does_not_publish_manifest(
     assert not path.exists()
 
 
-@pytest.mark.integration
 def test_plot_forecast_series_separates_overlapping_windows(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
@@ -636,7 +627,6 @@ def test_plot_forecast_series_separates_overlapping_windows(
     assert history_lengths == [22, 24]
 
 
-@pytest.mark.integration
 def test_single_step_forecasts_are_visible(
     forecast_case: ForecastingUseCase,
     history_df: pd.DataFrame,
@@ -658,7 +648,6 @@ def test_single_step_forecasts_are_visible(
     assert lines["baseline"].get_marker() != "None"
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("failure_stage", ["plot", "log"])
 def test_log_figures_continues_after_failure_and_uses_safe_paths(
     caplog: pytest.LogCaptureFixture,
@@ -715,7 +704,6 @@ def test_log_figures_continues_after_failure_and_uses_safe_paths(
     ) in caplog.text
 
 
-@pytest.mark.integration
 def test_log_forecast_shap_records_failure_without_raising(
     caplog: pytest.LogCaptureFixture,
     forecast_case: ForecastingUseCase,

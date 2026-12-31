@@ -21,7 +21,6 @@ def run_license_check(
     )
 
 
-@pytest.mark.unit
 def test_gpl_is_reported_but_not_blocked(tmp_path: Path) -> None:
     result = run_license_check(
         tmp_path=tmp_path,
@@ -31,7 +30,6 @@ def test_gpl_is_reported_but_not_blocked(tmp_path: Path) -> None:
     assert result.returncode == 0
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("package", "license_label", "message"),
     [
@@ -54,7 +52,6 @@ def test_agpl_and_sspl_are_blocked(
     assert message in result.stderr
 
 
-@pytest.mark.unit
 def test_proprietary_license_exception_is_package_specific(tmp_path: Path) -> None:
     approved = run_license_check(
         tmp_path=tmp_path,
@@ -76,7 +73,6 @@ def test_proprietary_license_exception_is_package_specific(tmp_path: Path) -> No
     assert "package-specific approval" in unexpected.stderr
 
 
-@pytest.mark.unit
 def test_unrecognized_license_label_requires_review(tmp_path: Path) -> None:
     result = run_license_check(
         tmp_path=tmp_path,
@@ -87,7 +83,6 @@ def test_unrecognized_license_label_requires_review(tmp_path: Path) -> None:
     assert "unrecognized license label" in result.stderr
 
 
-@pytest.mark.unit
 def test_missing_license_metadata_fails(tmp_path: Path) -> None:
     result = run_license_check(tmp_path=tmp_path, record={"Name": "missing-license"})
 

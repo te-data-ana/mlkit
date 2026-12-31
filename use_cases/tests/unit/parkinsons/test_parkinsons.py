@@ -11,10 +11,7 @@ from _case_support import (
 from pydantic import ValidationError
 from use_cases.parkinsons import ParkinsonsInputFeatures
 
-pytestmark = pytest.mark.usecase
 
-
-@pytest.mark.unit
 def test_parkinsons_schema_validates_demographics_and_finite_values() -> None:
     ParkinsonsInputFeatures.model_validate(_record())
     for field, value in (("sex", 2), ("age", -1), ("jitter_pct", float("nan"))):
@@ -22,7 +19,6 @@ def test_parkinsons_schema_validates_demographics_and_finite_values() -> None:
             ParkinsonsInputFeatures.model_validate(_record() | {field: value})
 
 
-@pytest.mark.unit
 def test_parkinsons_pipeline_excludes_ids_from_api_samples() -> None:
     directory = Path(__file__).resolve().parents[4] / "pipeline" / "parkinsons"
     params = yaml.safe_load((directory / "params.yaml").read_text())

@@ -10,8 +10,6 @@ from use_cases.diabetes import (
 )
 
 
-@pytest.mark.usecase
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("field", "valid", "invalid"),
     [
@@ -34,8 +32,6 @@ def test_schema_bounds(field: str, valid: int, invalid: float) -> None:
         DiabetesInputFeatures(**(record | {field: invalid}))
 
 
-@pytest.mark.usecase
-@pytest.mark.unit
 def test_schema_rejects_missing_and_nonfinite_values() -> None:
     record = _record()
     del record["income"]

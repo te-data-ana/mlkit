@@ -4,7 +4,6 @@ from sklearn.svm import SVC, LinearSVC
 from mlkit.models import create_model
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("alias", "expected_type"),
     [("lsvm", LinearSVC), ("svm", SVC)],
@@ -23,7 +22,6 @@ def test_svm_catalog_returns_unwrapped_estimators(
         assert classifier.kernel == "rbf"
 
 
-@pytest.mark.unit
 def test_seed_is_applied_only_to_supported_classifiers() -> None:
     tree, tree_config = create_model(
         task="classification", model_alias="dt", model_params={}, random_state=7
@@ -36,7 +34,6 @@ def test_seed_is_applied_only_to_supported_classifiers() -> None:
     assert "random_state" not in bayes_config
 
 
-@pytest.mark.unit
 def test_catalog_dispatches_shared_aliases_by_task() -> None:
     classifier, _ = create_model(
         task="classification", model_alias="dummy", model_params={}

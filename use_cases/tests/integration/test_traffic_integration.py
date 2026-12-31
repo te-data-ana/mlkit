@@ -32,8 +32,6 @@ from mlkit.forecasting.training import predict_forecast, train_forecast
 from mlkit.use_cases import get_forecasting_use_case
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_traffic_oracle_stage_cli(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -70,8 +68,6 @@ def test_traffic_oracle_stage_cli(
     assert future["clouds_all"].eq(40.0).all()
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_gaps_preserved_outside_selected_training_window(tmp_path: Path) -> None:
     times = _snapshot(tmp_path, gap=1)
     result = _prepare(tmp_path, times[300])
@@ -93,8 +89,6 @@ def test_gaps_preserved_outside_selected_training_window(tmp_path: Path) -> None
     assert trained.cutoff == times[300]
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_imputed_traffic_history_can_be_trained(tmp_path: Path) -> None:
     times = _snapshot(tmp_path, gap=1)
     result = _prepare(tmp_path, times[300], max_target_gap=1)
@@ -115,8 +109,6 @@ def test_imputed_traffic_history_can_be_trained(tmp_path: Path) -> None:
     assert trained.cutoff == times[300]
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_train_predict_with_future_weather() -> None:
     case = TRAFFIC_USE_CASE
     history = _history()
@@ -173,8 +165,6 @@ def test_train_predict_with_future_weather() -> None:
         predict_forecast(**predict_args, future_df=future.assign(clouds_all=101))
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_duplicate_weather_and_conflicting_targets(tmp_path: Path) -> None:
     times = _snapshot(tmp_path)
     features = pd.read_parquet(tmp_path / "features.parquet")
@@ -192,8 +182,6 @@ def test_duplicate_weather_and_conflicting_targets(tmp_path: Path) -> None:
         _prepare(tmp_path, times[300])
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_temperature_and_invalid_counts(tmp_path: Path) -> None:
     times = _snapshot(tmp_path)
     features = pd.read_parquet(tmp_path / "features.parquet")
@@ -208,8 +196,6 @@ def test_temperature_and_invalid_counts(tmp_path: Path) -> None:
         _prepare(tmp_path, times[300])
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 @pytest.mark.parametrize("column", ["traffic_volume", "temp", "clouds_all"])
 def test_missing_values_survive_duplicate_aggregation(
     tmp_path: Path, column: str
@@ -230,8 +216,6 @@ def test_missing_values_survive_duplicate_aggregation(
     assert pd.isna(result.loc[result.date_time == times[20], column].item())
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 @pytest.mark.parametrize("missing_temperature", [False, True])
 def test_invalid_source_cloud_cover_is_rejected_before_aggregation(
     tmp_path: Path, missing_temperature: bool
@@ -250,8 +234,6 @@ def test_invalid_source_cloud_cover_is_rejected_before_aggregation(
         _prepare(tmp_path, times[300])
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_missing_future_weather_is_rejected(tmp_path: Path) -> None:
     times = _snapshot(tmp_path)
     features = pd.read_parquet(tmp_path / "features.parquet")
@@ -262,8 +244,6 @@ def test_missing_future_weather_is_rejected(tmp_path: Path) -> None:
 
 
 @pytest.mark.dvc
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_registration_and_configuration() -> None:
     assert get_forecasting_use_case("traffic") == TRAFFIC_USE_CASE
     root = Path(__file__).resolve().parents[3]

@@ -9,8 +9,6 @@ from pydantic import ValidationError
 from use_cases.concrete import CONCRETE_USE_CASE, ConcreteInputFeatures
 
 
-@pytest.mark.usecase
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("field", "value"),
     [
@@ -26,8 +24,6 @@ def test_concrete_invalid_features(field: str, value: float) -> None:
         ConcreteInputFeatures.model_validate(_record() | {field: value})
 
 
-@pytest.mark.usecase
-@pytest.mark.unit
 def test_concrete_fractional_slag_and_continuous_target() -> None:
     df = pd.DataFrame([_record() | {"concrete_compressive_strength": 33.25}])
     result = CONCRETE_USE_CASE.validate(df)

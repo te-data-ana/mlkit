@@ -13,10 +13,7 @@ from use_cases.winequal.target_transform import forward, inverse
 
 from mlkit.use_cases import get_use_case
 
-pytestmark = pytest.mark.usecase
 
-
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("field", "value"),
     [
@@ -32,7 +29,6 @@ def test_invalid_features(field: str, value: object) -> None:
         WinequalInputFeatures.model_validate(_record() | {field: value})
 
 
-@pytest.mark.unit
 def test_contract_and_target_validation() -> None:
     assert get_use_case("winequal") is WINEQUAL_USE_CASE
     assert WINEQUAL_USE_CASE.split_strategy == "random"
@@ -52,7 +48,6 @@ def test_contract_and_target_validation() -> None:
         WinequalInputFeatures.model_validate(missing)
 
 
-@pytest.mark.unit
 def test_target_transform_roundtrip_and_bounds() -> None:
     scores = np.arange(11, dtype=float).reshape(-1, 1)
     np.testing.assert_array_equal(inverse(forward(scores)), scores)

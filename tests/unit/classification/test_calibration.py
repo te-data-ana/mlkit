@@ -8,7 +8,6 @@ from sklearn.calibration import calibration_curve
 from mlkit.classification.calibration import reliability_diagram
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("strategy", "labels", "probabilities", "expected_counts"),
     [
@@ -48,7 +47,6 @@ def test_reliability_diagram_counts_match_curve_bins(
     assert sum(expected_counts) == len(labels)
 
 
-@pytest.mark.unit
 def test_reliability_diagram_defaults_to_uniform() -> None:
     labels = [0, 0, 1, 1]
     probabilities = [0.1, 0.2, 0.3, 0.9]
@@ -60,7 +58,6 @@ def test_reliability_diagram_defaults_to_uniform() -> None:
     np.testing.assert_allclose(figure.axes[0].lines[1].get_ydata(), fraction)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("strategy", "class_counts"),
     [
@@ -102,7 +99,6 @@ def test_reliability_diagram_multiclass_counts_match_class_curves(
         assert sum(expected_counts) == len(labels)
 
 
-@pytest.mark.unit
 def test_reliability_diagram_rejects_invalid_strategy() -> None:
     strategy = cast(Literal["uniform", "quantile"], "invalid")
     with pytest.raises(ValueError, match="strategy"):

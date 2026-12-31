@@ -3,7 +3,6 @@ import pytest
 from mlkit.forecasting.metrics import evaluate_forecast
 
 
-@pytest.mark.unit
 def test_evaluate_forecast_calculates_point_metrics_and_mase() -> None:
     evaluation = evaluate_forecast(
         y_true=[0.0, 0.0],
@@ -17,7 +16,6 @@ def test_evaluate_forecast_calculates_point_metrics_and_mase() -> None:
     assert evaluation.mase == pytest.approx(0.41152)
 
 
-@pytest.mark.unit
 def test_evaluate_forecast_reports_undefined_mase_and_validates_inputs() -> None:
     evaluation = evaluate_forecast(
         y_true=[1.0],

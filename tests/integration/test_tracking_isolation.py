@@ -4,12 +4,10 @@ import os
 from pathlib import Path
 
 import mlflow
-import pytest
 
 from tests.integration import isolated_mlflow
 
 
-@pytest.mark.integration
 def test_isolated_mlflow_restores_previous_store_and_experiment(tmp_path: Path) -> None:
     outer, inner = tmp_path / "outer", tmp_path / "inner"
     outer.mkdir()

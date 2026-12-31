@@ -1,11 +1,9 @@
 import numpy as np
 import pandas as pd
-import pytest
 
 from mlkit.models import create_preprocessor
 
 
-@pytest.mark.unit
 def test_preprocessor_one_hot_encodes_contract_length(
     sample_features_df: pd.DataFrame,
 ) -> None:
@@ -28,7 +26,6 @@ def test_preprocessor_one_hot_encodes_contract_length(
     assert set(transformed_df[expected_columns].stack().unique()).issubset({0, 1})
 
 
-@pytest.mark.unit
 def test_scaled_preprocessor_includes_scaler_and_transforms_data(
     sample_features_df: pd.DataFrame,
 ) -> None:
@@ -42,7 +39,6 @@ def test_scaled_preprocessor_includes_scaler_and_transforms_data(
     assert np.isfinite(transformed).all()
 
 
-@pytest.mark.unit
 def test_unscaled_preprocessor_omits_scaler_and_transforms_data(
     sample_features_df: pd.DataFrame,
 ) -> None:

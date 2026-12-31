@@ -10,7 +10,6 @@ pytestmark = pytest.mark.usefixtures(
 )
 
 
-@pytest.mark.integration
 @pytest.mark.smoke
 def test_create_split_cli_applies_random_fractions(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path

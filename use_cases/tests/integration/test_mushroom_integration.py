@@ -50,8 +50,6 @@ def _features(rows: int) -> pd.DataFrame:
     return frame
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_contract_discovery_and_schema() -> None:
     assert get_use_case("mushroom") is MUSHROOM_USE_CASE
     assert MUSHROOM_USE_CASE.target_column == "class"
@@ -69,8 +67,6 @@ def test_contract_discovery_and_schema() -> None:
         MushroomInputFeatures(**record)
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_snapshot_mapping_and_validation(tmp_path: Path) -> None:
     source = _features(4)
     source.columns = source.columns.str.replace("_", "-")
@@ -88,8 +84,6 @@ def test_snapshot_mapping_and_validation(tmp_path: Path) -> None:
     assert prepared["class"].tolist() == [0, 1, 0, 1]
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_features_and_preprocessor_handle_missing_categories() -> None:
     source = MUSHROOM_USE_CASE.validate(_features(40))
     source["veil_type"] = None

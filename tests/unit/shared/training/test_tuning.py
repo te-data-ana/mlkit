@@ -22,7 +22,6 @@ from mlkit.training.tuning import (
 from mlkit.use_cases import UseCase
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("fixture_name", "metric", "expected", "direction"),
     [
@@ -96,7 +95,6 @@ def test_fold_scoring_uses_mean_and_task_direction(
     assert directions == [direction]
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("decision_shape", ["ovr", "ovo"])
 def test_multiclass_decision_scores_are_aligned_and_ovo_rejected(
     multiclass_use_case: UseCase,
@@ -144,7 +142,6 @@ def test_multiclass_decision_scores_are_aligned_and_ovo_rejected(
         assert result.best_score == 1.0
 
 
-@pytest.mark.unit
 def test_tuning_rejects_metric_for_wrong_task(
     regression_use_case: UseCase,
     regression_data_factory: Callable[[int], pd.DataFrame],
@@ -160,7 +157,6 @@ def test_tuning_rejects_metric_for_wrong_task(
         )
 
 
-@pytest.mark.unit
 def test_tuning_rejects_classifier_without_ranking_output(
     binary_use_case: UseCase,
     temporal_sample_training_df: pd.DataFrame,
@@ -182,7 +178,6 @@ def test_tuning_rejects_classifier_without_ranking_output(
         optimize_hyperparameters(binary_use_case, config, temporal_sample_training_df)
 
 
-@pytest.mark.unit
 def test_align_decision_scores_reorders_classes() -> None:
     scores = _align_decision_scores(
         scores=[[2.0, -1.0, 0.5]],
@@ -192,7 +187,6 @@ def test_align_decision_scores_reorders_classes() -> None:
     np.testing.assert_array_equal(scores, [[-1.0, 0.5, 2.0]])
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("scores", "model_classes"),
     [
@@ -208,7 +202,6 @@ def test_align_decision_scores_rejects_mismatched_classes(
         _align_decision_scores(scores, model_classes, (0, 1, 2))
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "model_alias",
     [alias for alias in MODEL_CATALOG if alias not in {"dummy", "linreg"}],
@@ -238,7 +231,6 @@ def test_catalog_search_space_suggestions_build_each_model(
         assert set(suggested) == set(search_space)
 
 
-@pytest.mark.unit
 def test_optimize_hyperparameters_uses_declared_feature_columns(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -284,7 +276,6 @@ def test_optimize_hyperparameters_uses_declared_feature_columns(
     )
 
 
-@pytest.mark.unit
 def test_optimize_hyperparameters_uses_decision_function_for_svm(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -329,7 +320,6 @@ def test_optimize_hyperparameters_uses_decision_function_for_svm(
     assert decision_scores
 
 
-@pytest.mark.unit
 def test_optimize_hyperparameters_rejects_classifier_without_search_space(
     binary_use_case: UseCase,
     config_factory: Callable[..., TrainingConfig],

@@ -8,8 +8,6 @@ from pydantic import ValidationError
 from use_cases.iot_network import IotnwInputFeatures
 
 
-@pytest.mark.usecase
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("field", "value"),
     [

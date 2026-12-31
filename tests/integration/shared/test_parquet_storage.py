@@ -19,7 +19,6 @@ def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-@pytest.mark.integration
 def test_write_and_read_parquet_dataset_filters_inclusive_dates(
     data_dir: Path,
 ) -> None:
@@ -66,7 +65,6 @@ def test_write_and_read_parquet_dataset_filters_inclusive_dates(
     )
 
 
-@pytest.mark.integration
 def test_write_parquet_dataset_replaces_only_matching_partitions(
     data_dir: Path,
 ) -> None:
@@ -100,7 +98,6 @@ def test_write_parquet_dataset_replaces_only_matching_partitions(
     assert set(result["value"]) == {"new-january", "keep-february"}
 
 
-@pytest.mark.integration
 def test_write_parquet_dataset_writes_empty_dataframe(data_dir: Path) -> None:
     empty_df = pd.DataFrame()
     write_parquet_dataset(
@@ -120,7 +117,6 @@ def test_write_parquet_dataset_writes_empty_dataframe(data_dir: Path) -> None:
     assert result.equals(empty_df)
 
 
-@pytest.mark.integration
 def test_timestamp_free_dataset_reads_file_and_replaces_directory(
     data_dir: Path,
 ) -> None:
@@ -140,14 +136,12 @@ def test_timestamp_free_dataset_reads_file_and_replaces_directory(
     pd.testing.assert_frame_equal(read_parquet_dataset("predictions"), empty)
 
 
-@pytest.mark.integration
 def test_timestamp_free_read_rejects_date_bounds(data_dir: Path) -> None:
     pd.DataFrame({"value": [1]}).to_parquet(data_dir / "input.parquet")
     with pytest.raises(ValueError, match="require a timestamp"):
         read_parquet_dataset("input.parquet", start="2026-01-01", end="2026-02-01")
 
 
-@pytest.mark.integration
 def test_dataset_writes_reject_incompatible_layouts(data_dir: Path) -> None:
     timestamped = pd.DataFrame(
         {"reference_date": pd.to_datetime(["2026-01-01"]), "value": [1]}
@@ -162,7 +156,6 @@ def test_dataset_writes_reject_incompatible_layouts(data_dir: Path) -> None:
     assert read_parquet_dataset("untimed")["value"].tolist() == [2]
 
 
-@pytest.mark.integration
 def test_read_parquet_dataset_requires_both_date_bounds(data_dir: Path) -> None:
     (data_dir / "events").mkdir()
 
@@ -174,7 +167,6 @@ def test_read_parquet_dataset_requires_both_date_bounds(data_dir: Path) -> None:
         )
 
 
-@pytest.mark.integration
 def test_read_parquet_dataset_rejects_missing_dataset(data_dir: Path) -> None:
     with pytest.raises(FileNotFoundError, match="Dataset does not exist"):
         read_parquet_dataset(

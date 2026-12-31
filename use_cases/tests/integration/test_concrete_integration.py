@@ -15,8 +15,6 @@ from mlkit.data.uci import fetch_uci_snapshot, prepare_uci_snapshot
 from mlkit.use_cases import get_use_case
 
 
-@pytest.mark.usecase
-@pytest.mark.integration
 def test_uci_snapshot_preparation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -28,7 +28,6 @@ from mlkit.training.model_training import train_model
 from mlkit.use_cases import UseCase
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("transform", "expected_facts", "expected_rows"),
     [
@@ -150,7 +149,6 @@ def test_logged_target_transform_can_be_reloaded(
     np.testing.assert_allclose(reloaded.predict(X), result.trained_pipeline.predict(X))
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'force_all_finite' was renamed",
 )
@@ -216,7 +214,6 @@ def test_logged_early_stopping_model_can_be_reloaded(
     np.testing.assert_allclose(restored.predict(X), result.trained_pipeline.predict(X))
 
 
-@pytest.mark.integration
 @pytest.mark.filterwarnings(
     "ignore:'force_all_finite' was renamed",
 )
@@ -271,7 +268,6 @@ def test_logged_lightgbm_classifier_can_be_reloaded(
     )
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("write_manifest", [True, False])
 def test_training_run_logs_card_and_publishes_manifest(
     tmp_path: Path,
@@ -334,7 +330,6 @@ def test_training_run_logs_card_and_publishes_manifest(
         assert artifact.read_bytes() == manifest_path.read_bytes()
 
 
-@pytest.mark.integration
 def test_manifest_publication_failure_marks_run_failed(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -361,7 +356,6 @@ def test_manifest_publication_failure_marks_run_failed(
     assert list(manifest_path.parent.iterdir()) == []
 
 
-@pytest.mark.integration
 def test_training_failure_marks_run_failed(
     tmp_path: Path, local_mlflow_uri: str
 ) -> None:
@@ -379,7 +373,6 @@ def test_training_failure_marks_run_failed(
     )
 
 
-@pytest.mark.integration
 def test_finalization_failure_does_not_publish_manifest(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -409,7 +402,6 @@ def test_finalization_failure_does_not_publish_manifest(
     assert not manifest_path.exists()
 
 
-@pytest.mark.integration
 def test_selected_model_and_shap_artifacts_round_trip(
     random_use_case: UseCase,
     tmp_path: Path,
@@ -465,7 +457,6 @@ def test_selected_model_and_shap_artifacts_round_trip(
     )
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("method", ["sigmoid", "isotonic"])
 def test_logged_calibrated_model_can_be_reloaded(
     binary_use_case: UseCase,

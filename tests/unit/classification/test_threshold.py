@@ -4,7 +4,6 @@ import pytest
 from mlkit.classification.threshold import select_f1_threshold
 
 
-@pytest.mark.unit
 def test_select_f1_threshold_returns_best_selection_threshold() -> None:
     threshold = select_f1_threshold(
         y_true=np.array([0, 0, 1, 1]),

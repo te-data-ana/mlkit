@@ -23,7 +23,6 @@ from tests.support.integration_cases import (
 __all__ = ["data_dir"]
 
 
-@pytest.mark.integration
 def test_group_split_preserves_subjects_and_is_independent_of_row_order(
     regression_use_case: UseCase,
     regression_data_factory: Callable[[int], pd.DataFrame],
@@ -47,7 +46,6 @@ def test_group_split_preserves_subjects_and_is_independent_of_row_order(
     assert metadata.random_state == 7
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("group_count", [4, 5, 6, 7])
 def test_group_split_assigns_every_active_cohort_when_feasible(
     regression_use_case: UseCase,
@@ -69,7 +67,6 @@ def test_group_split_assigns_every_active_cohort_when_feasible(
     assert sum(map(len, groups)) == len(set.union(*groups)) == group_count
 
 
-@pytest.mark.integration
 def test_regression_random_split_is_reproducible_and_disjoint(
     regression_use_case: UseCase,
     regression_data_factory: Callable[[int], pd.DataFrame],
@@ -88,7 +85,6 @@ def test_regression_random_split_is_reproducible_and_disjoint(
     assert sum(map(len, cohorts)) == len(set.union(*cohorts)) == len(frame)
 
 
-@pytest.mark.integration
 def test_random_split_persists_all_disjoint_cohorts_and_metadata(
     random_use_case: UseCase,
     data_dir: Path,
@@ -117,7 +113,6 @@ def test_random_split_persists_all_disjoint_cohorts_and_metadata(
         pd.testing.assert_frame_equal(part, again)
 
 
-@pytest.mark.integration
 def test_temporal_uses_nearest_group_boundaries_and_breaks_ties_earlier(
     binary_use_case: UseCase,
     data_dir: Path,
@@ -152,7 +147,6 @@ def test_temporal_uses_nearest_group_boundaries_and_breaks_ties_earlier(
     assert metadata.fit_end == parts[0].reference_date.max().isoformat()
 
 
-@pytest.mark.integration
 def test_temporal_optional_inclusive_window(
     binary_use_case: UseCase, data_dir: Path
 ) -> None:
@@ -183,7 +177,6 @@ def test_temporal_optional_inclusive_window(
         )
 
 
-@pytest.mark.integration
 def test_temporal_window_rejects_missing_timestamps_before_filtering(
     binary_use_case: UseCase,
     data_dir: Path,
@@ -205,7 +198,6 @@ def test_temporal_window_rejects_missing_timestamps_before_filtering(
     assert not (data_dir / "splits").exists()
 
 
-@pytest.mark.integration
 def test_temporal_zero_monitoring_preserves_nanosecond_boundaries(
     binary_use_case: UseCase,
     data_dir: Path,
@@ -232,7 +224,6 @@ def test_temporal_zero_monitoring_preserves_nanosecond_boundaries(
     assert splitting.load_split_metadata(data_dir / "splits/s.json") == metadata
 
 
-@pytest.mark.integration
 def test_loader_rejects_mismatched_metadata_count(
     binary_use_case: UseCase, data_dir: Path, generated_training_df: pd.DataFrame
 ) -> None:
@@ -255,7 +246,6 @@ def test_loader_rejects_mismatched_metadata_count(
         )
 
 
-@pytest.mark.integration
 def test_random_largest_remainders_and_zero_monitoring(
     random_use_case: UseCase, data_dir: Path
 ) -> None:

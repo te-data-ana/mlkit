@@ -17,7 +17,6 @@ from tests.support.integration_cases import (
 from tests.support.integration_cases import write_snapshot as _write_snapshot
 
 
-@pytest.mark.unit
 def test_prepare_uci_forecast_rejects_empty_format(
     tmp_path: Path, forecast_case: ForecastingUseCase
 ) -> None:
@@ -25,7 +24,6 @@ def test_prepare_uci_forecast_rejects_empty_format(
         _forecast_preparation(time_format=" ")
 
 
-@pytest.mark.unit
 def test_uci_snapshot_preserves_dataframes_and_metadata(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -49,7 +47,6 @@ def test_uci_snapshot_preserves_dataframes_and_metadata(
     assert '"uci_id": 967' in (tmp_path / "metadata.json").read_text()
 
 
-@pytest.mark.unit
 def test_uci_snapshot_rejects_unaligned_frames(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -67,7 +64,6 @@ def test_uci_snapshot_rejects_unaligned_frames(
         fetch_uci_snapshot(dataset_id=967, snapshot_dir=tmp_path)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "ids",
     [
@@ -95,7 +91,6 @@ def test_uci_snapshot_rejects_invalid_ids(
     assert not (tmp_path / "features.parquet").exists()
 
 
-@pytest.mark.unit
 def test_uci_snapshot_replaces_stale_ids(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -119,7 +114,6 @@ def test_uci_snapshot_replaces_stale_ids(
     assert not (tmp_path / "ids.parquet").exists()
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("columns", "role", "misaligned"),
     [
@@ -154,7 +148,6 @@ def test_uci_snapshot_rejects_invalid_other_columns(
     assert not (tmp_path / "features.parquet").exists()
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "options",
     [
@@ -176,7 +169,6 @@ def test_prepare_uci_rejects_invalid_selection_and_renames(
         prepare_uci_snapshot(tmp_path, tmp_path / "prepared.parquet", **options)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("ids", "error"),
     [
@@ -198,7 +190,6 @@ def test_prepare_uci_rejects_invalid_ids(
     assert not (tmp_path / "prepared.parquet").exists()
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("features", "targets", "mapping", "error"),
     [
@@ -235,7 +226,6 @@ def test_prepare_uci_rejects_invalid_classification_snapshot_with_use_case(
     assert not output.exists()
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("features", "targets", "mapping", "error"),
     [
@@ -264,7 +254,6 @@ def test_prepare_uci_rejects_invalid_snapshots_and_mappings(
     assert not (tmp_path / "prepared.parquet").exists()
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "values",
     [
@@ -296,7 +285,6 @@ def test_uci_cli_rejects_invalid_mappings(
     assert exc.value.code == 2
 
 
-@pytest.mark.unit
 @pytest.mark.usefixtures("isolated_cli_environment")
 def test_uci_cli_resolves_use_case_before_fetch_and_preparation(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -363,7 +351,6 @@ def test_uci_cli_resolves_use_case_before_fetch_and_preparation(
     ]
 
 
-@pytest.mark.unit
 @pytest.mark.usefixtures("isolated_cli_environment")
 def test_uci_cli_rejects_unknown_use_case_before_fetch(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -385,7 +372,6 @@ def test_uci_cli_rejects_unknown_use_case_before_fetch(
         )
 
 
-@pytest.mark.unit
 @pytest.mark.usefixtures("isolated_cli_environment")
 def test_uci_cli_does_not_prepare_if_fetch_fails(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
@@ -409,7 +395,6 @@ def test_uci_cli_does_not_prepare_if_fetch_fails(
         )
 
 
-@pytest.mark.unit
 @pytest.mark.usefixtures("isolated_cli_environment")
 def test_uci_cli_propagates_preparation_failure(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path

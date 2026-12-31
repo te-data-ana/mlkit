@@ -29,7 +29,6 @@ def forecast_mlflow_environment(
     monkeypatch.setenv("ARTIFACT_DIR", str(tmp_path / "artifacts_local"))
 
 
-@pytest.mark.integration
 def test_forecast_job_passes_lightgbm_stopping_config(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -77,7 +76,6 @@ def test_forecast_job_passes_lightgbm_stopping_config(
     assert result.tuning.best_params["n_estimators"] in (2, 3)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("failure_stage", ["read", "metrics"])
 def test_forecast_job_logs_failure_and_preserves_exception(
     tmp_path: Path,
@@ -136,7 +134,6 @@ def test_forecast_job_logs_failure_and_preserves_exception(
     assert caplog.handler in logging.getLogger().handlers
 
 
-@pytest.mark.integration
 @pytest.mark.usefixtures("forecast_mlflow_environment")
 def test_tuned_forecast_job_tracks_and_loads_final_model(
     tmp_path: Path,
@@ -228,7 +225,6 @@ def test_tuned_forecast_job_tracks_and_loads_final_model(
     assert not output.exists()
 
 
-@pytest.mark.integration
 @pytest.mark.usefixtures("forecast_mlflow_environment")
 def test_forecast_job_records_provenance_and_validates_history(
     tmp_path: Path,
@@ -356,7 +352,6 @@ def test_forecast_job_records_provenance_and_validates_history(
         ).predict(short_history)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("seeds", "overrides", "expected"),
     [

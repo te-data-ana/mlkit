@@ -14,7 +14,6 @@ from tests.e2e import train_tabular_workflow
 from tests.integration import RegisteredModel
 
 
-@pytest.mark.e2e
 def test_classification_serves_the_manifest_model(
     workflow_settings: RuntimeSettings,
     random_use_case: UseCase,
@@ -60,7 +59,6 @@ def test_classification_serves_the_manifest_model(
     )
 
 
-@pytest.mark.e2e
 @pytest.mark.usefixtures("serving_environment")
 def test_api_serves_predictions_from_registered_model(
     binary_use_case: UseCase,

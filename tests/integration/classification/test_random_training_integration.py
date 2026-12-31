@@ -16,7 +16,6 @@ from mlkit.training.tuning import optimize_hyperparameters
 from mlkit.use_cases import UseCase
 
 
-@pytest.mark.integration
 def test_training_threshold_holdout_and_random_calibration(
     binary_use_case: UseCase,
     config_factory: Callable[..., TrainingConfig],
@@ -58,7 +57,6 @@ def test_training_threshold_holdout_and_random_calibration(
     assert 0 <= result.threshold <= 1
 
 
-@pytest.mark.integration
 def test_random_tuning_without_time_column(
     binary_use_case: UseCase,
     config_factory: Callable[..., TrainingConfig],

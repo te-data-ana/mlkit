@@ -23,7 +23,6 @@ from mlkit.training import TrainingResult
 from mlkit.use_cases import UseCase
 
 
-@pytest.mark.unit
 def test_shap_logging_handles_all_classes_and_closes_figures(
     multiclass_use_case: UseCase,
     config_factory: Callable[..., TrainingConfig],
@@ -63,7 +62,6 @@ def test_shap_logging_handles_all_classes_and_closes_figures(
     set_tag.assert_called_with("shap_status", "complete")
 
 
-@pytest.mark.unit
 def test_shap_failure_is_recorded_and_figures_closed(
     binary_use_case: UseCase,
     config_factory: Callable[..., TrainingConfig],
@@ -97,7 +95,6 @@ def test_shap_failure_is_recorded_and_figures_closed(
     log_dict.assert_called_once()
 
 
-@pytest.mark.unit
 def test_setup_local_experiment_returns_new_experiment_id(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -122,7 +119,6 @@ def test_setup_local_experiment_returns_new_experiment_id(
     mock_set_experiment.assert_called_once()
 
 
-@pytest.mark.unit
 def test_setup_local_experiment_returns_existing_experiment_id(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -156,7 +152,6 @@ def test_setup_local_experiment_returns_existing_experiment_id(
     mock_set_experiment.assert_called_once_with(experiment_id="123")
 
 
-@pytest.mark.unit
 def test_log_experiment_result_logs_metrics_parameters_model_and_artifacts(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -245,7 +240,6 @@ def test_log_experiment_result_logs_metrics_parameters_model_and_artifacts(
     assert "Logging training configuration artifact" in caplog.text
 
 
-@pytest.mark.unit
 def test_log_experiment_result_uses_multiclass_strategy(
     multiclass_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -274,7 +268,6 @@ def test_log_experiment_result_uses_multiclass_strategy(
     assert "class_threshold" not in params
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("name", "threshold"), [("binary_uc", None), ("multi_uc", 0.4)]
 )
@@ -298,7 +291,6 @@ def test_log_experiment_result_rejects_inconsistent_threshold(
         )
 
 
-@pytest.mark.unit
 def test_log_experiment_result_trusts_selected_use_case_feature_builder(
     monkeypatch: pytest.MonkeyPatch,
     sample_config_yaml: Path,

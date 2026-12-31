@@ -19,8 +19,6 @@ from mlkit.forecasting.preparation_pipeline import prepare_uci_forecasting_snaps
 from mlkit.forecasting.training import predict_forecast, train_forecast
 from mlkit.use_cases import get_forecasting_use_case
 
-pytestmark = pytest.mark.usecase
-
 
 def _snapshot(path: Path) -> None:
     pd.DataFrame(
@@ -46,7 +44,6 @@ def _prepare(path: Path) -> pd.DataFrame:
     )
 
 
-@pytest.mark.integration
 def test_weekly_forecast_with_configured_features_and_transforms() -> None:
     root = Path(__file__).resolve().parents[3]
     config = ForecastConfig.model_validate(
@@ -95,7 +92,6 @@ def test_weekly_forecast_with_configured_features_and_transforms() -> None:
     assert forecast["prediction"].ge(0).all()
 
 
-@pytest.mark.integration
 def test_preparation_selects_usage_feature_and_sorts_history(tmp_path: Path) -> None:
     _snapshot(tmp_path)
     frame = _prepare(tmp_path)
@@ -111,7 +107,6 @@ def test_preparation_selects_usage_feature_and_sorts_history(tmp_path: Path) -> 
     ENERGY_USE_CASE.validate(frame)
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize(
     ("change", "error"),
     [
@@ -139,7 +134,6 @@ def test_invalid_source_is_rejected(tmp_path: Path, change: str, error: str) -> 
 
 
 @pytest.mark.dvc
-@pytest.mark.integration
 def test_registration_and_pipeline_configuration() -> None:
     assert get_forecasting_use_case("energy") == ENERGY_USE_CASE
     assert get_uci_forecasting_preparation("energy") == ENERGY_PREPARATION

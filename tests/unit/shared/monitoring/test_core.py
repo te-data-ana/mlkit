@@ -63,7 +63,6 @@ class _FakeDriftCalculator:
         )
 
 
-@pytest.mark.unit
 def test_read_scored_csv_normalizes_columns_and_raises_for_missing_file(
     tmp_path: Path,
 ) -> None:
@@ -80,7 +79,6 @@ def test_read_scored_csv_normalizes_columns_and_raises_for_missing_file(
         core._read_scored_csv(tmp_path / "missing.csv")
 
 
-@pytest.mark.unit
 def test_event_log_to_df_handles_empty_invalid_and_valid_logs(
     binary_use_case: UseCase,
     tmp_path: Path,
@@ -116,7 +114,6 @@ def test_event_log_to_df_handles_empty_invalid_and_valid_logs(
     assert df["latency_ms"].tolist() == pytest.approx([12.5, 18.0])
 
 
-@pytest.mark.unit
 def test_event_log_to_df_uses_alternate_use_case_time_column(
     binary_use_case: UseCase,
     tmp_path: Path,
@@ -135,7 +132,6 @@ def test_event_log_to_df_uses_alternate_use_case_time_column(
     assert "reference_date" not in df.columns
 
 
-@pytest.mark.unit
 def test_prepare_validated_df_requires_predictions_target_and_features(
     binary_use_case: UseCase,
     valid_reference_df: pd.DataFrame,
@@ -193,7 +189,6 @@ def test_prepare_validated_df_requires_predictions_target_and_features(
     assert prepared[core.MODEL_VERSION_COLUMN].dtype.kind in {"i", "u"}
 
 
-@pytest.mark.unit
 def test_flatten_and_extract_columns_handle_multiindex() -> None:
     df = pd.DataFrame(
         [
@@ -212,7 +207,6 @@ def test_flatten_and_extract_columns_handle_multiindex() -> None:
     ]
 
 
-@pytest.mark.unit
 def test_drift_alert_summary_and_cbpe_summary_build_monitoring_tables() -> None:
     result = _FakeResult(
         [
@@ -256,7 +250,6 @@ def test_drift_alert_summary_and_cbpe_summary_build_monitoring_tables() -> None:
     assert cbpe_summary.iloc[0][core.MODEL_VERSION_COLUMN] == 3
 
 
-@pytest.mark.unit
 def test_base_summary_and_actual_metrics_compute_expected_values(
     binary_use_case: UseCase,
     valid_reference_df: pd.DataFrame,
@@ -306,7 +299,6 @@ def test_base_summary_and_actual_metrics_compute_expected_values(
     }
 
 
-@pytest.mark.unit
 def test_calculate_version_drift_uses_nannyml_and_merges_alerts(
     binary_use_case: UseCase,
     valid_reference_df: pd.DataFrame,
@@ -366,7 +358,6 @@ def test_calculate_version_drift_uses_nannyml_and_merges_alerts(
     ]
 
 
-@pytest.mark.unit
 def test_operational_summary_combines_success_and_error_events() -> None:
     analysis = pd.DataFrame(
         {
@@ -395,7 +386,6 @@ def test_operational_summary_combines_success_and_error_events() -> None:
     assert summary["prediction_latency_p95_ms"].notna().all()
 
 
-@pytest.mark.unit
 def test_build_monitoring_report_generates_summary_and_csv(
     binary_use_case: UseCase,
     valid_reference_df: pd.DataFrame,
@@ -438,7 +428,6 @@ def test_build_monitoring_report_generates_summary_and_csv(
     ]
 
 
-@pytest.mark.unit
 def test_build_monitoring_report_can_select_an_exact_model_version(
     binary_use_case: UseCase,
     valid_reference_df: pd.DataFrame,
@@ -462,7 +451,6 @@ def test_build_monitoring_report_can_select_an_exact_model_version(
     assert report.summary[core.MODEL_VERSION_COLUMN].unique().tolist() == [2]
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("dated_reference", [False, True])
 @pytest.mark.parametrize("dated_analysis", [False, True])
 def test_chunk_structure_is_consistent_across_timestamp_combinations(
@@ -499,7 +487,6 @@ def test_chunk_structure_is_consistent_across_timestamp_combinations(
     assert analysis_row["chunk"] == ("2026-02" if dated_analysis else "undated")
 
 
-@pytest.mark.unit
 def test_api_reference_includes_operational_metrics(
     binary_use_case: UseCase,
     valid_reference_df: pd.DataFrame,
@@ -523,7 +510,6 @@ def test_api_reference_includes_operational_metrics(
     ).all()
 
 
-@pytest.mark.unit
 def test_undated_reference_assignments_are_balanced_and_reproducible_per_model(
     binary_use_case: UseCase, valid_reference_df: pd.DataFrame
 ) -> None:
@@ -549,7 +535,6 @@ def test_undated_reference_assignments_are_balanced_and_reproducible_per_model(
         assert model["chunk"].tolist() != sorted(model["chunk"].tolist())
 
 
-@pytest.mark.unit
 def test_undated_reference_rejects_mixed_dates_and_too_few_rows(
     binary_use_case: UseCase,
     valid_reference_df: pd.DataFrame,
@@ -583,7 +568,6 @@ def test_undated_reference_rejects_mixed_dates_and_too_few_rows(
         )
 
 
-@pytest.mark.unit
 def test_undated_reference_filters_model_versions(
     binary_use_case: UseCase,
     valid_reference_df: pd.DataFrame,
@@ -613,7 +597,6 @@ def test_undated_reference_filters_model_versions(
     )
 
 
-@pytest.mark.unit
 def test_assigned_chunker_preserves_chunk_ids() -> None:
     df = pd.DataFrame({"chunk": ["a", "b", "a"], "value": range(3)})
     with pytest.warns(UserWarning, match="The resulting number of chunks is too low"):
@@ -622,7 +605,6 @@ def test_assigned_chunker_preserves_chunk_ids() -> None:
     assert [chunk.data["value"].tolist() for chunk in chunks] == [[0, 2], [1]]
 
 
-@pytest.mark.unit
 def test_log_monitoring_run_logs_tags_and_artifact(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,

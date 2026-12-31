@@ -10,8 +10,6 @@ from use_cases.mushroom import (
 )
 
 
-@pytest.mark.usecase
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("field", "value"),
     [

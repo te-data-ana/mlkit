@@ -4,7 +4,6 @@ from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
-import pytest
 
 from mlkit import cli
 from mlkit.config.settings import RuntimeSettings
@@ -13,7 +12,6 @@ from mlkit.use_cases import UseCase
 from tests.e2e import train_tabular_workflow
 
 
-@pytest.mark.e2e
 def test_regression_scores_held_out_rows_from_the_logged_model(
     workflow_settings: RuntimeSettings,
     regression_use_case: UseCase,

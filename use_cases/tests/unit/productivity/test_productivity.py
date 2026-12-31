@@ -15,10 +15,7 @@ from use_cases.productivity import (
     ProductivityInputFeatures,
 )
 
-pytestmark = pytest.mark.usecase
 
-
-@pytest.mark.unit
 def test_productivity_schema_retains_fractional_and_missing_values() -> None:
     record = ProductivityInputFeatures.model_validate(_record())
     assert record.no_of_workers == 45.5
@@ -31,7 +28,6 @@ def test_productivity_schema_retains_fractional_and_missing_values() -> None:
     assert PRODUCTIVITY_USE_CASE.validate(frame).loc[0, "actual_productivity"] == 1.12
 
 
-@pytest.mark.unit
 def test_productivity_pipeline_uses_temporal_sample_monitoring() -> None:
     directory = Path(__file__).resolve().parents[4] / "pipeline" / "productivity"
     params = yaml.safe_load((directory / "params.yaml").read_text())

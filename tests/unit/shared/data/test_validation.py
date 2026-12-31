@@ -17,7 +17,6 @@ def ingested_df(generated_training_csv) -> pd.DataFrame:
     )
 
 
-@pytest.mark.unit
 def test_validate_data_accepts_valid_dataframe(
     binary_use_case: UseCase,
     ingested_df: pd.DataFrame,
@@ -28,7 +27,6 @@ def test_validate_data_accepts_valid_dataframe(
     assert validated_df.shape == ingested_df.shape
 
 
-@pytest.mark.unit
 def test_validate_data_rejects_invalid_dtype(
     binary_use_case: UseCase,
     ingested_df: pd.DataFrame,
@@ -41,7 +39,6 @@ def test_validate_data_rejects_invalid_dtype(
         validate_data(df=df, use_case=binary_use_case)
 
 
-@pytest.mark.unit
 def test_validate_data_rejects_missing_required_column(
     binary_use_case: UseCase,
     ingested_df: pd.DataFrame,
@@ -53,7 +50,6 @@ def test_validate_data_rejects_missing_required_column(
         validate_data(df=ingested_df, use_case=binary_use_case)
 
 
-@pytest.mark.unit
 def test_validate_data_rejects_negative_total_spend(
     binary_use_case: UseCase,
     ingested_df: pd.DataFrame,
@@ -65,7 +61,6 @@ def test_validate_data_rejects_negative_total_spend(
         validate_data(df=ingested_df, use_case=binary_use_case)
 
 
-@pytest.mark.unit
 def test_validate_data_rejects_age_below_minimum(
     binary_use_case: UseCase,
     ingested_df: pd.DataFrame,
@@ -77,7 +72,6 @@ def test_validate_data_rejects_age_below_minimum(
         validate_data(df=ingested_df, use_case=binary_use_case)
 
 
-@pytest.mark.unit
 def test_validate_data_preserves_index_metadata_and_coerced_values(
     binary_use_case: UseCase,
     ingested_df: pd.DataFrame,
@@ -100,7 +94,6 @@ def test_validate_data_preserves_index_metadata_and_coerced_values(
     assert "ignored" in df
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("column", "value"),
     [
@@ -121,7 +114,6 @@ def test_validate_data_rejects_invalid_present_values(
         validate_data(df=df, use_case=binary_use_case)
 
 
-@pytest.mark.unit
 def test_validate_data_handles_empty_frames_and_optional_metadata(
     binary_use_case: UseCase,
     ingested_df: pd.DataFrame,
@@ -136,7 +128,6 @@ def test_validate_data_handles_empty_frames_and_optional_metadata(
     assert len(validate_data(df=features, use_case=binary_use_case)) == len(features)
 
 
-@pytest.mark.unit
 def test_validate_data_reports_absolute_row_position_after_first_chunk(
     binary_use_case: UseCase,
     ingested_df: pd.DataFrame,
@@ -148,7 +139,6 @@ def test_validate_data_reports_absolute_row_position_after_first_chunk(
     assert error.value.errors()[0]["loc"] == (10_001, "age")
 
 
-@pytest.mark.unit
 def test_validate_data_uses_feature_defaults_and_ignores_metadata_for_strict_model() -> (
     None
 ):
@@ -171,7 +161,6 @@ def test_validate_data_uses_feature_defaults_and_ignores_metadata_for_strict_mod
     assert result.to_dict("records") == [{"value": 3, "label": 1, "scale": 2}]
 
 
-@pytest.mark.unit
 def test_validate_data_uses_defaults_when_all_feature_columns_are_absent() -> None:
     class Features(BaseModel):
         value: int = 2
@@ -194,7 +183,6 @@ def test_validate_data_uses_defaults_when_all_feature_columns_are_absent() -> No
     assert result.index.equals(df.index)
 
 
-@pytest.mark.unit
 def test_validate_data_preserves_custom_pydantic_errors() -> None:
     class Features(BaseModel):
         value: int
@@ -221,7 +209,6 @@ def test_validate_data_preserves_custom_pydantic_errors() -> None:
     assert error.value.errors()[0]["loc"] == (0, "value")
 
 
-@pytest.mark.unit
 def test_deduplicate_prepared_data_uses_source_rows_and_positions() -> None:
     source = pd.DataFrame(
         {"value": [1, 1, 1, 1, None, None], "label": [0, 0, 1, 0, 0, 0]},

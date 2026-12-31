@@ -7,7 +7,6 @@ from mlkit.config.forecasting import ForecastFeatures, FourierSpec
 from mlkit.forecasting.config import ForecastConfig, ForecastWindowConfig
 
 
-@pytest.mark.unit
 def test_transform_grid_expands_without_unintended_combinations() -> None:
     features = ForecastFeatures.model_validate(
         {
@@ -38,7 +37,6 @@ def test_transform_grid_expands_without_unintended_combinations() -> None:
         features.validate_history(4)
 
 
-@pytest.mark.unit
 def test_fourier_specs_are_parsed_and_serialized_with_features() -> None:
     features = ForecastFeatures.model_validate(
         {"fourier": [{"season_length": 24, "k": 3}]}
@@ -57,7 +55,6 @@ def test_fourier_specs_are_parsed_and_serialized_with_features() -> None:
     assert effective["fourier"] == [{"season_length": 24, "k": 3}]
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "features",
     [
@@ -117,7 +114,6 @@ def test_invalid_features_fail(features: dict) -> None:
         ForecastFeatures.model_validate(features)
 
 
-@pytest.mark.unit
 def test_forecast_config_requires_valid_minimum_history() -> None:
     base = {
         "use_case": "sample",
@@ -137,7 +133,6 @@ def test_forecast_config_requires_valid_minimum_history() -> None:
             )
 
 
-@pytest.mark.unit
 def test_forecast_tuning_defaults_and_validation() -> None:
     config = {
         "use_case": "sample",
@@ -161,7 +156,6 @@ def test_forecast_tuning_defaults_and_validation() -> None:
             ForecastConfig.model_validate({**config, "tuning": tuning})
 
 
-@pytest.mark.unit
 def test_forecast_lightgbm_early_stopping_config() -> None:
     config = {
         "use_case": "sample",
@@ -211,7 +205,6 @@ def test_forecast_lightgbm_early_stopping_config() -> None:
             )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("value", [0, -1, True, 1.5, "12"])
 def test_forecast_preparation_rejects_invalid_gap_limits(value: object) -> None:
     config = {
@@ -224,7 +217,6 @@ def test_forecast_preparation_rejects_invalid_gap_limits(value: object) -> None:
         ForecastConfig.model_validate(config)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("seeds", "expected"),
     [
@@ -245,7 +237,6 @@ def test_forecast_seed_overrides(seeds: dict, expected: tuple) -> None:
     assert (config.seeds.training, config.seeds.model) == expected
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "invalid",
     [
@@ -271,7 +262,6 @@ def test_forecast_seed_validation(invalid: dict) -> None:
         ForecastConfig.model_validate(config | invalid)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("n_jobs", [0, -2, True, 1.5])
 def test_forecast_training_rejects_invalid_job_budgets(n_jobs: object) -> None:
     config = {
@@ -284,7 +274,6 @@ def test_forecast_training_rejects_invalid_job_budgets(n_jobs: object) -> None:
         ForecastConfig.model_validate(config)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("n_jobs", [1, 4, -1])
 def test_forecast_training_accepts_valid_job_budgets(n_jobs: int) -> None:
     config = {
@@ -297,7 +286,6 @@ def test_forecast_training_accepts_valid_job_budgets(n_jobs: int) -> None:
     assert validated.training.n_jobs == n_jobs
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "settings",
     [
@@ -325,7 +313,6 @@ def test_invalid_forecast_evaluation_settings(settings: dict) -> None:
         ForecastConfig.model_validate(config)
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "invalid",
     [
@@ -349,7 +336,6 @@ def test_forecast_config_rejects_invalid_grouped_fields(invalid: dict) -> None:
         ForecastConfig.model_validate(config | invalid)
 
 
-@pytest.mark.unit
 def test_additional_transform_families_and_literal_parameters() -> None:
     features = ForecastFeatures.model_validate(
         {
@@ -377,7 +363,6 @@ def test_additional_transform_families_and_literal_parameters() -> None:
     assert type(compiled["target_transforms"][0]).__name__ == "LocalRobustScaler"
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "spec",
     [
@@ -395,7 +380,6 @@ def test_invalid_transform_parameters_are_rejected(spec: dict) -> None:
         ForecastFeatures.model_validate({"lag_transforms": spec})
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "window",
     [
@@ -410,7 +394,6 @@ def test_forecast_window_rejects_invalid_ranges(window: dict[str, str]) -> None:
         ForecastWindowConfig.model_validate(window)
 
 
-@pytest.mark.unit
 def test_forecast_window_accepts_unquoted_yaml_dates() -> None:
     import yaml
 
@@ -420,7 +403,6 @@ def test_forecast_window_accepts_unquoted_yaml_dates() -> None:
     assert (window.start, window.end) == ("2020-01-01", "2020-01-31")
 
 
-@pytest.mark.unit
 def test_forecast_config_rejects_unknown_fields() -> None:
     with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
         ForecastConfig.model_validate(

@@ -6,7 +6,6 @@ from pydantic import ValidationError
 from mlkit.config import RuntimeSettings, ServingSettings
 
 
-@pytest.mark.unit
 def test_runtime_settings_read_container_environment(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -30,7 +29,6 @@ def test_runtime_settings_read_container_environment(
     assert settings.mlflow_tracking_uri == f"sqlite:///{tracking_dir / 'mlflow.db'}"
 
 
-@pytest.mark.unit
 def test_explicit_mlflow_uri_overrides_derived_default(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -43,7 +41,6 @@ def test_explicit_mlflow_uri_overrides_derived_default(
     assert settings.mlflow_tracking_uri == tracking_uri
 
 
-@pytest.mark.unit
 def test_runtime_settings_use_default_mlflow_experiment_name(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -54,7 +51,6 @@ def test_runtime_settings_use_default_mlflow_experiment_name(
     assert settings.mlflow_experiment_name == "test"
 
 
-@pytest.mark.unit
 def test_root_and_directory_overrides(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -74,7 +70,6 @@ def test_root_and_directory_overrides(
     )
 
 
-@pytest.mark.unit
 def test_default_root_is_current_working_directory(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -88,7 +83,6 @@ def test_default_root_is_current_working_directory(
     assert settings.data_dir == tmp_path / "data"
 
 
-@pytest.mark.unit
 def test_explicit_values_win_and_settings_are_immutable(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -104,27 +98,23 @@ def test_explicit_values_win_and_settings_are_immutable(
         settings.data_dir = tmp_path / "changed"
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("port", [0, 8000, 65535])
 def test_runtime_settings_accepts_valid_api_port(port: int) -> None:
     assert RuntimeSettings(api_port=port).api_port == port
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("port", [-1, 65536])
 def test_runtime_settings_rejects_invalid_api_port(port: int) -> None:
     with pytest.raises(ValidationError):
         RuntimeSettings(api_port=port)
 
 
-@pytest.mark.unit
 def test_invalid_port_environment_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("API_PORT", "invalid")
     with pytest.raises(ValidationError):
         RuntimeSettings()
 
 
-@pytest.mark.unit
 def test_feature_logging_is_opt_in(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("LOG_FEATURES", raising=False)
     assert ServingSettings().log_features is False

@@ -118,7 +118,6 @@ def _forecast_result() -> dict[str, Any]:
     }
 
 
-@pytest.mark.integration
 @pytest.mark.parametrize("workflow", ["tabular", "forecast"])
 def test_single_worker_workflow_reproduces_in_fresh_processes(
     workflow: str, tmp_path: Path

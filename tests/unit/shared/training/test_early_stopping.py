@@ -13,7 +13,6 @@ from mlkit.training.early_stopping import stopping_metadata, with_early_stopping
 from mlkit.use_cases import UseCase
 
 
-@pytest.mark.unit
 @pytest.mark.filterwarnings(
     "ignore:'force_all_finite' was renamed",
 )

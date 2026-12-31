@@ -27,10 +27,7 @@ from mlkit.serving.model_loader import LoadedModel, ModelMetadata
 from mlkit.training.cross_validation import make_cv_splits
 from mlkit.use_cases import get_use_case
 
-pytestmark = pytest.mark.usecase
 
-
-@pytest.mark.integration
 def test_productivity_dates_categorical_builder_and_temporal_split(
     tmp_path: Path,
 ) -> None:
@@ -85,7 +82,6 @@ def test_productivity_dates_categorical_builder_and_temporal_split(
     assert np.isfinite(pipeline.predict(features)).all()
 
 
-@pytest.mark.integration
 def test_missing_wip_survives_api_prediction_and_log_ingestion(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

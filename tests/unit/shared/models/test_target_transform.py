@@ -13,7 +13,6 @@ from mlkit.models import IdentityFeatureBuilder, build_model_pipeline
 from mlkit.models.target_transform import TargetTransformer
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "config",
     [
@@ -35,7 +34,6 @@ def test_log_transform_inverts_predictions(config: TargetTransformConfig) -> Non
     np.testing.assert_allclose(adapter.predict(transformed_X), pipeline.predict(X))
 
 
-@pytest.mark.unit
 def test_log_transform_requires_positive_targets_and_inverts_predictions() -> None:
     X = pd.DataFrame({"value": [0.0, 1.0, 2.0, 3.0]})
     pipeline = build_model_pipeline(
@@ -51,14 +49,12 @@ def test_log_transform_requires_positive_targets_and_inverts_predictions() -> No
             pipeline.fit(X, [1.0, 1.0, 9.0, invalid])
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("value", [-1000.0, 1000.0])
 def test_log_inverse_rejects_underflow_and_overflow(value: float) -> None:
     with pytest.raises(ValueError, match="finite and strictly positive"):
         TargetTransformer("log").inverse_transform([[value]])
 
 
-@pytest.mark.unit
 def test_logit_boundaries_and_out_of_range_values() -> None:
     transformer = TargetTransformer("logit", lower=10, upper=20, epsilon=0.0001)
     values = np.array([[10.0], [15.0], [20.0]])
@@ -78,7 +74,6 @@ def test_logit_boundaries_and_out_of_range_values() -> None:
     assert np.all((pipeline.predict(X) >= 10) & (pipeline.predict(X) <= 20))
 
 
-@pytest.mark.unit
 def test_invalid_targets_and_classifier_are_rejected() -> None:
     X = pd.DataFrame({"x": [0.0, 1.0]})
     with pytest.raises(ValueError, match="nonnegative"):
@@ -95,7 +90,6 @@ def test_invalid_targets_and_classifier_are_rejected() -> None:
         )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "kwargs",
     [
@@ -112,7 +106,6 @@ def test_invalid_transform_config(kwargs: dict) -> None:
         TargetTransformConfig(**kwargs)
 
 
-@pytest.mark.unit
 def test_custom_transform_rejects_bad_output() -> None:
     transformer = TargetTransformer(
         "custom", forward="numpy:sum", inverse="numpy:expm1"

@@ -15,7 +15,6 @@ from tests.support.integration_cases import (
 __all__ = ["data_dir"]
 
 
-@pytest.mark.unit
 def test_multiclass_split_requires_all_classes(
     multiclass_use_case: UseCase,
     multiclass_data_factory: Callable[[int], pd.DataFrame],
@@ -29,7 +28,6 @@ def test_multiclass_split_requires_all_classes(
         )
 
 
-@pytest.mark.unit
 def test_group_split_rejects_missing_or_insufficient_groups(
     regression_use_case: UseCase,
     regression_data_factory: Callable[[int], pd.DataFrame],
@@ -49,7 +47,6 @@ def test_group_split_rejects_missing_or_insufficient_groups(
         splitting.create_data_splits(use_case, frame)
 
 
-@pytest.mark.unit
 def test_group_split_rejects_stratification() -> None:
     frame = pd.DataFrame({"subject_id": [1, 2], "target": [0, 1]})
     with pytest.raises(ValueError, match="does not support stratification"):
@@ -63,7 +60,6 @@ def test_group_split_rejects_stratification() -> None:
         )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "values",
     [
@@ -85,7 +81,6 @@ def test_invalid_fractions_do_not_write(
     assert not (data_dir / "splits").exists()
 
 
-@pytest.mark.unit
 def test_invalid_temporal_groups_and_classes_do_not_write(
     binary_use_case: UseCase, data_dir: Path
 ) -> None:
@@ -102,7 +97,6 @@ def test_invalid_temporal_groups_and_classes_do_not_write(
     assert not (data_dir / "splits").exists()
 
 
-@pytest.mark.unit
 def test_metadata_rejects_invalid_json_and_inconsistent_counts(
     random_use_case: UseCase, data_dir: Path
 ) -> None:
@@ -120,7 +114,6 @@ def test_metadata_rejects_invalid_json_and_inconsistent_counts(
         splitting.load_split_metadata(path)
 
 
-@pytest.mark.unit
 def test_temporal_metadata_rejects_overlapping_bounds(
     binary_use_case: UseCase, data_dir: Path
 ) -> None:

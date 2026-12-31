@@ -50,7 +50,6 @@ def write_temporal_metadata(directory: Path, name: str = "temporal") -> None:
     )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("registration_args", "expected_registration"),
     [
@@ -95,7 +94,6 @@ def test_training_cli_passes_run_time_options(
     assert training_job.call_args.kwargs["select_features"] is True
 
 
-@pytest.mark.unit
 @pytest.mark.usefixtures("isolated_cli_environment")
 def test_training_cli_requires_config(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit, match="2"):
@@ -104,7 +102,6 @@ def test_training_cli_requires_config(capsys: pytest.CaptureFixture[str]) -> Non
     assert "--config" in capsys.readouterr().err
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("options", "error", "message"),
     [
@@ -128,7 +125,6 @@ def test_run_training_job_rejects_invalid_run_time_options(
         )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("validation", "selection", "message"),
     [
@@ -164,7 +160,6 @@ def test_training_requires_valid_selection_and_shap_holdout(
         )
 
 
-@pytest.mark.unit
 def test_run_training_job_resolves_required_use_case_before_training(
     monkeypatch: pytest.MonkeyPatch,
     config_factory: Callable[..., TrainingConfig],
@@ -195,7 +190,6 @@ def test_run_training_job_resolves_required_use_case_before_training(
     registry_lookup.assert_called_once_with("alternate")
 
 
-@pytest.mark.unit
 def test_run_training_job_derives_experiment_from_use_case_and_split(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -275,7 +269,6 @@ def test_run_training_job_derives_experiment_from_use_case_and_split(
     assert log_positions == sorted(log_positions)
 
 
-@pytest.mark.unit
 def test_run_training_job_uses_run_time_options_and_writes_unregistered_manifest(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -380,7 +373,6 @@ def test_run_training_job_uses_run_time_options_and_writes_unregistered_manifest
     model_registry.assert_not_called()
 
 
-@pytest.mark.unit
 def test_run_training_job_logs_tuning_result_and_fits_final_model(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -486,7 +478,6 @@ def test_run_training_job_logs_tuning_result_and_fits_final_model(
     tracker.stage_manifest.assert_not_called()
 
 
-@pytest.mark.unit
 def test_tuning_excludes_threshold_validation(
     binary_use_case: UseCase,
     random_use_case: UseCase,
@@ -575,7 +566,6 @@ def test_tuning_excludes_threshold_validation(
     }
 
 
-@pytest.mark.unit
 def test_training_requires_split_metadata_before_experiment_setup(
     monkeypatch: pytest.MonkeyPatch,
     config_factory: Callable[..., TrainingConfig],
@@ -593,7 +583,6 @@ def test_training_requires_split_metadata_before_experiment_setup(
     setup.assert_not_called()
 
 
-@pytest.mark.unit
 def test_training_rejects_split_strategy_mismatch(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -617,7 +606,6 @@ def test_training_rejects_split_strategy_mismatch(
         )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("promote_model", [False, True])
 @pytest.mark.parametrize("champion_present", [False, True])
 def test_registration_uses_derived_name_and_only_promotion_aliases(
@@ -752,7 +740,6 @@ def test_registration_uses_derived_name_and_only_promotion_aliases(
     )
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "case_fixture", ["binary_use_case", "multiclass_use_case", "regression_use_case"]
 )
@@ -823,7 +810,6 @@ def test_training_compares_existing_champion_for_every_task(
     registry.set_alias.assert_not_called()
 
 
-@pytest.mark.unit
 def test_incompatible_champion_does_not_change_alias(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -869,7 +855,6 @@ def test_incompatible_champion_does_not_change_alias(
     registry.set_alias.assert_not_called()
 
 
-@pytest.mark.unit
 def test_failure_after_promotion_reports_registry_side_effects(
     binary_use_case: UseCase,
     monkeypatch: pytest.MonkeyPatch,

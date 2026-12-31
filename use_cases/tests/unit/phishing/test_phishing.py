@@ -3,8 +3,6 @@ from pydantic import ValidationError
 from use_cases.phishing import PhishingInputFeatures
 
 
-@pytest.mark.usecase
-@pytest.mark.unit
 def test_schema_rejects_missing_or_invalid_features() -> None:
     record = {name: 0 for name in PhishingInputFeatures.model_fields}
     record["letter_ratio_in_url"] = 0.5

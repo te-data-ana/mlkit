@@ -9,8 +9,6 @@ from use_cases.churn.features import ChurnFeatureBuilder
 from use_cases.churn.schema import ChurnInputFeatures
 
 
-@pytest.mark.usecase
-@pytest.mark.unit
 def test_churn_input_features_accepts_boundary_values() -> None:
     input_features = ChurnInputFeatures(
         age=115,
@@ -29,8 +27,6 @@ def test_churn_input_features_accepts_boundary_values() -> None:
     assert input_features.total_spend == 0.0
 
 
-@pytest.mark.usecase
-@pytest.mark.unit
 @pytest.mark.parametrize(
     "field,value",
     [
@@ -52,8 +48,6 @@ def test_churn_input_features_rejects_invalid_values(
         ChurnInputFeatures(**sample_churn_input_factory(**{field: value}))
 
 
-@pytest.mark.usecase
-@pytest.mark.unit
 def test_churn_f_builder_engineers_finite_features_without_modifying_input(
     sample_features_df: pd.DataFrame,
 ) -> None:
@@ -96,8 +90,6 @@ def test_churn_f_builder_engineers_finite_features_without_modifying_input(
     assert transformed_df["inactive_customer"].iloc[2] == 1
 
 
-@pytest.mark.usecase
-@pytest.mark.unit
 def test_churn_f_builder_returns_original_and_engineered_feature_names(
     sample_features_df: pd.DataFrame,
 ) -> None:

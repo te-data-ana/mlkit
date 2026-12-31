@@ -26,8 +26,6 @@ TABULAR_USE_CASES = (
 FORECAST_USE_CASES = ("b_demand", "energy", "power_cons", "traffic")
 
 
-@pytest.mark.usecase
-@pytest.mark.unit
 @pytest.mark.parametrize("use_case", TABULAR_USE_CASES)
 def test_shipped_training_configs_have_valid_settings(use_case: str) -> None:
     config_file = (
@@ -46,8 +44,6 @@ def test_shipped_training_configs_have_valid_settings(use_case: str) -> None:
     assert sum(config.promotion.metric_weights.values()) > 0
 
 
-@pytest.mark.usecase
-@pytest.mark.unit
 def test_all_shipped_presets_are_covered() -> None:
     pipeline = Path(__file__).resolve().parents[3] / "pipeline"
     assert {path.parent.name for path in pipeline.glob("*/params.yaml")} == set(
@@ -55,8 +51,6 @@ def test_all_shipped_presets_are_covered() -> None:
     )
 
 
-@pytest.mark.usecase
-@pytest.mark.unit
 @pytest.mark.parametrize(
     ("use_case", "specs"),
     [
