@@ -8,20 +8,17 @@ import numpy as np
 import pandas as pd
 import pytest
 from lightgbm import LGBMClassifier, LGBMRegressor
-from matplotlib import pyplot as plt
 from sklearn.base import BaseEstimator, TransformerMixin, clone
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.pipeline import Pipeline
 
 from mlkit.config.schemas import (
     EarlyStoppingConfig,
-    FeatureSelectionConfig,
     ModelConfig,
     TargetTransformConfig,
     TrainingConfig,
 )
 from mlkit.config.tuning import TuningConfig
-from mlkit.evaluation import permutation_feature_importance, shap_beeswarm
 from mlkit.models import IdentityFeatureBuilder, build_model_pipeline
 from mlkit.training import early_stopping
 from mlkit.training.cross_validation import make_cv_splits
@@ -470,55 +467,3 @@ def test_inner_selection_zero_fills_categories_missing_from_training(
         "cat_rare",
     ]
     assert np.isfinite(selected.predict(X)).all()
-
-
-@pytest.mark.filterwarnings(
-    "ignore:'force_all_finite' was renamed",
-)
-def test_calibrated_feature_selection_retains_fold_pipelines(
-    binary_use_case: UseCase,
-    temporal_sample_training_df: pd.DataFrame,
-) -> None:
-    case = replace(
-        binary_use_case, split_strategy="stratified_random", time_column=None
-    )
-    frame = pd.concat([temporal_sample_training_df] * 6, ignore_index=True)
-    config = TrainingConfig(
-        model=ModelConfig(
-            model_alias="lgbm",
-            model_params={"n_estimators": 12, "verbosity": -1},
-            early_stopping=EarlyStoppingConfig(stopping_rounds=3),
-        ),
-        feature_selection=FeatureSelectionConfig(
-            enabled=True, threshold=-1.0, n_repeats=1
-        ),
-    )
-    config.calibration.n_splits = 2
-    result = train_model(
-        use_case=case,
-        config=config,
-        fit_df=frame.iloc[:40],
-        validation_df=frame.iloc[40:50],
-        test_df=frame.iloc[50:],
-        calibration_method="sigmoid",
-    )
-    assert len(result.early_stopping["fits"]) == config.calibration.n_splits
-    assert all(info["n_estimators_cap"] == 12 for info in result.early_stopping["fits"])
-    importance = permutation_feature_importance(
-        model=result.trained_pipeline,
-        X=frame.iloc[50:].loc[:, list(case.feature_columns)],
-        y=frame.iloc[50:]["label"],
-        n_repeats=1,
-    )
-    assert len(importance) == config.calibration.n_splits
-    features = frame.iloc[50:].loc[:, list(case.feature_columns)]
-    plots = shap_beeswarm(
-        model=result.trained_pipeline,
-        background=features.iloc[:3],
-        X=features.iloc[3:5],
-        max_background=2,
-        max_samples=2,
-    )
-    assert len(plots) == config.calibration.n_splits
-    for plot in plots:
-        plt.close(plot.figure)

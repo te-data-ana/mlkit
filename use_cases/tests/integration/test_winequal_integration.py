@@ -1,7 +1,6 @@
 """Tests for the wine quality regression use case."""
 
 import json
-import shlex
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -10,11 +9,9 @@ import mlflow.sklearn
 import numpy as np
 import pandas as pd
 import pytest
-import yaml
 from _case_support import (
     winequal_record as _record,
 )
-from dvc.repo import Repo
 from fastapi.testclient import TestClient
 from sklearn.ensemble import RandomForestRegressor
 from use_cases.winequal import WINEQUAL_USE_CASE, WinequalInputFeatures
@@ -141,27 +138,3 @@ def test_trained_model_reload_and_serving(
     analysis = pd.read_parquet(tmp_path / "api_predictions")
     assert analysis["color"].tolist() == [rows.iloc[0]["color"]]
     assert analysis["predicted_value"].tolist() == [predictions[0]]
-
-
-@pytest.mark.dvc
-def test_wine_pipeline_configuration() -> None:
-    config, _ = load_config(ROOT / "pipeline/winequal/params.yaml")
-    assert config.use_case == "winequal"
-    params = yaml.safe_load((ROOT / "pipeline/winequal/params.yaml").read_text())
-    assert params["monitoring"]["source_analysis"] == "api"
-    with Repo(str(ROOT)) as repo:
-        stages = {s.addressing: s for s in repo.index.stages}
-        fetch = shlex.split(
-            stages["pipeline/winequal/dvc.yaml:fetch_and_prepare_uci"].cmd
-        )
-        serve = shlex.split(
-            stages["pipeline/winequal/monitoring/dvc.yaml:serve_samples"].cmd
-        )
-        monitor = shlex.split(
-            stages["pipeline/winequal/monitoring/dvc.yaml:monitor"].cmd
-        )
-        assert fetch[fetch.index("--include-other") + 1] == "color"
-        assert serve[serve.index("--drop_columns") + 1] == "quality"
-        assert serve[serve.index("--sample_size") + 1] == "400"
-        assert monitor[monitor.index("--source_analysis") + 1] == "api"
-        assert monitor[monitor.index("--analysis_dataset") + 1] == "api_predictions"

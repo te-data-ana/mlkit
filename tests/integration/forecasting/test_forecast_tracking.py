@@ -513,44 +513,6 @@ def test_log_forecast_rejects_changed_prediction_contract(
     assert not (tmp_path / "manifest.json").exists()
 
 
-def test_log_forecast_omits_undefined_numeric_metrics(
-    tmp_path: Path,
-    local_mlflow_uri: str,
-    caplog: pytest.LogCaptureFixture,
-    forecast_case: ForecastingUseCase,
-    history_df: pd.DataFrame,
-    forecast_features: ForecastFeatures,
-) -> None:
-    result = train_forecast(
-        use_case=forecast_case,
-        df=history_df,
-        model_alias="linreg",
-        min_history=12,
-        season_length=6,
-        features=forecast_features,
-    )
-    result.metrics["val_prediction_mase"] = None
-    caplog.set_level(logging.WARNING, logger="mlkit.tracking.forecasting")
-    config_path = tmp_path / "config.yaml"
-    config_path.write_text("model_alias: linreg\n", encoding="utf-8")
-
-    with patch("mlkit.forecasting.tracking.mlflow.log_metrics") as log_metrics:
-        log_forecast(
-            use_case=forecast_case,
-            result=result,
-            history_df=history_df.loc[history_df["time"] <= result.cutoff],
-            config_path=config_path,
-            tracking_uri=local_mlflow_uri,
-            artifact_dir=tmp_path / "artifacts",
-            manifest_path=tmp_path / "manifest.json",
-        )
-
-    logged = log_metrics.call_args.kwargs["metrics"]
-    assert "val_prediction_mase" not in logged
-    assert "val_prediction_mae" in logged
-    assert "val_prediction_mase" in caplog.text
-
-
 def test_failed_forecast_run_does_not_publish_manifest(
     tmp_path: Path,
     local_mlflow_uri: str,

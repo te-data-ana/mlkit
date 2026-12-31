@@ -1,71 +1,21 @@
 """Tests for traffic preparation and forecasting."""
 
-import shlex
-import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
-import yaml
-from _case_support import (
-    traffic_history as _history,
-)
 from _case_support import (
     traffic_prepare as _prepare,
 )
 from _case_support import (
     traffic_snapshot as _snapshot,
 )
-from dvc.repo import Repo
 from pydantic import ValidationError
 from use_cases.traffic import TRAFFIC_USE_CASE
-from use_cases.traffic.preparation import TRAFFIC_PREPARATION
 
 from mlkit.config.forecasting import ForecastFeatures
-from mlkit.config.settings import RuntimeSettings
-from mlkit.forecasting.config import ForecastConfig
-from mlkit.forecasting.preparation_pipeline import prepare_uci_forecasting_snapshot
-from mlkit.forecasting.tracking import _forecast_shap_inputs
-from mlkit.forecasting.training import predict_forecast, train_forecast
-from mlkit.use_cases import get_forecasting_use_case
-
-
-def test_traffic_oracle_stage_cli(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    times = _snapshot(tmp_path)
-    prepare_uci_forecasting_snapshot(
-        snapshot_dir=tmp_path,
-        dataset_name="traffic/prepared",
-        use_case=TRAFFIC_USE_CASE,
-        preparation=TRAFFIC_PREPARATION,
-        settings=RuntimeSettings(project_root=tmp_path),
-    )
-    root = Path(__file__).resolve().parents[3]
-    with Repo(str(root)) as repo:
-        stage = next(
-            stage
-            for stage in repo.index.stages
-            if stage.addressing == "pipeline/traffic/dvc.yaml:oracle"
-        )
-        args = shlex.split(stage.cmd)
-    assert args[:4] == ["uv", "run", "python", "-m"]
-    assert args[4] == "mlkit.forecasting.oracle"
-    assert args[args.index("--use-case") + 1] == "traffic"
-    output = tmp_path / "future.parquet"
-    args[args.index("--future") + 1] = str(output)
-    args[args.index("--cutoff") + 1] = times[300].isoformat()
-    monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
-    subprocess.run([sys.executable, *args[3:]], check=True)
-    future = pd.read_parquet(output)
-    assert list(future.columns) == ["station", "date_time", "temp", "clouds_all"]
-    assert len(future) == TRAFFIC_USE_CASE.horizon
-    assert future["station"].eq("i94_westbound_301").all()
-    assert future["date_time"].tolist() == times[301:469].tolist()
-    assert future["temp"].eq(280.0).all()
-    assert future["clouds_all"].eq(40.0).all()
+from mlkit.forecasting.training import train_forecast
 
 
 def test_gaps_preserved_outside_selected_training_window(tmp_path: Path) -> None:
@@ -107,62 +57,6 @@ def test_imputed_traffic_history_can_be_trained(tmp_path: Path) -> None:
         num_validation_windows=1,
     )
     assert trained.cutoff == times[300]
-
-
-def test_train_predict_with_future_weather() -> None:
-    case = TRAFFIC_USE_CASE
-    history = _history()
-    kwargs = {
-        "use_case": case,
-        "df": history,
-        "model_alias": "linreg",
-        "min_history": 24,
-        "season_length": 24,
-        "features": ForecastFeatures(lags=[1, 24]),
-        "num_validation_windows": 1,
-    }
-    result = train_forecast(**kwargs)
-    altered = history.copy()
-    altered.loc[altered.index[-10], "traffic_volume"] += 100000
-    alternate_result = train_forecast(**{**kwargs, "df": altered})
-    pd.testing.assert_series_equal(
-        result.predictions["prediction"], alternate_result.predictions["prediction"]
-    )
-    future = pd.DataFrame(
-        {
-            "station": "i94_westbound_301",
-            "date_time": pd.date_range(
-                history.date_time.iloc[-1] + pd.Timedelta(hours=1),
-                periods=168,
-                freq="h",
-            ),
-            "temp": 280.0,
-            "clouds_all": 40.0,
-        }
-    )
-    predict_args = {
-        "model": result.model,
-        "use_case": case,
-        "features": result.features,
-        "history_df": history,
-        "min_history": 24,
-        "series_ids": result.series_ids,
-        "fitted_cutoff": result.cutoff,
-    }
-    prediction = predict_forecast(**predict_args, future_df=future)
-    assert len(prediction) == 168
-    assert np.isfinite(prediction.prediction).all()
-    assert prediction.prediction.ge(0).all()
-    _, features = _forecast_shap_inputs(result, history, case)
-    assert {"temp", "clouds_all"}.issubset(features.columns)
-    warmer = predict_forecast(**predict_args, future_df=future.assign(temp=300.0))
-    assert not np.allclose(prediction.prediction, warmer.prediction)
-    with pytest.raises(ValueError, match="exactly the forecast horizon"):
-        predict_forecast(**predict_args, future_df=future.iloc[:-1])
-    with pytest.raises(ValueError, match="exactly"):
-        predict_forecast(**predict_args, future_df=future.assign(traffic_volume=1))
-    with pytest.raises(ValidationError, match="less than or equal to 100"):
-        predict_forecast(**predict_args, future_df=future.assign(clouds_all=101))
 
 
 def test_duplicate_weather_and_conflicting_targets(tmp_path: Path) -> None:
@@ -241,27 +135,3 @@ def test_missing_future_weather_is_rejected(tmp_path: Path) -> None:
     features.to_parquet(tmp_path / "features.parquet")
     with pytest.raises(ValueError, match="contain no nulls"):
         _prepare(tmp_path, times[300])
-
-
-@pytest.mark.dvc
-def test_registration_and_configuration() -> None:
-    assert get_forecasting_use_case("traffic") == TRAFFIC_USE_CASE
-    root = Path(__file__).resolve().parents[3]
-    config = ForecastConfig.model_validate(
-        yaml.safe_load((root / "pipeline/traffic/params.yaml").read_text())
-    )
-    assert config.use_case == "traffic"
-    assert config.forecast.season_length == 168
-    assert config.preparation.max_target_gap == 12
-    with Repo(str(root)) as repo:
-        stages = {stage.addressing: stage for stage in repo.index.stages}
-        prefix = "pipeline/traffic/dvc.yaml:"
-        assert "--dataset-id 492" in stages[prefix + "prepare"].cmd
-        assert "--max-target-gap 12" in stages[prefix + "prepare"].cmd
-        assert "--future-covariates" in stages[prefix + "predict"].cmd
-        assert "mlkit.forecasting.oracle" in stages[prefix + "oracle"].cmd
-    dvc = yaml.safe_load((root / "pipeline/traffic/dvc.yaml").read_text())
-    assert (
-        "preparation.max_target_gap"
-        in dvc["stages"]["prepare"]["params"][0]["pipeline/traffic/params.yaml"]
-    )

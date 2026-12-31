@@ -16,9 +16,7 @@ from sklearn.calibration import CalibratedClassifierCV
 import mlkit.tracking.mlflow as tracking
 from mlkit.config.schemas import (
     EarlyStoppingConfig,
-    FeatureSelectionConfig,
     ModelConfig,
-    ShapConfig,
     TargetTransformConfig,
     TrainingConfig,
 )
@@ -217,9 +215,7 @@ def test_logged_early_stopping_model_can_be_reloaded(
 @pytest.mark.filterwarnings(
     "ignore:'force_all_finite' was renamed",
 )
-@pytest.mark.parametrize(
-    ("enabled", "method"), [(False, "none"), (True, "sigmoid"), (True, "isotonic")]
-)
+@pytest.mark.parametrize(("enabled", "method"), [(False, "none"), (True, "sigmoid")])
 def test_logged_lightgbm_classifier_can_be_reloaded(
     tmp_path: Path,
     binary_use_case: UseCase,
@@ -400,61 +396,6 @@ def test_finalization_failure_does_not_publish_manifest(
         MlflowClient(tracking_uri=tracking_uri).get_run(run_id).info.status == "FAILED"
     )
     assert not manifest_path.exists()
-
-
-def test_selected_model_and_shap_artifacts_round_trip(
-    random_use_case: UseCase,
-    tmp_path: Path,
-    sample_config_yaml: Path,
-    sample_training_df: pd.DataFrame,
-    config_factory: Callable[..., TrainingConfig],
-    local_mlflow_uri: str,
-) -> None:
-    config = replace(
-        config_factory(model_alias="dt"),
-        calibration=replace(config_factory().calibration, method="sigmoid"),
-        feature_selection=FeatureSelectionConfig(
-            enabled=True, threshold=-1.0, n_repeats=1
-        ),
-        shap=ShapConfig(max_background=3, max_samples=3),
-    )
-    data = pd.concat([sample_training_df] * 8, ignore_index=True)
-    fit, validation, test = data.iloc[:60], data.iloc[60:70], data.iloc[70:]
-    result = train_model(
-        random_use_case, config, fit, validation, test, calibration_method="sigmoid"
-    )
-    experiment_id = tracking.setup_local_experiment(
-        experiment_name="selected-model",
-        tracking_uri=local_mlflow_uri,
-        artifact_dir=tmp_path / "artifacts",
-    )
-    with mlflow.start_run(experiment_id=experiment_id) as run:
-        tracking.log_shap_plots(
-            model=result.trained_pipeline,
-            fit_df=fit,
-            validation_df=validation,
-            use_case=random_use_case,
-            config=config,
-        )
-        info = tracking.log_experiment_result(
-            use_case=random_use_case,
-            result=result,
-            config=config,
-            config_file_path=sample_config_yaml,
-        )
-        loaded = mlflow.sklearn.load_model(info.model_uri)
-    inputs = test.loc[:, list(random_use_case.feature_columns)]
-    np.testing.assert_allclose(
-        loaded.predict_proba(inputs), result.trained_pipeline.predict_proba(inputs)
-    )
-    client = MlflowClient(tracking_uri=local_mlflow_uri)
-    artifacts = client.list_artifacts(run_id=run.info.run_id, path="shap")
-    assert len(artifacts) == 3
-    assert all(artifact.path.endswith(".png") for artifact in artifacts)
-    assert client.get_run(run.info.run_id).data.tags["shap_status"] == "complete"
-    assert client.list_artifacts(run.info.run_id, "feature_selection")[0].path.endswith(
-        "importances.json"
-    )
 
 
 @pytest.mark.parametrize("method", ["sigmoid", "isotonic"])

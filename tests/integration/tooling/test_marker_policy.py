@@ -140,7 +140,7 @@ def test_each_level_can_be_selected_independently(
             pass
 
         @pytest.mark.integration
-        @pytest.mark.dvc
+        @pytest.mark.slow
         def test_integration():
             pass
 

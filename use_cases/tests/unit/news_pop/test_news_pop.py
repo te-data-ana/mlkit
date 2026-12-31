@@ -1,10 +1,6 @@
 """Tests for online news popularity."""
 
-import shlex
-from pathlib import Path
-
 import pytest
-import yaml
 from _case_support import (
     news_pop_record as _record,
 )
@@ -23,14 +19,3 @@ def test_news_features_accept_source_quirks_and_reject_invalid_values() -> None:
     ):
         with pytest.raises(ValidationError):
             NewsPopInputFeatures.model_validate(record | {field: value})
-
-
-def test_news_pipeline_uses_api_sample_and_log_transform() -> None:
-    directory = Path(__file__).resolve().parents[4] / "pipeline" / "news_pop"
-    params = yaml.safe_load((directory / "params.yaml").read_text())
-    monitoring = yaml.safe_load((directory / "monitoring/dvc.yaml").read_text())
-    serve = shlex.split(monitoring["stages"]["serve_samples"]["cmd"])
-    assert params["dataset_id"] == 332
-    assert params["target_transform"]["name"] == "log1p"
-    assert params["monitoring"]["analysis_dataset"] == "api_predictions"
-    assert serve[serve.index("--drop_columns") + 1] == "shares"

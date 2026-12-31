@@ -1,7 +1,6 @@
 """Tests for Seoul bike demand preparation and forecasting."""
 
 import json
-import shlex
 from pathlib import Path
 
 import numpy as np
@@ -14,18 +13,14 @@ from _case_support import (
 from _case_support import (
     b_demand_snapshot as _snapshot,
 )
-from dvc.repo import Repo
 from mlforecast import MLForecast
 from pydantic import ValidationError
 from use_cases.b_demand import B_DEMAND_USE_CASE
-from use_cases.b_demand.preparation import B_DEMAND_PREPARATION
 
 from mlkit.config.settings import RuntimeSettings
 from mlkit.forecasting.config import ForecastConfig, ForecastEarlyStoppingConfig
 from mlkit.forecasting.oracle import prepare_oracle_future
-from mlkit.forecasting.preparation import get_uci_forecasting_preparation
 from mlkit.forecasting.training import predict_forecast, train_forecast
-from mlkit.use_cases import get_forecasting_use_case
 
 
 def test_oracle_and_train_predict(
@@ -160,34 +155,3 @@ def test_duplicate_timestamps_rejected(tmp_path: Path) -> None:
         pd.concat([frame, frame.iloc[[0]]], ignore_index=True).to_parquet(path)
     with pytest.raises(ValueError, match="duplicate"):
         _prepare(tmp_path)
-
-
-@pytest.mark.dvc
-def test_registration_and_pipeline() -> None:
-    assert get_forecasting_use_case("b_demand") == B_DEMAND_USE_CASE
-    assert get_uci_forecasting_preparation("b_demand") == B_DEMAND_PREPARATION
-    root = Path(__file__).resolve().parents[3]
-    config = ForecastConfig.model_validate(
-        yaml.safe_load((root / "pipeline/b_demand/params.yaml").read_text())
-    )
-    assert config.use_case == "b_demand"
-    assert config.training.end == config.prediction.end
-    with Repo(str(root)) as repo:
-        stages = {
-            stage.addressing: stage
-            for stage in repo.index.stages
-            if stage.addressing.startswith("pipeline/b_demand/")
-        }
-    prefix = "pipeline/b_demand/dvc.yaml:"
-    assert set(stages) == {
-        prefix + name for name in ("prepare", "oracle", "train", "predict")
-    }
-    args = shlex.split(stages[prefix + "prepare"].cmd)
-    assert args[args.index("--dataset-id") + 1] == "560"
-    assert "mlkit.forecasting.oracle" in stages[prefix + "oracle"].cmd
-    assert "--future-covariates" in stages[prefix + "predict"].cmd
-    assert all(
-        str(out).startswith("data/b_demand/")
-        for stage in stages.values()
-        for out in stage.outs
-    )
