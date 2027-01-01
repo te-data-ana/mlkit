@@ -10,9 +10,7 @@ from sklearn.linear_model import LogisticRegression
 
 from mlkit.models import IdentityFeatureBuilder, build_model_pipeline
 from mlkit.training import build_selected_pipeline, select_influential_features
-from tests.support.integration_cases import (
-    features_importance as importance,
-)
+from tests.support.feature_importance import features_importance as importance
 
 
 def test_select_features_exclusive_threshold_and_refit() -> None:

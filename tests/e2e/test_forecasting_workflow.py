@@ -16,7 +16,7 @@ from mlkit.forecasting.jobs.training import train_forecasting_job
 from mlkit.forecasting.model_loader import load_forecast_model
 from mlkit.tracking.manifest import ForecastingManifest
 from mlkit.use_cases import ForecastingUseCase, register_forecasting_use_case
-from tests.support import forecast_history
+from tests.support.forecasting import forecast_history
 
 
 class Weather(BaseModel):

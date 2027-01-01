@@ -11,10 +11,10 @@ from mlkit.data import uci
 from mlkit.data.uci import fetch_uci_snapshot, prepare_uci_snapshot
 from mlkit.models import IdentityFeatureBuilder
 from mlkit.use_cases import ForecastingUseCase, UseCase
-from tests.support.integration_cases import (
+from tests.support.data import write_snapshot as _write_snapshot
+from tests.support.forecasting import (
     forecast_preparation as _forecast_preparation,
 )
-from tests.support.integration_cases import write_snapshot as _write_snapshot
 
 
 def test_prepare_uci_forecast_rejects_empty_format(

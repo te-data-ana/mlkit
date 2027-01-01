@@ -7,10 +7,10 @@ from pydantic import create_model
 from mlkit.models import IdentityFeatureBuilder
 from mlkit.use_cases import ClassTargetValues, ContinuousTargetValues, UseCase
 from mlkit.use_cases.registry import get_use_case
-from tests.support.integration_cases import (
+from tests.support.cases import (
     USE_CASE_REUSE_ALTERNATE_USE_CASE as ALTERNATE_USE_CASE,
 )
-from tests.support.integration_cases import (
+from tests.support.cases import (
     use_case_reuse_alternate_df as _alternate_df,
 )
 

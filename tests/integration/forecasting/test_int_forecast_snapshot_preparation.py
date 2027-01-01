@@ -15,16 +15,16 @@ from mlkit.forecasting.preparation_pipeline import (
     prepare_uci_forecasting_snapshot,
 )
 from mlkit.use_cases import ForecastingUseCase
-from tests.support.integration_cases import (
+from tests.support.forecasting import (
     forecast_preparation as _forecast_preparation,
 )
-from tests.support.integration_cases import (
+from tests.support.forecasting import (
     forecast_preparation_case as _case,
 )
-from tests.support.integration_cases import (
+from tests.support.forecasting import (
     forecast_preparation_encoded_spec as _encoded_spec,
 )
-from tests.support.integration_cases import (
+from tests.support.forecasting import (
     forecast_preparation_spec as _spec,
 )
 

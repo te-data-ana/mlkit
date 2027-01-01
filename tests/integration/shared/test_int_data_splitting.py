@@ -10,17 +10,8 @@ from pydantic import ValidationError
 
 from mlkit.data import splitting, storage
 from mlkit.use_cases import UseCase
-from tests.support.integration_cases import (
-    SPLITTING_NAMES as NAMES,
-)
-from tests.support.integration_cases import (
-    splitting_data_dir as data_dir,
-)
-from tests.support.integration_cases import (
-    splitting_parts as _parts,
-)
-
-__all__ = ["data_dir"]
+from tests.support.splitting import SPLITTING_NAMES as NAMES
+from tests.support.splitting import splitting_parts as _parts
 
 
 def test_group_split_preserves_subjects_and_is_independent_of_row_order(

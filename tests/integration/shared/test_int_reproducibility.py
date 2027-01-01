@@ -17,8 +17,9 @@ from mlkit.forecasting.training import predict_forecast, train_forecast
 from mlkit.training.model_training import train_model
 from mlkit.training.tuning import optimize_hyperparameters
 from mlkit.use_cases import ContinuousTargetValues, ForecastingUseCase, UseCase
-from tests.sample_cases import RegressionFeatures
-from tests.support import forecast_history, regression_frame
+from tests.support.data import regression_frame
+from tests.support.forecasting import forecast_history
+from tests.support.schemas import RegressionFeatures
 
 
 def _tabular_result() -> dict[str, Any]:

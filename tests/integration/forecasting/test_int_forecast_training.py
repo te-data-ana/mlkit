@@ -19,7 +19,7 @@ from mlkit.forecasting.model import create_forecast_model
 from mlkit.forecasting.training import predict_forecast, train_forecast
 from mlkit.use_cases import ForecastingUseCase
 from mlkit.use_cases.forecasting import ForecastTargetType
-from tests.support.integration_cases import (
+from tests.support.forecasting import (
     ForecastingTemperatureFeatures as TemperatureFeatures,
 )
 

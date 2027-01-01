@@ -12,6 +12,8 @@ repos:
       # ensure tests follow naming convention test_.*\.py
       - id: name-tests-test
         args: [--pytest-test-first]
+        # These are support modules, not pytest test modules.
+        exclude: '^tests/support/.*\.py$'
 
   - repo: https://github.com/kynan/nbstripout
     # nbstripout version

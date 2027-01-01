@@ -10,7 +10,7 @@ from mlkit import cli
 from mlkit.data.uci import prepare_uci_snapshot
 from mlkit.models import IdentityFeatureBuilder
 from mlkit.use_cases import UseCase
-from tests.support.integration_cases import write_snapshot as _write_snapshot
+from tests.support.data import write_snapshot as _write_snapshot
 
 
 @pytest.mark.usefixtures("isolated_cli_environment")

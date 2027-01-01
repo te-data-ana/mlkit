@@ -6,14 +6,6 @@ import pytest
 
 from mlkit.forecasting import oracle as forecast_oracle
 from mlkit.use_cases import ForecastingUseCase
-from tests.support.integration_cases import (
-    forecast_oracle_oracle_case as oracle_case,
-)
-from tests.support.integration_cases import (
-    forecast_oracle_oracle_history as oracle_history,
-)
-
-__all__ = ["oracle_case", "oracle_history"]
 
 
 @pytest.mark.parametrize(

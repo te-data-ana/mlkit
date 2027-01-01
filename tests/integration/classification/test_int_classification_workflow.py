@@ -18,10 +18,10 @@ from mlkit.serving.model_loader import LoadedModel, ModelMetadata
 from mlkit.serving.predictor import Predictor
 from mlkit.training import train_model
 from mlkit.use_cases import UseCase
-from tests.support.integration_cases import (
+from tests.support.cases import (
     USE_CASE_REUSE_ALTERNATE_USE_CASE as ALTERNATE_USE_CASE,
 )
-from tests.support.integration_cases import (
+from tests.support.cases import (
     use_case_reuse_alternate_df as _alternate_df,
 )
 

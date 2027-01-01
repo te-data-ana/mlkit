@@ -11,14 +11,6 @@ from mlkit.config.settings import RuntimeSettings
 from mlkit.data.storage import write_parquet_dataset
 from mlkit.forecasting import oracle as forecast_oracle
 from mlkit.use_cases import ForecastingUseCase
-from tests.support.integration_cases import (
-    forecast_oracle_oracle_case as oracle_case,
-)
-from tests.support.integration_cases import (
-    forecast_oracle_oracle_history as oracle_history,
-)
-
-__all__ = ["oracle_case", "oracle_history"]
 
 
 def test_oracle_writes_complete_feature_only_horizon(

@@ -5,7 +5,7 @@ from sklearn.svm import SVC, LinearSVC
 
 from mlkit.training.cross_validation import make_temporal_cv_splits
 from mlkit.training.model_training import fit_estimator
-from tests.support.integration_cases import SIGNAL_USE_CASE
+from tests.support.cases import SIGNAL_USE_CASE
 
 
 def test_temporal_cv_folds_only_use_historical_observations() -> None:

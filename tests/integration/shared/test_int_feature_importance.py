@@ -17,7 +17,7 @@ from mlkit.evaluation.feature_importance import (
     shap_beeswarm_regressor,
 )
 from mlkit.models import IdentityFeatureBuilder, build_model_pipeline
-from tests.sample_cases import SampleFeatureBuilder
+from tests.support.schemas import SampleFeatureBuilder
 
 
 @pytest.fixture

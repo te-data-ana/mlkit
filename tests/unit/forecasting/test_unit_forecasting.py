@@ -18,7 +18,7 @@ from mlkit.forecasting.features import add_fourier_features
 from mlkit.forecasting.model import create_forecast_model
 from mlkit.forecasting.training import train_forecast
 from mlkit.use_cases import ForecastingUseCase
-from tests.support.integration_cases import (
+from tests.support.forecasting import (
     ForecastingTemperatureFeatures as TemperatureFeatures,
 )
 

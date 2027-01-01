@@ -13,13 +13,13 @@ from mlkit.forecasting.preparation_pipeline import (
     _audit,
     prepare_forecast_frame,
 )
-from tests.support.integration_cases import (
+from tests.support.forecasting import (
     forecast_preparation_case as _case,
 )
-from tests.support.integration_cases import (
+from tests.support.forecasting import (
     forecast_preparation_encoded_spec as _encoded_spec,
 )
-from tests.support.integration_cases import (
+from tests.support.forecasting import (
     forecast_preparation_spec as _spec,
 )
 

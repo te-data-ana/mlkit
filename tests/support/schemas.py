@@ -1,4 +1,4 @@
-"""Synthetic feature schema and transformer shared by core tests."""
+"""Synthetic schemas and transformers shared by core tests."""
 
 from typing import Literal, Self
 

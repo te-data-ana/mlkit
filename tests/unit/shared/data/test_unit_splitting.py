@@ -8,11 +8,6 @@ import pytest
 
 from mlkit.data import splitting
 from mlkit.use_cases import UseCase
-from tests.support.integration_cases import (
-    splitting_data_dir as data_dir,
-)
-
-__all__ = ["data_dir"]
 
 
 def test_multiclass_split_requires_all_classes(
