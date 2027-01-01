@@ -23,7 +23,7 @@ from sklearn.base import BaseEstimator
 
 from mlkit.config.schemas import TrainingConfig
 from mlkit.config.settings import RuntimeSettings
-from mlkit.evaluation import shap_beeswarm
+from mlkit.evaluation.feature_importance import shap_beeswarm
 from mlkit.models.catalog import MODEL_CATALOG
 from mlkit.tracking.manifest import (
     # LoggedModelReference,

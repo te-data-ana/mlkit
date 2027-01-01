@@ -74,8 +74,8 @@ def registered_model(
     synthetic_use_case_registry: None,
 ) -> RegisteredModel:
     """Train and promote a model using real cohorts and a local registry."""
-    from mlkit import train
     from mlkit.data import splitting, storage
+    from mlkit.training import jobs as train
 
     settings = RuntimeSettings(
         project_root=tmp_path,

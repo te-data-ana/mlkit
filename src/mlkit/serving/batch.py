@@ -4,7 +4,8 @@ import pandas as pd
 
 from mlkit.config import ServingSettings
 from mlkit.data import validate_data
-from mlkit.serving import Predictor, load_model
+from mlkit.serving.model_loader import load_model
+from mlkit.serving.predictor import Predictor
 from mlkit.tracking import TrainingManifest
 from mlkit.use_cases.base import UseCase
 

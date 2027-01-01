@@ -14,11 +14,11 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 
-from mlkit._evaluation import (
+from mlkit.classification.probabilities import validate_and_align_probabilities
+from mlkit.common.metric_types import (
     NonNegativeRoundedFloat,
     NonNegativeRoundedFloat2,
 )
-from mlkit.classification.probabilities import validate_and_align_probabilities
 
 
 class ModelEvaluation(BaseModel):

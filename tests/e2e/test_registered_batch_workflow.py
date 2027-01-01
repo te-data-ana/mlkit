@@ -4,7 +4,8 @@ import pandas as pd
 import pytest
 from sklearn.pipeline import Pipeline
 
-from mlkit import batch_predict, data
+from mlkit import data
+from mlkit.serving import batch as batch_predict
 from mlkit.tracking.registry import ModelRegistry
 from mlkit.training import TrainingResult
 from mlkit.use_cases import UseCase

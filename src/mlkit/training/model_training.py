@@ -11,16 +11,19 @@ from sklearn.base import BaseEstimator
 from sklearn.calibration import CalibratedClassifierCV
 from threadpoolctl import threadpool_limits
 
-from mlkit._evaluation import Timer
 from mlkit.classification.calibration import (
     fit_calibrated_classifier,
     reliability_diagram,
 )
 from mlkit.classification.probabilities import validate_and_align_probabilities
 from mlkit.classification.threshold import select_f1_threshold
+from mlkit.common.timing import Timer
 from mlkit.config.schemas import TrainingConfig
-from mlkit.evaluation import evaluate_model, permutation_feature_importance
-from mlkit.evaluation.feature_importance import FeatureImportance
+from mlkit.evaluation.feature_importance import (
+    FeatureImportance,
+    permutation_feature_importance,
+)
+from mlkit.evaluation.metrics import evaluate_model
 from mlkit.models import (
     MODEL_CATALOG,
     build_model_pipeline,

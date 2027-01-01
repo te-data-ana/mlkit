@@ -17,7 +17,7 @@ from mlflow.models import ModelSignature, infer_signature
 from sklearn.base import BaseEstimator
 from utilsforecast.plotting import plot_series
 
-from mlkit.evaluation import BeeswarmPlot, shap_beeswarm_regressor
+from mlkit.evaluation.feature_importance import BeeswarmPlot, shap_beeswarm_regressor
 from mlkit.forecasting.features import add_fourier_features
 from mlkit.forecasting.model_card import (
     ForecastModelCardContext,

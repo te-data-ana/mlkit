@@ -12,7 +12,6 @@ from sklearn.metrics import average_precision_score, mean_absolute_error, roc_au
 from sklearn.pipeline import Pipeline
 from threadpoolctl import threadpool_limits
 
-from mlkit import _optuna
 from mlkit.classification.probabilities import validate_and_align_probabilities
 from mlkit.config.schemas import TrainingConfig
 from mlkit.models import (
@@ -23,6 +22,7 @@ from mlkit.models import (
 from mlkit.training.cross_validation import make_cv_splits
 from mlkit.training.early_stopping import stopping_metadata, with_early_stopping
 from mlkit.training.features import select_feature_columns
+from mlkit.tuning.optuna import suggest_parameters
 from mlkit.use_cases import UseCase
 
 logger = logging.getLogger(__name__)
@@ -188,7 +188,7 @@ def optimize_hyperparameters(
     score_fold = scoring_options[use_case.task]
 
     def objective(trial: optuna.Trial) -> float:
-        trial_params = _optuna.suggest_parameters(trial, search_space)
+        trial_params = suggest_parameters(trial, search_space)
         fold_scores: list[float] = []
         best_iterations: list[int] = []
         for train_indices, validation_indices in folds:

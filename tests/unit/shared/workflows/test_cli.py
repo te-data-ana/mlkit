@@ -31,7 +31,7 @@ def test_project_package_import_does_not_load_cli() -> None:
 def test_cli_dispatches_train_command(monkeypatch) -> None:
 
     observed: dict[str, object] = {}
-    train_module = importlib.import_module("mlkit.train")
+    train_module = importlib.import_module("mlkit.training.jobs")
 
     def fake_run_training_job(**kwargs: object) -> SimpleNamespace:
         observed["kwargs"] = kwargs
@@ -584,7 +584,7 @@ def test_non_serving_command_does_not_read_serving_settings(
 ) -> None:
 
     monkeypatch.setenv("MODEL_VERSION", "not-a-version")
-    train_module = importlib.import_module("mlkit.train")
+    train_module = importlib.import_module("mlkit.training.jobs")
     monkeypatch.setattr(
         train_module,
         "run_training_job",

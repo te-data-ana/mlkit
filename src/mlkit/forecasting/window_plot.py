@@ -1,4 +1,4 @@
-"""Visualize prospective rolling-validation windows without fitting a model."""
+"""Plot prospective forecast-validation windows without fitting a model."""
 
 from dataclasses import dataclass
 from pathlib import Path

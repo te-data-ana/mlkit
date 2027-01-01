@@ -7,9 +7,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from mlkit import batch_predict, cli
+from mlkit import cli
 from mlkit.data import storage
 from mlkit.monitoring.core import build_monitoring_report
+from mlkit.serving import batch as batch_predict
 from mlkit.serving.model_loader import LoadedModel, ModelMetadata
 from mlkit.serving.predictor import Predictor
 from mlkit.tracking.manifest import TrainingManifest

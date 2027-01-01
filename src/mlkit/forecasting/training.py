@@ -13,7 +13,7 @@ from mlforecast import MLForecast
 from pandas.tseries.frequencies import to_offset
 from threadpoolctl import threadpool_limits
 
-from mlkit._evaluation import Timer
+from mlkit.common.timing import Timer
 from mlkit.config.forecasting import ForecastFeatures
 from mlkit.config.seeds import resolve_seed
 from mlkit.config.tuning import TuningConfig

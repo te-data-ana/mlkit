@@ -8,12 +8,12 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from mlkit import batch_predict
 from mlkit.config import RuntimeSettings
 from mlkit.config.schemas import TrainingConfig
 from mlkit.data.splitting import create_data_splits
 from mlkit.monitoring import core
 from mlkit.serving import api
+from mlkit.serving import batch as batch_predict
 from mlkit.serving.model_loader import LoadedModel, ModelMetadata
 from mlkit.serving.predictor import Predictor
 from mlkit.training import train_model

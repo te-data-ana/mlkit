@@ -12,7 +12,7 @@ import pytest
 from pydantic import BaseModel
 
 from mlkit.data import splitting, storage
-from mlkit.evaluation import FeatureImportance
+from mlkit.evaluation.feature_importance import FeatureImportance
 from mlkit.forecasting.preparation import UCIForecastingPreparation
 from mlkit.models import IdentityFeatureBuilder
 from mlkit.use_cases import ForecastingUseCase, UseCase

@@ -5,7 +5,7 @@ from numpy.typing import ArrayLike
 from pydantic import BaseModel
 from sklearn.metrics import mean_absolute_error, r2_score, root_mean_squared_error
 
-from mlkit._evaluation import NonNegativeRoundedFloat2, RoundedFloat
+from mlkit.common.metric_types import NonNegativeRoundedFloat2, RoundedFloat
 
 
 class RegressionEvaluation(BaseModel):

@@ -3,7 +3,8 @@ import sys
 
 import pytest
 
-from mlkit import _evaluation
+from mlkit.common import timing
+from mlkit.common.timing import Timer
 
 
 def test_task_metrics_are_usable_without_loading_tabular_workflows() -> None:
@@ -26,9 +27,9 @@ def test_task_metrics_are_usable_without_loading_tabular_workflows() -> None:
 def test_timer_records_elapsed_duration(monkeypatch: pytest.MonkeyPatch) -> None:
     # Freeze the clock so the context manager's measured duration is deterministic.
     clock = iter([10.0, 10.25])
-    monkeypatch.setattr(_evaluation, "perf_counter", lambda: next(clock))
+    monkeypatch.setattr(timing, "perf_counter", lambda: next(clock))
 
-    with _evaluation.Timer() as timer:
+    with Timer() as timer:
         pass
 
     assert timer.duration == pytest.approx(0.25)

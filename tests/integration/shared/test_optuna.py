@@ -8,7 +8,6 @@ import pandas as pd
 import pytest
 from sklearn.dummy import DummyRegressor
 
-from mlkit._optuna import suggest_parameters
 from mlkit.config.schemas import (
     ModelConfig,
     TargetTransformConfig,
@@ -20,6 +19,7 @@ from mlkit.training import tuning
 from mlkit.training.tuning import (
     optimize_hyperparameters,
 )
+from mlkit.tuning.optuna import suggest_parameters
 from mlkit.use_cases import UseCase
 
 

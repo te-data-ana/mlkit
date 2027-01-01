@@ -20,8 +20,8 @@ def test_job_imports_keep_forecast_training_out_of_tabular_and_batch_jobs() -> N
             "-c",
             (
                 "import sys\n"
-                "import mlkit.batch_predict\n"
-                "import mlkit.train\n"
+                "import mlkit.serving.batch\n"
+                "import mlkit.training.jobs\n"
                 "assert 'mlkit.forecasting.jobs.batch' not in sys.modules\n"
                 "assert 'mlkit.forecasting.model_loader' not in sys.modules\n"
                 "import mlkit.forecasting.jobs.batch\n"

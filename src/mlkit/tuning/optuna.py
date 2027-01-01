@@ -1,4 +1,4 @@
-"""Parameter sampling shared by tabular and forecasting studies."""
+"""Parameter sampling helpers for Optuna studies."""
 
 from typing import Any
 

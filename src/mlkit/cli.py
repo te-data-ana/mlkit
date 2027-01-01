@@ -737,7 +737,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         return
 
     if args.command == "forecast-plot-windows":
-        from .forecast_windows import (
+        from .forecasting.window_plot import (
             format_window_report,
             plot_forecast_windows_job,
             show_validation_windows,
@@ -882,7 +882,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         return
 
     if args.command == "train":
-        from .train import run_training_job
+        from .training.jobs import run_training_job
 
         result = run_training_job(
             config_file=args.config,
@@ -925,7 +925,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         if (args.model_name is None) != (args.model_version is None):
             parser.error("--model_name and --model_version must be provided together.")
 
-        from .batch_predict import run_batch_prediction
+        from .serving.batch import run_batch_prediction
         from .use_cases import get_use_case
 
         use_case = get_use_case(args.use_case)

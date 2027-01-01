@@ -4,7 +4,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 from pydantic import BaseModel
 
-from mlkit._evaluation import (
+from mlkit.common.metric_types import (
     NonNegativeRoundedFloat,
     NonNegativeRoundedFloat2,
     RoundedFloat,

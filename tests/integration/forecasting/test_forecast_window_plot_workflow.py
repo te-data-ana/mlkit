@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 import yaml
 
-import mlkit.forecast_windows as windows
+import mlkit.forecasting.window_plot as windows
 from mlkit import cli
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data.storage import write_parquet_dataset

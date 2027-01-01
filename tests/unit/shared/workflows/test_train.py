@@ -9,11 +9,12 @@ from unittest.mock import MagicMock
 import pandas as pd
 import pytest
 
-from mlkit import cli, train
+from mlkit import cli
 from mlkit.config.schemas import TrainingConfig, TrainingSeedOverrides
 from mlkit.config.tuning import TuningConfig
 from mlkit.data.splitting import create_data_splits, load_split_metadata
 from mlkit.training import TuningResult
+from mlkit.training import jobs as train
 from mlkit.use_cases import UseCase
 
 pytestmark = pytest.mark.usefixtures("synthetic_use_case_registry")

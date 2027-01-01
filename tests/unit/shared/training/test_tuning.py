@@ -8,7 +8,6 @@ import optuna
 import pandas as pd
 import pytest
 
-from mlkit._optuna import suggest_parameters
 from mlkit.config.schemas import (
     TrainingConfig,
 )
@@ -19,6 +18,7 @@ from mlkit.training.tuning import (
     _align_decision_scores,
     optimize_hyperparameters,
 )
+from mlkit.tuning.optuna import suggest_parameters
 from mlkit.use_cases import UseCase
 
 

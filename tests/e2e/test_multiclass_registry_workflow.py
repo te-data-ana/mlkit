@@ -6,12 +6,12 @@ import pytest
 import yaml
 from mlflow import MlflowClient
 
-from mlkit import train
 from mlkit.config import RuntimeSettings
 from mlkit.data.splitting import create_data_splits
 from mlkit.serving.model_loader import LoadedModel, ModelMetadata, load_model
 from mlkit.serving.predictor import Predictor
 from mlkit.tracking import TrainingManifest
+from mlkit.training import jobs as train
 from mlkit.use_cases import UseCase
 
 pytestmark = pytest.mark.usefixtures("synthetic_use_case_registry")

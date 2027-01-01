@@ -37,7 +37,7 @@ The configuration `pipeline/<use_case>/params.yaml` determines the use cases
 
 Explicit CLI options override the file; omitted options leave it unchanged.
 For available options, run `uv run mlkit train --help`. Python callers can use
-`mlkit.train.run_training_job` and `RuntimeSettings`.
+`mlkit.training.jobs.run_training_job` and `RuntimeSettings`.
 
 The checked-in pipeline presets enable tuning and model registration; feature
 selection varies by use case. These are configuration choices, not universal library

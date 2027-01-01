@@ -18,13 +18,13 @@ from sklearn.base import BaseEstimator
 from threadpoolctl import threadpool_limits
 from utilsforecast.processing import backtest_splits
 
-from mlkit._optuna import suggest_parameters
 from mlkit.config.forecasting import ForecastFeatures
 from mlkit.config.seeds import resolve_seed
 from mlkit.config.tuning import TuningConfig
 from mlkit.forecasting.config import ForecastEarlyStoppingConfig
 from mlkit.models.catalog import MODEL_CATALOG
 from mlkit.models.factory import create_model
+from mlkit.tuning.optuna import suggest_parameters
 from mlkit.use_cases.forecasting import ForecastingUseCase
 
 logger = logging.getLogger("mlkit.training.forecast_tuning")

@@ -1,7 +1,7 @@
 import matplotlib.pyplot as plt
 import pytest
 
-import mlkit.forecast_windows as windows
+import mlkit.forecasting.window_plot as windows
 
 
 def test_show_requires_interactive_backend(monkeypatch: pytest.MonkeyPatch) -> None:

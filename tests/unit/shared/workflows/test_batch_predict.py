@@ -7,8 +7,9 @@ from unittest.mock import ANY, Mock
 import pandas as pd
 import pytest
 
-from mlkit import batch_predict, cli, data
+from mlkit import cli, data
 from mlkit.data import storage
+from mlkit.serving import batch as batch_predict
 from mlkit.tracking.manifest import TrainingManifest
 from mlkit.use_cases import ClassTargetValues, UseCase
 

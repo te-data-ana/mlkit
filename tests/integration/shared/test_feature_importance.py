@@ -9,12 +9,13 @@ from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.svm import LinearSVC
 from sklearn.tree import DecisionTreeClassifier
 
-from mlkit.evaluation import (
+from mlkit.evaluation.feature_importance import (
+    _folds,
+    _transformed,
     permutation_feature_importance,
     shap_beeswarm,
     shap_beeswarm_regressor,
 )
-from mlkit.evaluation.feature_importance import _folds, _transformed
 from mlkit.models import IdentityFeatureBuilder, build_model_pipeline
 from tests.sample_cases import SampleFeatureBuilder
 
