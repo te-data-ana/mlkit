@@ -10,9 +10,10 @@ from sklearn.base import BaseEstimator
 
 from mlkit.config.schemas import TrainingConfig, TrainingSeedOverrides
 from mlkit.config.tuning import TuningConfig
-from mlkit.training import model_training, tuning
+from mlkit.training import model_training
 from mlkit.training.model_training import train_model
-from mlkit.training.tuning import optimize_hyperparameters
+from mlkit.tuning import training as tuning
+from mlkit.tuning.training import optimize_hyperparameters
 from mlkit.use_cases import UseCase
 
 

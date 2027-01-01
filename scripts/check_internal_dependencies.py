@@ -17,6 +17,7 @@ SUBMODULE_COLORS = {
     "serving": "#EDC949",
     "tracking": "#AF7AA1",
     "training": "#9DFF9F",
+    "tuning": "#FF9DA7",
     "use_cases": "#D12AC1",
     "root": "#9D9D9D",
 }

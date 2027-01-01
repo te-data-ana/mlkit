@@ -22,7 +22,7 @@ from mlkit.tracking.manifest import (
     TrainingManifest,
 )
 from mlkit.training.model_training import TrainingResult, train_model
-from mlkit.training.tuning import optimize_hyperparameters
+from mlkit.tuning.training import optimize_hyperparameters
 from mlkit.use_cases import get_use_case
 
 __all__ = ["run_training_job"]

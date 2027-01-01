@@ -25,14 +25,7 @@ from mlkit.config.schemas import TrainingConfig
 from mlkit.config.settings import RuntimeSettings
 from mlkit.evaluation.feature_importance import shap_beeswarm
 from mlkit.models.catalog import MODEL_CATALOG
-from mlkit.tracking.manifest import (
-    # LoggedModelReference,
-    # ManifestModel,
-    # ManifestRun,
-    # ManifestTraining,
-    # TrainingManifest,
-    target_values_snapshot,
-)
+from mlkit.tracking.manifest import target_values_snapshot
 from mlkit.tracking.model_card import ModelCardBuilder, ModelCardContext
 from mlkit.tracking.target_transform import target_transform_facts
 from mlkit.training.features import select_feature_columns
@@ -43,7 +36,7 @@ logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from mlkit.config.schemas import TrainingConfig
     from mlkit.training import TrainingResult
-    from mlkit.training.tuning import TuningResult
+    from mlkit.tuning.training import TuningResult
 
 
 def serialize_target_values(target_values: dict[str, Any]) -> str:

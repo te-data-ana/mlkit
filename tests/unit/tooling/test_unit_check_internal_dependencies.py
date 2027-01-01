@@ -33,7 +33,8 @@ def test_build_plotly_graph_shows_dependency_direction_and_submodule_colors() ->
             "mlkit.evaluation.metrics",
             "mlkit.monitoring.core",
             "mlkit.serving.api",
-            "mlkit.training.tuning",
+            "mlkit.training.jobs",
+            "mlkit.tuning.training",
             "mlkit.cli",
         ]
     )
@@ -50,6 +51,7 @@ def test_build_plotly_graph_shows_dependency_direction_and_submodule_colors() ->
         "Serving",
         "Tracking",
         "Training",
+        "Tuning",
         "Root-level",
     }
 
@@ -59,6 +61,8 @@ def test_build_plotly_graph_shows_dependency_direction_and_submodule_colors() ->
     assert "config.loader" in labels["Config"]
     assert "models.catalog" in labels["Models"]
     assert "data.ingestion" in labels["Data"]
+    assert "training.jobs" in labels["Training"]
+    assert "tuning.training" in labels["Tuning"]
     assert "cli" in labels["Root-level"]
     data_trace = next(trace for trace in node_traces if trace.name == "Data")
     data_node_distance = (

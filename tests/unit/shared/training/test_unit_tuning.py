@@ -13,12 +13,12 @@ from mlkit.config.schemas import (
 )
 from mlkit.config.tuning import TuningConfig
 from mlkit.models import MODEL_CATALOG, create_model
-from mlkit.training import tuning
-from mlkit.training.tuning import (
+from mlkit.tuning import training as tuning
+from mlkit.tuning.optuna import suggest_parameters
+from mlkit.tuning.training import (
     _align_decision_scores,
     optimize_hyperparameters,
 )
-from mlkit.tuning.optuna import suggest_parameters
 from mlkit.use_cases import UseCase
 
 

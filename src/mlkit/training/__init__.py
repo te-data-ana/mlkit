@@ -9,18 +9,15 @@ from .features import (
     select_influential_features,
 )
 from .model_training import TrainingResult, fit_estimator, train_model
-from .tuning import TuningResult, optimize_hyperparameters
 
 __all__ = [
     "FeatureSelection",
     "TrainingResult",
-    "TuningResult",
     "build_selected_pipeline",
     "fit_estimator",
     "make_cv_splits",
     "make_stratified_random_cv_splits",
     "make_temporal_cv_splits",
-    "optimize_hyperparameters",
     "select_influential_features",
     "train_model",
 ]

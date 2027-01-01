@@ -1,1 +1,1 @@
-"""Shared hyperparameter-tuning utilities."""
+"""Hyperparameter-tuning workflows and shared utilities."""

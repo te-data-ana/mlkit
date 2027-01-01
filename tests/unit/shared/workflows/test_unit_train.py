@@ -13,7 +13,8 @@ from mlkit import cli
 from mlkit.config.schemas import TrainingConfig, TrainingSeedOverrides
 from mlkit.config.tuning import TuningConfig
 from mlkit.data.splitting import create_data_splits, load_split_metadata
-from mlkit.training import TuningResult, jobs
+from mlkit.training import jobs
+from mlkit.tuning.training import TuningResult
 from mlkit.use_cases import UseCase
 
 pytestmark = pytest.mark.usefixtures("synthetic_use_case_registry")

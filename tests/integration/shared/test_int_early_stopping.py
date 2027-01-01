@@ -25,7 +25,7 @@ from mlkit.training.cross_validation import make_cv_splits
 from mlkit.training.early_stopping import stopping_metadata, with_early_stopping
 from mlkit.training.features import FeatureSelection, build_selected_pipeline
 from mlkit.training.model_training import fit_estimator, train_model
-from mlkit.training.tuning import optimize_hyperparameters
+from mlkit.tuning.training import optimize_hyperparameters
 from mlkit.use_cases import UseCase
 
 

@@ -15,7 +15,7 @@ from mlkit.config.schemas import ModelConfig, TrainingConfig, TrainingSeedOverri
 from mlkit.config.tuning import TuningConfig
 from mlkit.forecasting.training import predict_forecast, train_forecast
 from mlkit.training.model_training import train_model
-from mlkit.training.tuning import optimize_hyperparameters
+from mlkit.tuning.training import optimize_hyperparameters
 from mlkit.use_cases import ContinuousTargetValues, ForecastingUseCase, UseCase
 from tests.support.data import regression_frame
 from tests.support.forecasting import forecast_history
