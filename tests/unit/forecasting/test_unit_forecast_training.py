@@ -1,4 +1,5 @@
 from dataclasses import replace
+from typing import ClassVar
 
 import numpy as np
 import pandas as pd
@@ -6,7 +7,7 @@ import pytest
 
 from mlkit.config.forecasting import ForecastFeatures
 from mlkit.config.tuning import TuningConfig
-from mlkit.forecasting.training import train_forecast
+from mlkit.forecasting.training import predict_forecast, train_forecast
 from mlkit.use_cases import ForecastingUseCase
 from tests.support.forecasting import (
     ForecastingTemperatureFeatures as TemperatureFeatures,
@@ -116,3 +117,116 @@ def test_train_forecast_rejects_invalid_seeds(
             features=forecast_features,
             **options,
         )
+
+
+def test_train_forecast_returns_evaluation_and_final_fit(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+    forecast_features: ForecastFeatures,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeTimeseries:
+        lag_transforms: ClassVar[dict] = {}
+        target_transforms: ClassVar[dict] = {}
+
+    class FakeModel:
+        ts = FakeTimeseries()
+
+        def __init__(self) -> None:
+            self.fitted = False
+
+        def cross_validation(self, df, **kwargs):
+            del kwargs
+            times = pd.DatetimeIndex(df["time"].drop_duplicates().sort_values())
+            start = len(times) - 6
+            origin = times[start - 1]
+            rows = []
+            for zone in sorted(df["zone"].unique()):
+                for time in times[start : start + 6]:
+                    rows.append(
+                        {
+                            "zone": zone,
+                            "cutoff": origin,
+                            "time": time,
+                            "target": float(
+                                df.loc[df["time"] == time, "target"].iloc[0]
+                            ),
+                            "forecast": 1.0,
+                        }
+                    )
+            return pd.DataFrame(rows)
+
+        def fit(self, **kwargs):
+            del kwargs
+            self.fitted = True
+
+    fake = FakeModel()
+    monkeypatch.setattr(
+        "mlkit.forecasting.training.create_forecast_model",
+        lambda *args, **kwargs: (fake, {"model_alias": "linreg"}),
+    )
+
+    result = train_forecast(
+        use_case=forecast_case,
+        df=history_df,
+        model_alias="linreg",
+        min_history=12,
+        season_length=6,
+        features=forecast_features,
+        num_validation_windows=1,
+    )
+
+    assert fake.fitted
+    assert result.cutoff == history_df["time"].max()
+    assert result.series_ids == ("a", "b", "c")
+    assert len(result.predictions) == 18
+    assert set(result.metrics) == {
+        "val_prediction_mae",
+        "val_prediction_rmse",
+        "val_prediction_mean_error",
+        "val_prediction_mase",
+        "val_baseline_mae",
+        "val_baseline_rmse",
+        "val_baseline_mean_error",
+        "val_baseline_mase",
+    }
+
+
+def test_predict_forecast_returns_valid_horizon(
+    forecast_case: ForecastingUseCase,
+    history_df: pd.DataFrame,
+) -> None:
+    class FakeTimeseries:
+        lag_transforms: ClassVar[dict] = {}
+        target_transforms: ClassVar[dict] = {}
+
+    class FakeModel:
+        ts = FakeTimeseries()
+
+        def predict(self, h, new_df, X_df):
+            del h, new_df, X_df
+            cutoff = pd.Timestamp("2020-01-01 16:30")
+            rows = []
+            for zone in ("a", "b", "c"):
+                for offset in range(6):
+                    rows.append(
+                        {
+                            "zone": zone,
+                            "time": cutoff + pd.Timedelta(minutes=10 * (offset + 1)),
+                            "forecast": 1.25,
+                        }
+                    )
+            return pd.DataFrame(rows)
+
+    result = predict_forecast(
+        model=FakeModel(),
+        use_case=forecast_case,
+        features=ForecastFeatures(lags=[1]),
+        history_df=history_df,
+        min_history=12,
+        series_ids=("a", "b", "c"),
+        fitted_cutoff=history_df["time"].max(),
+    )
+
+    assert len(result) == 18
+    assert result["prediction"].tolist() == [1.25] * 18

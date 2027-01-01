@@ -1,3 +1,4 @@
+from dataclasses import replace
 from typing import Any
 
 import numpy as np
@@ -37,3 +38,73 @@ def test_early_stopping_rejects_conflicting_parameters(
         pipeline.fit(
             X, np.arange(40), split_metadata=stopping_metadata(regression_use_case, X)
         )
+
+
+@pytest.mark.parametrize(
+    ("strategy", "column", "expected"),
+    [
+        ("temporal", "event_date", ["event_date"]),
+        ("group_random", "group", ["group"]),
+        ("stratified_random", None, []),
+    ],
+)
+def test_stopping_metadata_returns_only_required_split_column(
+    binary_use_case: UseCase,
+    strategy: str,
+    column: str | None,
+    expected: list[str],
+) -> None:
+    use_case = replace(
+        binary_use_case,
+        split_strategy=strategy,
+        time_column=column if strategy == "temporal" else None,
+        group_column=column if strategy == "group_random" else None,
+        metadata_fields=(
+            {**binary_use_case.metadata_fields, "group": str}
+            if strategy == "group_random"
+            else binary_use_case.metadata_fields
+        ),
+    )
+    frame = pd.DataFrame(
+        {"age": [20, 30], "event_date": pd.date_range("2026-01-01", periods=2)}
+    )
+    if column is not None:
+        frame[column] = (
+            ["g1", "g2"] if strategy == "group_random" else frame["event_date"]
+        )
+
+    metadata = stopping_metadata(use_case, data=frame)
+
+    assert metadata.columns.tolist() == expected
+
+
+def test_stopping_metadata_rejects_missing_temporal_column(
+    binary_use_case: UseCase,
+) -> None:
+    use_case = replace(
+        binary_use_case,
+        split_strategy="temporal",
+        time_column="event_date",
+    )
+    with pytest.raises(ValueError, match="Early stopping requires"):
+        stopping_metadata(use_case, data=pd.DataFrame({"age": [20]}))
+
+
+def test_with_early_stopping_wraps_lightgbm_pipeline(
+    regression_use_case: UseCase,
+) -> None:
+    pipeline = build_model_pipeline(
+        model=LGBMRegressor(n_estimators=100, n_jobs=1),
+        feature_builder=IdentityFeatureBuilder(),
+    )
+    wrapped = with_early_stopping(
+        pipeline=pipeline,
+        use_case=regression_use_case,
+        config=EarlyStoppingConfig(),
+        random_state=11,
+    )
+
+    assert wrapped.strategy == "random"
+    assert wrapped.task == "regression"
+    assert wrapped.random_state == 11
+    assert wrapped.n_estimators_cap == 100

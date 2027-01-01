@@ -125,3 +125,97 @@ def test_target_gap_summary_empty_categories(
             "max_length": long_steps,
         },
     }
+
+
+def _write_snapshot(
+    snapshot_dir: Path,
+    *,
+    rows: int = 4,
+    duplicate: bool = False,
+) -> None:
+    snapshot_dir.mkdir()
+    times = pd.date_range("2020-01-01", periods=rows, freq="h")
+    features = pd.DataFrame(
+        {
+            "time": [value.strftime("%Y-%m-%d %H:%M") for value in times],
+            "temp": [10.0 + index for index in range(rows)],
+            "rain": [0.0, 1.0, 0.0, 1.0][:rows],
+        }
+    )
+    targets = pd.DataFrame({"volume": [1, 2, 3, 4][:rows]})
+    if duplicate:
+        features = pd.concat([features, features.iloc[[1]]], ignore_index=True)
+        targets = pd.concat([targets, targets.iloc[[1]]], ignore_index=True)
+    features.to_parquet(snapshot_dir / "features.parquet", index=False)
+    targets.to_parquet(snapshot_dir / "targets.parquet", index=False)
+
+
+def test_prepare_forecast_frame_returns_long_frame_and_audit(tmp_path: Path) -> None:
+    snapshot_dir = tmp_path / "snapshot"
+    _write_snapshot(snapshot_dir)
+
+    frame, audit = prepare_forecast_frame(
+        snapshot_dir,
+        use_case=_case(),
+        spec=_spec(),
+        max_target_gap=1,
+    )
+
+    assert frame.columns.tolist() == ["station", "time", "count", "temperature", "rain"]
+    assert frame["station"].unique().tolist() == ["station_a"]
+    assert frame["time"].is_monotonic_increasing
+    assert audit["source_rows"] == 4
+    assert audit["before"]["rows"] == 4
+    assert audit["after"]["rows"] == 4
+    assert audit["removed_rows"] == 0
+
+
+def test_prepare_forecast_frame_aggregates_duplicates(tmp_path: Path) -> None:
+    snapshot_dir = tmp_path / "snapshot"
+    _write_snapshot(snapshot_dir, duplicate=True)
+
+    frame, audit = prepare_forecast_frame(snapshot_dir, use_case=_case(), spec=_spec())
+
+    assert len(frame) == 4
+    assert audit["removed_rows"] == 1
+    assert frame["temperature"].tolist() == [10.0, 11.0, 12.0, 13.0]
+
+
+def test_write_forecast_snapshot_replaces_destination_and_writes_audit(
+    tmp_path: Path,
+) -> None:
+    from mlkit.config import RuntimeSettings
+    from mlkit.forecasting.preparation_pipeline import write_forecast_snapshot
+
+    settings = RuntimeSettings(project_root=tmp_path)
+    destination = settings.data_dir / "prepared"
+    destination.mkdir(parents=True)
+    old = pd.DataFrame({"old": [1]})
+    old.to_parquet(destination / "data.parquet")
+
+    frame = pd.DataFrame(
+        {
+            "station": ["station_a", "station_a"],
+            "time": pd.to_datetime(
+                ["2020-01-01", "2020-01-01 01:00"],
+                format="mixed",
+            ),
+            "count": [1, 2],
+            "temperature": [10.0, 11.0],
+            "rain": [0.0, 1.0],
+        }
+    )
+    write_forecast_snapshot(
+        df=frame,
+        audit={"before": {}, "after": {}},
+        dataset_name="prepared",
+        use_case=_case(),
+        settings=settings,
+    )
+
+    assert not (destination / "old").exists()
+    assert not (destination / "data.parquet").exists()
+    result = pd.read_parquet(destination)
+    assert result["count"].tolist() == [1, 2]
+    assert "old" not in result
+    assert (settings.data_dir / "prepared.audit.json").exists()

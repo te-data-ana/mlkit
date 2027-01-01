@@ -99,10 +99,12 @@ def test_multiclass_probabilities_and_metrics() -> None:
 
 def test_evaluate_model_regression() -> None:
     result = evaluate_model(
-        y_true=[1.0, 3.0], predictions=[-1.0, 5.0], task="regression"
+        y_true=[1.0, 2.0, 3.0, 4.0],
+        predictions=[1.0, 3.0, 3.0, 5.0],
+        task="regression",
     )
-    assert result.mae == pytest.approx(2.0)
-    assert result.rmse == pytest.approx(np.sqrt(4.0))
-    assert result.r2 == pytest.approx(-3.0)
+    assert result.mae == pytest.approx(0.5)
+    assert result.rmse == pytest.approx(0.71)
+    assert result.r2 == pytest.approx(0.6)
     with pytest.raises(ValueError):
-        evaluate_model(y_true=[1.0, 1.0], predictions=[0.0, 2.0], task="regression")
+        evaluate_model(y_true=[1.0], predictions=[1.0], task="regression")

@@ -23,6 +23,158 @@ from mlkit.training import TrainingResult
 from mlkit.use_cases import UseCase
 
 
+def test_serialize_target_values_is_canonical() -> None:
+    assert (
+        tracking.serialize_target_values({"b": [2, 1], "a": 1}) == '{"a":1,"b":[2,1]}'
+    )
+
+
+def test_training_tracker_log_context_logs_git_and_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tracker = tracking.TrainingTracker(
+        run_id="run-1",
+        run_name="training",
+        start_time=0,
+    )
+    set_tags = MagicMock()
+    log_params = MagicMock()
+    set_tag = MagicMock()
+    monkeypatch.setattr(tracking.mlflow, "set_tags", set_tags)
+    monkeypatch.setattr(tracking.mlflow, "set_tag", set_tag)
+    monkeypatch.setattr(tracking.mlflow, "log_params", log_params)
+    monkeypatch.setattr(
+        tracking.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(stdout="abc123\n"),
+    )
+    monkeypatch.setenv("DVC_EXP_NAME", "experiment")
+    monkeypatch.setenv("DVC_EXP_REV", "revision")
+
+    tracker.log_context(
+        config_file=Path("config.yaml"),
+        model_alias="lr",
+        split_name="temporal",
+        split_metadata={"cutoff": "2026-01-01"},
+    )
+
+    set_tags.assert_called_once()
+    set_tag.assert_any_call("git_commit", "abc123")
+    set_tag.assert_any_call("dvc_experiment_name", "experiment")
+    set_tag.assert_any_call("dvc_experiment_revision", "revision")
+    log_params.assert_called_once_with({"cutoff": "2026-01-01"})
+
+
+def test_training_tracker_publish_manifest_stages_only_until_success(
+    tmp_path: Path,
+) -> None:
+    tracker = tracking.TrainingTracker("run-1", "training", 0)
+    manifest_path = tmp_path / "manifest.json"
+    tracker.stage_manifest('{"run":"run-1"}', manifest_path)
+
+    assert not manifest_path.exists()
+    tracker.publish_manifest()
+    assert manifest_path.read_text(encoding="utf-8") == '{"run":"run-1"}'
+
+
+def test_training_tracker_log_documentation_logs_facts_card_and_target_transform(
+    binary_use_case: UseCase,
+    mock_training_result: TrainingResult,
+    config_factory: Callable[..., TrainingConfig],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    tracker = tracking.TrainingTracker("run-1", "training", 0)
+    model_info = SimpleNamespace(
+        model_uri="runs:/run-1/model",
+        model_uuid="model-1",
+    )
+    log_dict = MagicMock()
+    log_text = MagicMock()
+    monkeypatch.setattr(tracking.mlflow, "log_dict", log_dict)
+    monkeypatch.setattr(tracking.mlflow, "log_text", log_text)
+
+    class FakeCardBuilder:
+        def build(self, **kwargs):
+            assert kwargs["context"].run_id == "run-1"
+            return "# Model Card"
+
+    monkeypatch.setattr(tracking, "ModelCardBuilder", FakeCardBuilder)
+    config = replace(
+        config_factory(),
+        register_model=True,
+        promotion=replace(config_factory().promotion, enabled=True),
+    )
+
+    card = tracker.log_documentation(
+        use_case=binary_use_case,
+        config=config,
+        result=mock_training_result,
+        split_metadata={"cutoff": "2026-01-31"},
+        model_info=model_info,
+        model_name="churn-risk",
+        model_version=7,
+        promotion_decision={"decision": "promote"},
+    )
+
+    assert card == "# Model Card"
+    facts = log_dict.call_args.kwargs["dictionary"]
+    assert facts["run"]["id"] == "run-1"
+    assert facts["model"]["version"] == 7
+    assert facts["data"]["split_metadata"] == {"cutoff": "2026-01-31"}
+    assert facts["lifecycle"]["promotion_enabled"] is True
+    log_text.assert_called_once_with(
+        text="# Model Card",
+        artifact_file="documentation/model_card.md",
+    )
+
+
+def test_training_run_success_and_failure_update_mlflow(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    monkeypatch.setattr(tracking, "setup_local_experiment", lambda **kwargs: "123")
+    experiment = SimpleNamespace(artifact_location=str(tmp_path))
+    monkeypatch.setattr(tracking.mlflow, "get_experiment", lambda _: experiment)
+    monkeypatch.setattr(
+        tracking.mlflow, "get_tracking_uri", lambda: "sqlite:///test.db"
+    )
+    monkeypatch.setattr(
+        tracking.mlflow,
+        "start_run",
+        lambda **kwargs: SimpleNamespace(
+            info=SimpleNamespace(run_id="run-1", start_time=0)
+        ),
+    )
+    end_run = MagicMock()
+    monkeypatch.setattr(tracking.mlflow, "end_run", end_run)
+
+    with tracking.training_run(
+        experiment_name="test",
+        run_name="training",
+        tracking_uri="sqlite:///test.db",
+        artifact_dir=tmp_path,
+    ) as tracker:
+        tracker.stage_manifest("{}", tmp_path / "manifest.json")
+
+    end_run.assert_called_once_with(status="FINISHED")
+    assert (tmp_path / "manifest.json").read_text(encoding="utf-8") == "{}"
+
+    end_run.reset_mock()
+    mark_failed = MagicMock()
+    monkeypatch.setattr(tracking, "_mark_run_failed", mark_failed)
+    with (
+        pytest.raises(RuntimeError, match="training failed"),
+        tracking.training_run(
+            experiment_name="test",
+            run_name="training",
+            tracking_uri="sqlite:///test.db",
+            artifact_dir=tmp_path,
+        ),
+    ):
+        raise RuntimeError("training failed")
+    end_run.assert_called_once_with(status="FAILED")
+
+
 def test_shap_logging_handles_all_classes_and_closes_figures(
     multiclass_use_case: UseCase,
     config_factory: Callable[..., TrainingConfig],
