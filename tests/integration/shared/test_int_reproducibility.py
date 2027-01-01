@@ -127,7 +127,7 @@ def test_single_worker_workflow_reproduces_in_fresh_processes(
         output = tmp_path / f"{workflow}-{run}.json"
         script = (
             "import json, sys; "
-            "from tests.integration.shared import test_reproducibility as checks; "
+            "from tests.integration.shared import test_int_reproducibility as checks; "
             f"result = checks._{workflow}_result(); "
             "open(sys.argv[1], 'w', encoding='utf-8').write(json.dumps(result))"
         )

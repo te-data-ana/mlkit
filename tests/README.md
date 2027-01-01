@@ -18,7 +18,7 @@ use synthetic use cases and configuration; bundled contract, configuration,
 and DVC pipeline tests live in `use_cases/tests/`. The default pytest
 configuration discovers both suites. Core [unit tests](unit/) are grouped into
 shared, classification, regression, forecasting, and tooling tests.
-[Bundled unit tests](../use_cases/tests/unit/) remain under the use-case test
+[Bundled unit tests](../use_cases/tests/unit/) are under the use-case test
 root. Run either directory directly, or select `-m unit` to include both. Core
 [integration tests](integration/) group data preparation and storage,
 training and tuning, tracking, serving, monitoring, forecasting, and tooling
@@ -34,6 +34,15 @@ uv run --isolated --no-group use-cases pytest tests
 The `use-cases` group remains enabled with `--no-dev`; exclude it explicitly
 when it is not needed. Install hooks with `uv run pre-commit install` and run
 them with `uv run pre-commit run --all-files`.
+
+## Test file names
+
+Name unit modules `test_unit_<subject>.py` and integration modules
+`test_int_<subject>.py` in both test roots. End-to-end modules use
+`test_<subject>.py`. Keep basenames unique across both roots: pytest's
+configured `prepend` import mode can otherwise produce import-file mismatches.
+When subjects collide within a level, add a short component or behavior
+qualifier.
 
 ## Test markers
 
