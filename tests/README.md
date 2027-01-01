@@ -16,8 +16,12 @@ uv run ruff format --check .
 For a focused test, pass its path to `uv run pytest`. Core tests in `tests/`
 use synthetic use cases and configuration; bundled contract, configuration,
 and DVC pipeline tests live in `use_cases/tests/`. The default pytest
-configuration discovers both suites. Core [unit tests](unit/) are grouped into
-shared, classification, regression, forecasting, and tooling tests.
+configuration discovers both suites. Core [unit tests](unit/) mirror the
+packages in [`src/mlkit/`](../src/mlkit/) where practical, so tests for
+`mlkit.data` are under [`unit/data/`](unit/data/), for example.
+[`unit/cli/`](unit/cli/) groups the single CLI module's tests by command;
+cross-package import checks and [`unit/tooling/`](unit/tooling/) are other
+intentional exceptions.
 [Bundled unit tests](../use_cases/tests/unit/) are under the use-case test
 root. Run either directory directly, or select `-m unit` to include both. Core
 [integration tests](integration/) group data preparation and storage,
@@ -46,7 +50,20 @@ Name unit modules `test_unit_<subject>.py` and integration modules
 `test_<subject>.py`. Keep basenames unique across both roots: pytest's
 configured `prepend` import mode can otherwise produce import-file mismatches.
 When subjects collide within a level, add a short component or behavior
-qualifier.
+qualifier. Name unit files for the primary source module or entry point they
+exercise, such as `test_unit_forecast_training.py` for
+`mlkit.forecasting.training`. Closely related cases can share a file, and a
+large module can use multiple behavior-specific files; do not split solely
+to match every source file. Move fixtures with their consumers, retaining
+shared fixtures at the nearest common test directory.
+
+## Test function names
+
+Prefer `test_<subject>_<expected_behavior>[_<condition>]`, for example
+`test_read_jsonl_log_flattens_features`. Describe the observable behavior
+and add a condition when useful; keep names concise and accurate for every
+parameterized case. Treat this as guidance rather than a rigid template and
+retain existing names that are already clear.
 
 ## Test markers
 

@@ -1,0 +1,45 @@
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+import yaml
+
+from mlkit.forecasting.jobs import training
+from mlkit.forecasting.jobs.training import train_forecasting_job
+from mlkit.use_cases import ForecastingUseCase
+
+
+@pytest.mark.parametrize(
+    ("name", "alias"),
+    [("../sample", "linreg"), (r"..\sample", "linreg"), ("sample", "a/b")],
+)
+def test_default_forecast_manifest_rejects_path_separators(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    forecast_case: ForecastingUseCase,
+    name: str,
+    alias: str,
+) -> None:
+    monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
+    monkeypatch.setattr(
+        training,
+        "get_forecasting_use_case",
+        lambda name: replace(forecast_case, name=name),
+    )
+    config = tmp_path / "config.yaml"
+    config.write_text(
+        yaml.safe_dump(
+            {
+                "use_case": name,
+                "model": {"model_alias": alias},
+                "forecast": {
+                    "min_history": 12,
+                    "season_length": 6,
+                    "features": {"lags": [1]},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="path separators"):
+        train_forecasting_job(config_path=config, dataset_name="history")

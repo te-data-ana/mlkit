@@ -16,7 +16,7 @@ def test_evaluate_forecast_calculates_point_metrics_and_mase() -> None:
     assert evaluation.mase == pytest.approx(0.41152)
 
 
-def test_evaluate_forecast_reports_undefined_mase_and_validates_inputs() -> None:
+def test_evaluate_forecast_mase_is_none_for_zero_scale_and_rejects_mismatch() -> None:
     evaluation = evaluate_forecast(
         y_true=[1.0],
         predictions=[2.0],

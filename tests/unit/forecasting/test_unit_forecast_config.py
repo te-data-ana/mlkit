@@ -1,117 +1,7 @@
-"""Tests for forecast configuration and declarative features."""
-
 import pytest
 from pydantic import ValidationError
 
-from mlkit.config.forecasting import ForecastFeatures, FourierSpec
 from mlkit.forecasting.config import ForecastConfig, ForecastWindowConfig
-
-
-def test_transform_grid_expands_without_unintended_combinations() -> None:
-    features = ForecastFeatures.model_validate(
-        {
-            "lags": [1],
-            "lag_transforms": {
-                "RollingMean": [
-                    {"lags": [1, 3], "grid": {"window_size": [2, 4]}},
-                    {"lags": [5], "params": {"window_size": 4}},
-                ]
-            },
-            "target_transforms": [
-                {"name": "Differences", "params": {"differences": [2, 3]}},
-                {"name": "LocalStandardScaler"},
-            ],
-        }
-    )
-    params, effective = features.compile()
-    assert {
-        lag: [transform.window_size for transform in transforms]
-        for lag, transforms in params["lag_transforms"].items()
-    } == {1: [2, 4], 3: [2, 4], 5: [4]}
-    assert [type(t).__name__ for t in params["target_transforms"]] == [
-        "Differences",
-        "LocalStandardScaler",
-    ]
-    assert effective["target_transforms"][0]["params"]["differences"] == [2, 3]
-    with pytest.raises(ValueError, match="cover configured lags"):
-        features.validate_history(4)
-
-
-def test_fourier_specs_are_parsed_and_serialized_with_features() -> None:
-    features = ForecastFeatures.model_validate(
-        {"fourier": [{"season_length": 24, "k": 3}]}
-    )
-
-    assert features.fourier == [FourierSpec(season_length=24, k=3)]
-    assert features.fourier_feature_columns == (
-        "sin1_24",
-        "sin2_24",
-        "sin3_24",
-        "cos1_24",
-        "cos2_24",
-        "cos3_24",
-    )
-    _, effective = features.compile()
-    assert effective["fourier"] == [{"season_length": 24, "k": 3}]
-
-
-@pytest.mark.parametrize(
-    "features",
-    [
-        {"freq": "D"},
-        {"fourier": [{"season_length": 0, "k": 1}]},
-        {"fourier": [{"season_length": 12, "k": 6}]},
-        {
-            "fourier": [
-                {"season_length": 12, "k": 1},
-                {"season_length": 24, "k": 2},
-            ]
-        },
-        {
-            "fourier": [{"season_length": 12, "k": 1}],
-            "date_features": ["sin1_12"],
-        },
-        {"lags": [True]},
-        {"lags": [0]},
-        {"date_features": [1]},
-        {"lag_transforms": {"Unknown": [{"lags": [1]}]}},
-        {
-            "lag_transforms": {
-                "RollingMean": [{"lags": [1], "grid": {"window_size": []}}]
-            }
-        },
-        {
-            "lag_transforms": {
-                "RollingMean": [{"lags": [1], "params": {"window_size": 0}}]
-            }
-        },
-        {"lag_transforms": {"RollingMean": [{"lags": [1], "params": {"oops": 1}}]}},
-        {
-            "lag_transforms": {
-                "RollingMean": [
-                    {
-                        "lags": [1],
-                        "params": {"window_size": 2},
-                        "grid": {"window_size": [3]},
-                    }
-                ]
-            }
-        },
-        {
-            "lag_transforms": {
-                "RollingMean": [{"lags": [1], "grid": {"window_size": [2, 2]}}]
-            }
-        },
-        {
-            "target_transforms": [
-                {"name": "Differences", "params": {"differences": [True]}}
-            ]
-        },
-    ],
-)
-def test_invalid_features_fail(features: dict) -> None:
-    with pytest.raises(ValidationError):
-        ForecastFeatures.model_validate(features)
 
 
 def test_forecast_config_requires_valid_minimum_history() -> None:
@@ -133,7 +23,7 @@ def test_forecast_config_requires_valid_minimum_history() -> None:
             )
 
 
-def test_forecast_tuning_defaults_and_validation() -> None:
+def test_forecast_tuning_uses_defaults_and_rejects_invalid_settings() -> None:
     config = {
         "use_case": "sample",
         "model": {"model_alias": "ridge"},
@@ -156,7 +46,7 @@ def test_forecast_tuning_defaults_and_validation() -> None:
             ForecastConfig.model_validate({**config, "tuning": tuning})
 
 
-def test_forecast_lightgbm_early_stopping_config() -> None:
+def test_lightgbm_stopping_uses_defaults_and_rejects_invalid_settings() -> None:
     config = {
         "use_case": "sample",
         "model": {"model_alias": "lgbm"},
@@ -225,7 +115,7 @@ def test_forecast_preparation_rejects_invalid_gap_limits(value: object) -> None:
         ({"training": "inherit", "model": 7}, ("inherit", 7)),
     ],
 )
-def test_forecast_seed_overrides(seeds: dict, expected: tuple) -> None:
+def test_forecast_config_preserves_seed_overrides(seeds: dict, expected: tuple) -> None:
     config = ForecastConfig.model_validate(
         {
             "use_case": "sample",
@@ -252,7 +142,7 @@ def test_forecast_seed_overrides(seeds: dict, expected: tuple) -> None:
         {"model": {"model_alias": "ridge", "model_params": {"random_state": 1}}},
     ],
 )
-def test_forecast_seed_validation(invalid: dict) -> None:
+def test_forecast_config_rejects_invalid_seed_settings(invalid: dict) -> None:
     config = {
         "use_case": "sample",
         "model": {"model_alias": "ridge"},
@@ -298,7 +188,7 @@ def test_forecast_training_accepts_valid_job_budgets(n_jobs: int) -> None:
         {"refit_every": False},
     ],
 )
-def test_invalid_forecast_evaluation_settings(settings: dict) -> None:
+def test_forecast_config_rejects_invalid_evaluation_settings(settings: dict) -> None:
     config = {
         "use_case": "sample",
         "model": {"model_alias": "linreg"},
@@ -334,50 +224,6 @@ def test_forecast_config_rejects_invalid_grouped_fields(invalid: dict) -> None:
     }
     with pytest.raises(ValidationError):
         ForecastConfig.model_validate(config | invalid)
-
-
-def test_additional_transform_families_and_literal_parameters() -> None:
-    features = ForecastFeatures.model_validate(
-        {
-            "lag_transforms": {
-                "SeasonalRollingQuantile": [
-                    {
-                        "lags": [1, 3],
-                        "params": {"season_length": 2, "p": 0.0},
-                        "grid": {"window_size": [2, 4]},
-                    }
-                ],
-                "ExpandingMean": [{"lags": [1]}],
-            },
-            "target_transforms": [
-                {"name": "LocalRobustScaler", "params": {"scale": "mad"}}
-            ],
-        }
-    )
-    compiled, _ = features.compile()
-    assert [type(item).__name__ for item in compiled["lag_transforms"][1]] == [
-        "SeasonalRollingQuantile",
-        "SeasonalRollingQuantile",
-        "ExpandingMean",
-    ]
-    assert type(compiled["target_transforms"][0]).__name__ == "LocalRobustScaler"
-
-
-@pytest.mark.parametrize(
-    "spec",
-    [
-        {"RollingQuantile": [{"lags": [1], "params": {"window_size": 2, "p": -0.1}}]},
-        {"ExponentiallyWeightedMean": [{"lags": [1], "params": {"alpha": 0}}]},
-        {
-            "RollingMean": [
-                {"lags": [1], "params": {"window_size": 2, "min_samples": 3}}
-            ]
-        },
-    ],
-)
-def test_invalid_transform_parameters_are_rejected(spec: dict) -> None:
-    with pytest.raises(ValidationError):
-        ForecastFeatures.model_validate({"lag_transforms": spec})
 
 
 @pytest.mark.parametrize(
