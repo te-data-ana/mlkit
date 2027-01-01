@@ -15,7 +15,6 @@ from matplotlib.figure import Figure
 from mlflow.exceptions import MlflowException
 from mlflow.models import ModelSignature, infer_signature
 from sklearn.base import BaseEstimator
-from utilsforecast.plotting import plot_series
 
 from mlkit.evaluation.feature_importance import BeeswarmPlot, shap_beeswarm_regressor
 from mlkit.forecasting.features import add_fourier_features
@@ -70,64 +69,47 @@ def _plot_forecast_series(
     series_predictions = result.predictions.loc[
         result.predictions[series_col] == series
     ]
-    histories = []
-    forecasts = []
-    origins = []
-    for index, (origin, window) in enumerate(
-        series_predictions.groupby("origin", sort=True)
-    ):
+    windows = []
+    for origin, window in series_predictions.groupby("origin", sort=True):
         origin = pd.Timestamp(origin)
-        plot_id = str(index)
-        history = (
-            series_history.loc[series_history[time_col] <= origin]
-            .tail(2 * result.season_length)
-            .copy()
+        history = series_history.loc[series_history[time_col] <= origin].tail(
+            2 * result.season_length
         )
-        history[series_col] = plot_id
-        forecast = (
-            window[[series_col, time_col, target_col, "prediction", "baseline"]]
-            .sort_values(time_col)
-            .copy()
+        forecast = window[[time_col, target_col, "prediction", "baseline"]].sort_values(
+            time_col
         )
-        forecast[series_col] = plot_id
-        histories.append(history)
-        forecasts.append(forecast)
-        origins.append(origin)
+        windows.append((origin, pd.concat([history, forecast], ignore_index=True)))
 
-    if not origins:
+    if not windows:
         raise ValueError(f"No validation windows for series {series!r}.")
 
-    n_cols = 1 if len(origins) == 1 else 2
-    n_rows = (len(origins) + n_cols - 1) // n_cols
-    fig, axes = plt.subplots(
-        nrows=n_rows,
-        ncols=n_cols,
-        figsize=(16, 3.5 * n_rows),
-        squeeze=False,
-        constrained_layout=True,
+    n_cols = 1 if len(windows) == 1 else 2
+    n_rows = (len(windows) + n_cols - 1) // n_cols
+    # Avoid pyplot: its GUI backends can abort when figures are garbage-collected.
+    fig = Figure(figsize=(16, 3.5 * n_rows), constrained_layout=True)
+    axes = fig.subplots(nrows=n_rows, ncols=n_cols, squeeze=False)
+    fig.suptitle(f"{series_col}: {series}")
+    for axis, (origin, data) in zip(axes.flat, windows):
+        for column in (target_col, "prediction", "baseline"):
+            axis.plot(
+                data[time_col],
+                data[column],
+                label=column,
+                marker="." if use_case.horizon == 1 else None,
+            )
+        axis.axvline(origin, color="black", linestyle="--", linewidth=1)
+        axis.set_title(f"Origin: {origin.isoformat()}")
+        axis.set_xlabel(time_col)
+        axis.set_ylabel(target_col)
+        axis.tick_params(axis="x", labelrotation=30)
+    for axis in axes.flat[len(windows) :]:
+        axis.set_axis_off()
+    fig.legend(
+        *axes[0, 0].get_legend_handles_labels(),
+        loc="upper left",
+        bbox_to_anchor=(1.01, 0.97),
     )
-    try:
-        plot_series(
-            df=pd.concat(histories, ignore_index=True),
-            forecasts_df=pd.concat(forecasts, ignore_index=True),
-            ids=[str(index) for index in range(len(origins))],
-            plot_random=False,
-            models=["prediction", "baseline"],
-            id_col=series_col,
-            time_col=time_col,
-            target_col=target_col,
-            ax=axes,
-        )
-        fig.suptitle(f"{series_col}: {series}")
-        for axis, origin in zip(axes.flat, origins):
-            axis.set_title(f"Origin: {origin.isoformat()}")
-            axis.axvline(origin, color="black", linestyle="--", linewidth=1)
-            if use_case.horizon == 1:
-                for line in axis.lines[:3]:
-                    line.set_marker(".")
-        return fig
-    finally:
-        plt.close(fig)
+    return fig
 
 
 def _log_forecast_figures(

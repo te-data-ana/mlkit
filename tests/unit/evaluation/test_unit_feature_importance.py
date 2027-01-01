@@ -1,4 +1,5 @@
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -63,6 +64,20 @@ def test_permutation_feature_importance_rejects_invalid_limits(
             y=[0, 1],
             **kwargs,
         )
+
+
+def test_shap_beeswarm_regressor_creates_no_pyplot_figure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    frame = pd.DataFrame({"x": [0.0, 1.0, 2.0, 3.0]})
+    model = LinearRegression().fit(frame, [0.0, 1.0, 2.0, 3.0])
+    monkeypatch.setattr(
+        plt, "new_figure_manager", MagicMock(side_effect=AssertionError("pyplot"))
+    )
+
+    plot = shap_beeswarm_regressor(model=model, background=frame, X=frame)
+
+    assert plot.figure.axes
 
 
 def test_shap_beeswarm_regressor_returns_closed_on_failure(

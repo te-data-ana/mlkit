@@ -49,7 +49,8 @@ Choose `class_label` explicitly for multiclass models. Computation can
 be expensive; `max_background` and `max_samples` bound the sampled rows.
 Calibrated ensembles produce separate results for fitted folds, not one
 explanation of the ensemble. Folds can have different transformed names.
-Plots are `matplotlib` figures; callers should close them.
+Plots are `matplotlib` figures that are not registered with `pyplot`; save them
+with `figure.savefig(...)`.
 
 Training uses `fit` rows for SHAP background and `validation` rows for
 explanations. SHAP failures are recorded in the `shap_status` MLflow tag and

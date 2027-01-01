@@ -39,6 +39,14 @@ The workspace-level pytest configuration disables MLflow telemetry during test
 runs. MLflow otherwise starts a background telemetry consumer that is not part
 of the test contract.
 
+The root [`conftest.py`](../conftest.py) forces Matplotlib's non-interactive
+`Agg` backend. On a desktop session (including WSLg), Matplotlib otherwise
+selects Tk, and a Tk figure garbage-collected on another thread  aborts the
+whole run with `Fatal Python error: Illegal instruction`
+(`Tcl_AsyncDelete: async handler deleted by the wrong thread`).
+Code that only saves or logs plots should create `matplotlib.figure.Figure`
+objects rather than use `pyplot`.
+
 The `use-cases` group remains enabled with `--no-dev`; exclude it explicitly
 when it is not needed. Install hooks with `uv run pre-commit install` and run
 them with `uv run pre-commit run --all-files`.

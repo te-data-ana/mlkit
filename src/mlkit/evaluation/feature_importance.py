@@ -9,7 +9,6 @@ import numpy as np
 import pandas as pd
 import shap
 from joblib import parallel_backend
-from matplotlib import pyplot as plt
 from matplotlib.figure import Figure
 from sklearn.base import BaseEstimator, ClassifierMixin, RegressorMixin, is_regressor
 from sklearn.calibration import CalibratedClassifierCV
@@ -308,41 +307,36 @@ def shap_beeswarm(
         random_state=random_state,
     )
     results = []
-    try:
-        for fold, pipeline, predictor in _folds(model):
-            bg, adapter = _transformed(pipeline, predictor, background)
-            frame, _ = _transformed(pipeline, predictor, X)
-            if list(bg.columns) != list(frame.columns):
-                raise ValueError("Background and explanation features do not match.")
-            if isinstance(adapter, _TransformedRegressor):
-                if class_label is not None:
-                    raise ValueError("Regression explanations have no class label.")
-                label = None
-                predict = adapter.predict
-            else:
-                classes = adapter.classes_
-                if class_label is None and len(classes) != 2:
-                    raise ValueError("class_label is required for multiclass models.")
-                label = classes[1] if class_label is None else class_label
-                matches = np.flatnonzero(classes == label)
-                if len(matches) != 1:
-                    raise ValueError(f"Unknown class label: {label!r}.")
-                index = int(matches[0])
-                predict = partial(_class_probability, adapter=adapter, index=index)
+    for fold, pipeline, predictor in _folds(model):
+        bg, adapter = _transformed(pipeline, predictor, background)
+        frame, _ = _transformed(pipeline, predictor, X)
+        if list(bg.columns) != list(frame.columns):
+            raise ValueError("Background and explanation features do not match.")
+        if isinstance(adapter, _TransformedRegressor):
+            if class_label is not None:
+                raise ValueError("Regression explanations have no class label.")
+            label = None
+            predict = adapter.predict
+        else:
+            classes = adapter.classes_
+            if class_label is None and len(classes) != 2:
+                raise ValueError("class_label is required for multiclass models.")
+            label = classes[1] if class_label is None else class_label
+            matches = np.flatnonzero(classes == label)
+            if len(matches) != 1:
+                raise ValueError(f"Unknown class label: {label!r}.")
+            index = int(matches[0])
+            predict = partial(_class_probability, adapter=adapter, index=index)
 
-            explainer = shap.Explainer(
-                predict,
-                bg,
-                algorithm="permutation",
-                seed=random_state,
-            )
-            explanation = explainer(frame)
-            figure = _beeswarm_figure(explanation, max_display=max_display)
-            results.append(BeeswarmPlot(fold=fold, class_label=label, figure=figure))
-    except Exception:
-        for result in results:
-            plt.close(result.figure)
-        raise
+        explainer = shap.Explainer(
+            predict,
+            bg,
+            algorithm="permutation",
+            seed=random_state,
+        )
+        explanation = explainer(frame)
+        figure = _beeswarm_figure(explanation, max_display=max_display)
+        results.append(BeeswarmPlot(fold=fold, class_label=label, figure=figure))
     return results
 
 
@@ -414,18 +408,15 @@ def _beeswarm_figure(explanation: Any, *, max_display: int) -> Figure:
     Returns:
         Matplotlib figure with beeswarm plot.
     """
-    figure, axes = plt.subplots(figsize=(12, max_display * 2 / 3))
-    try:
-        shap.plots.beeswarm(
-            explanation,
-            max_display=max_display,
-            ax=axes,
-            show=False,
-            plot_size=None,
-        )
-        figure.tight_layout()
-        figure.subplots_adjust(left=0.35)
-    except Exception:
-        plt.close(figure)
-        raise
+    # Avoid pyplot: its GUI backends can abort when figures are garbage-collected.
+    figure = Figure(figsize=(12, max_display * 2 / 3))
+    shap.plots.beeswarm(
+        explanation,
+        max_display=max_display,
+        ax=figure.subplots(),
+        show=False,
+        plot_size=None,
+    )
+    figure.tight_layout()
+    figure.subplots_adjust(left=0.35)
     return figure

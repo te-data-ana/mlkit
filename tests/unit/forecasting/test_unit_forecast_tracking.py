@@ -49,6 +49,31 @@ def test_plot_forecast_series_rejects_missing_validation_windows(
         tracking._plot_forecast_series(forecast_case, result, history, "a")
 
 
+def test_plot_forecast_series_creates_no_pyplot_figure(
+    forecast_case: ForecastingUseCase,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    times = pd.date_range("2020-01-01", periods=4, freq="10min")
+    history = pd.DataFrame({"zone": "a", "time": times, "target": [1.0, 2, 3, 4]})
+    result = SimpleNamespace(
+        predictions=history.tail(2).assign(
+            origin=times[1], prediction=1.0, baseline=2.0
+        ),
+        season_length=2,
+    )
+    monkeypatch.setattr(
+        plt, "new_figure_manager", MagicMock(side_effect=AssertionError("pyplot"))
+    )
+
+    figure = tracking._plot_forecast_series(forecast_case, result, history, "a")
+
+    assert [text.get_text() for text in figure.legends[0].get_texts()] == [
+        "target",
+        "prediction",
+        "baseline",
+    ]
+
+
 def test_log_forecast_figures_logs_success_and_handles_failure(
     forecast_case: ForecastingUseCase,
     monkeypatch: pytest.MonkeyPatch,
