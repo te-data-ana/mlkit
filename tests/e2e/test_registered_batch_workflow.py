@@ -5,7 +5,7 @@ import pytest
 from sklearn.pipeline import Pipeline
 
 from mlkit import data
-from mlkit.serving import batch as batch_predict
+from mlkit.serving import batch
 from mlkit.tracking.registry import ModelRegistry
 from mlkit.training import TrainingResult
 from mlkit.use_cases import UseCase
@@ -35,7 +35,7 @@ def test_batch_prediction_uses_registered_model(
         data_dir=generated_inference_csv.parent,
     )
 
-    predictions = batch_predict.run_batch_prediction(
+    predictions = batch.run_batch_prediction(
         df=input_df,
         use_case=binary_use_case,
         tracking_uri=registered_model.tracking_uri,

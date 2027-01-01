@@ -10,7 +10,7 @@ import pytest
 from mlkit import cli
 from mlkit.data import storage
 from mlkit.monitoring.core import build_monitoring_report
-from mlkit.serving import batch as batch_predict
+from mlkit.serving import batch
 from mlkit.serving.model_loader import LoadedModel, ModelMetadata
 from mlkit.serving.predictor import Predictor
 from mlkit.tracking.manifest import TrainingManifest
@@ -37,9 +37,9 @@ def test_batch_predict_cli_writes_opt_in_timestamp_to_unpartitioned_parquet(
     source.to_parquet(tmp_path / "input.parquet", index=False)
     prediction_time = datetime(2026, 2, 1, tzinfo=UTC)
     monkeypatch.setattr(cli, "ServingSettings", lambda: settings)
-    monkeypatch.setattr(batch_predict, "validate_data", lambda df, use_case: df)
+    monkeypatch.setattr(batch, "validate_data", lambda df, use_case: df)
     monkeypatch.setattr(
-        batch_predict,
+        batch,
         "load_model",
         lambda **kwargs: LoadedModel(
             Model(), ModelMetadata("model", None, 1, 0.5), random_use_case
@@ -99,9 +99,9 @@ def test_batch_predict_cli_adds_missing_configured_time_column(
     pd.DataFrame({"label": [0, 1]}).to_parquet(tmp_path / "input.parquet", index=False)
     prediction_time = datetime(2026, 2, 1, tzinfo=UTC)
     monkeypatch.setattr(cli, "ServingSettings", lambda: settings)
-    monkeypatch.setattr(batch_predict, "validate_data", lambda df, use_case: df)
+    monkeypatch.setattr(batch, "validate_data", lambda df, use_case: df)
     monkeypatch.setattr(
-        batch_predict,
+        batch,
         "load_model",
         lambda **kwargs: LoadedModel(
             Model(), ModelMetadata("model", None, 1, 0.5), binary_use_case
@@ -147,7 +147,7 @@ def test_batch_predict_cli_scores_timestamp_free_parquet_with_manifest(
     predict = Mock(return_value=prediction)
     monkeypatch.setattr(cli, "ServingSettings", lambda: settings)
     monkeypatch.setattr(tracking.TrainingManifest, "read", Mock(return_value=manifest))
-    monkeypatch.setattr(batch_predict, "run_batch_prediction", predict)
+    monkeypatch.setattr(batch, "run_batch_prediction", predict)
 
     cli.main(
         [
@@ -180,9 +180,7 @@ def test_batch_predict_cli_timestamp_override(
     source = pd.DataFrame({"timestamp": pd.to_datetime(["2026-01-01"])})
     source.to_parquet(tmp_path / "input.parquet", index=False)
     monkeypatch.setattr(cli, "ServingSettings", lambda: settings)
-    monkeypatch.setattr(
-        batch_predict, "run_batch_prediction", Mock(return_value=source)
-    )
+    monkeypatch.setattr(batch, "run_batch_prediction", Mock(return_value=source))
     cli.main(
         [
             "batch-predict",

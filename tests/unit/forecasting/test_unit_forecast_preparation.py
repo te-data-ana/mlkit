@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 from pydantic import ValidationError
 
-from mlkit.forecasting import preparation as forecast_preparation
+from mlkit.forecasting import preparation
 from mlkit.forecasting.preparation_pipeline import (
     _audit,
     prepare_forecast_frame,
@@ -158,16 +158,14 @@ def test_spec_discovery_rejects_missing_duplicate_and_wrong_case(
 ) -> None:
     spec = _spec()
     point = SimpleNamespace(name="sample", load=lambda: spec)
-    monkeypatch.setattr(forecast_preparation, "entry_points", lambda *, group: [point])
-    assert forecast_preparation.get_uci_forecasting_preparation("sample") == spec
+    monkeypatch.setattr(preparation, "entry_points", lambda *, group: [point])
+    assert preparation.get_uci_forecasting_preparation("sample") == spec
     with pytest.raises(ValueError, match="Expected one"):
-        forecast_preparation.get_uci_forecasting_preparation("unknown")
-    monkeypatch.setattr(
-        forecast_preparation, "entry_points", lambda *, group: [point, point]
-    )
+        preparation.get_uci_forecasting_preparation("unknown")
+    monkeypatch.setattr(preparation, "entry_points", lambda *, group: [point, point])
     with pytest.raises(ValueError, match="Expected one"):
-        forecast_preparation.get_uci_forecasting_preparation("sample")
+        preparation.get_uci_forecasting_preparation("sample")
     point.load = lambda: replace(spec, use_case="other")
-    monkeypatch.setattr(forecast_preparation, "entry_points", lambda *, group: [point])
+    monkeypatch.setattr(preparation, "entry_points", lambda *, group: [point])
     with pytest.raises(ValueError, match="Invalid"):
-        forecast_preparation.get_uci_forecasting_preparation("sample")
+        preparation.get_uci_forecasting_preparation("sample")

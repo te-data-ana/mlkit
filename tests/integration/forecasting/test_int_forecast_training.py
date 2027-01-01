@@ -13,7 +13,7 @@ from mlforecast.auto import AutoMLForecast
 
 from mlkit.config.forecasting import ForecastFeatures, FourierSpec
 from mlkit.config.tuning import TuningConfig
-from mlkit.forecasting import tuning as forecast_tuning
+from mlkit.forecasting import tuning
 from mlkit.forecasting.config import ForecastEarlyStoppingConfig
 from mlkit.forecasting.model import create_forecast_model
 from mlkit.forecasting.training import predict_forecast, train_forecast
@@ -228,7 +228,7 @@ def test_tuning_configures_rolling_windows_and_mae(
     captured: dict[str, Any] = {}
     created_model_jobs: list[int] = []
     created_model_seeds: list[int] = []
-    original_create_model = forecast_tuning.create_model
+    original_create_model = tuning.create_model
     original_sampler = optuna.samplers.TPESampler
 
     def inspect_create_model(**kwargs: Any) -> Any:
@@ -262,7 +262,7 @@ def test_tuning_configures_rolling_windows_and_mae(
         return original_fit(self, **kwargs)
 
     monkeypatch.setattr(AutoMLForecast, "fit", inspect_fit)
-    monkeypatch.setattr(forecast_tuning, "create_model", inspect_create_model)
+    monkeypatch.setattr(tuning, "create_model", inspect_create_model)
     monkeypatch.setattr(optuna.samplers, "TPESampler", inspect_sampler)
     result = train_forecast(
         use_case=forecast_case,
@@ -310,13 +310,13 @@ def test_lightgbm_forecast_stops_without_tuning(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     setups: list[dict[str, Any]] = []
-    original_setup = forecast_tuning._setup_lightgbm_cv
+    original_setup = tuning._setup_lightgbm_cv
 
     def setup(cv: Any, **kwargs: Any) -> None:
         setups.append(kwargs)
         original_setup(cv, **kwargs)
 
-    monkeypatch.setattr(forecast_tuning, "_setup_lightgbm_cv", setup)
+    monkeypatch.setattr(tuning, "_setup_lightgbm_cv", setup)
     result = train_forecast(
         use_case=forecast_case,
         df=history_df,
@@ -354,9 +354,7 @@ def test_disabled_forecast_stopping_without_tuning_uses_estimator_cap(
     def unexpected_selection(**kwargs: Any) -> None:
         raise AssertionError(f"Unexpected stopping selection: {kwargs}")
 
-    monkeypatch.setattr(
-        forecast_tuning, "select_forecast_iterations", unexpected_selection
-    )
+    monkeypatch.setattr(tuning, "select_forecast_iterations", unexpected_selection)
     result = train_forecast(
         use_case=forecast_case,
         df=history_df,
@@ -380,7 +378,7 @@ def test_lightgbm_forecast_tuning_selects_iterations_and_respects_boundaries(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     setups: list[dict[str, Any]] = []
-    original_setup = forecast_tuning._setup_lightgbm_cv
+    original_setup = tuning._setup_lightgbm_cv
 
     def setup(cv: Any, **kwargs: Any) -> None:
         assert cv.num_threads == cv.bst_threads == cv.ts.num_threads == 1
@@ -393,7 +391,7 @@ def test_lightgbm_forecast_tuning_selects_iterations_and_respects_boundaries(
             for _, booster, _ in cv.items
         )
 
-    monkeypatch.setattr(forecast_tuning, "_setup_lightgbm_cv", setup)
+    monkeypatch.setattr(tuning, "_setup_lightgbm_cv", setup)
     case = replace(forecast_case, dynamic_features=TemperatureFeatures)
     result = train_forecast(
         case,
@@ -460,7 +458,7 @@ def test_disabled_forecast_lightgbm_stopping_uses_automl(
     def unexpected_cv(**kwargs: Any) -> None:
         raise AssertionError(f"Unexpected LightGBMCV: {kwargs}")
 
-    monkeypatch.setattr(forecast_tuning, "LightGBMCV", unexpected_cv)
+    monkeypatch.setattr(tuning, "LightGBMCV", unexpected_cv)
     result = train_forecast(
         forecast_case,
         history_df,
@@ -493,7 +491,7 @@ def test_lightgbm_cv_uses_tuned_dataset_parameters(
     cv = LightGBMCV(freq=case.frequency, lags=[1])
     cv.bst_threads = 1
     cv.ts.num_threads = 1
-    forecast_tuning._setup_lightgbm_cv(
+    tuning._setup_lightgbm_cv(
         cv,
         df=history,
         use_case=case,
@@ -511,15 +509,15 @@ def test_parallel_lightgbm_forecast_trials_respect_cpu_budget(
     history_df: pd.DataFrame,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    original_setup = forecast_tuning._setup_lightgbm_cv
+    original_setup = tuning._setup_lightgbm_cv
     trial_threads: list[tuple[int, int]] = []
 
     def setup(cv: Any, **kwargs: Any) -> None:
         original_setup(cv, **kwargs)
         trial_threads.append((cv.ts.num_threads, cv.items[0][1].params["num_threads"]))
 
-    monkeypatch.setattr(forecast_tuning, "_setup_lightgbm_cv", setup)
-    result = forecast_tuning.tune_forecast(
+    monkeypatch.setattr(tuning, "_setup_lightgbm_cv", setup)
+    result = tuning.tune_forecast(
         forecast_case,
         history_df,
         model_alias="lgbm",

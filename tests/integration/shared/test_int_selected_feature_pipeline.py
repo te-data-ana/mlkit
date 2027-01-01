@@ -10,11 +10,11 @@ from sklearn.linear_model import LogisticRegression
 
 from mlkit.models import IdentityFeatureBuilder, build_model_pipeline
 from mlkit.training import build_selected_pipeline, select_influential_features
-from tests.support.feature_importance import features_importance as importance
+from tests.support.feature_importance import features_importance
 
 
 def test_select_features_exclusive_threshold_and_refit() -> None:
-    selection = select_influential_features(importance(["x", "z"], [0.2, 0.0]))
+    selection = select_influential_features(features_importance(["x", "z"], [0.2, 0.0]))
     assert selection.selected == ("x",)
     assert selection.dropped == ("z",)
     X = pd.DataFrame({"x": np.arange(20), "z": np.arange(20) % 2})
@@ -34,7 +34,7 @@ def test_selected_pipeline_works_in_calibration_and_survives_serialization(
 ) -> None:
     X = pd.DataFrame({"x": np.arange(60), "z": np.arange(60) % 2})
     y = np.array([0, 1] * 30)
-    selection = select_influential_features(importance(["x", "z"], [0, 1]))
+    selection = select_influential_features(features_importance(["x", "z"], [0, 1]))
     base = build_selected_pipeline(
         pipeline=build_model_pipeline(
             model=LogisticRegression(),

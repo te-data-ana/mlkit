@@ -12,7 +12,7 @@ from utilsforecast.feature_engineering import fourier
 
 from mlkit.config.forecasting import ForecastFeatures, FourierSpec
 from mlkit.config.tuning import TuningConfig
-from mlkit.forecasting import tuning as forecast_tuning
+from mlkit.forecasting import tuning
 from mlkit.forecasting.config import ForecastEarlyStoppingConfig
 from mlkit.forecasting.features import add_fourier_features
 from mlkit.forecasting.model import create_forecast_model
@@ -201,9 +201,9 @@ def test_lightgbm_tuning_stopping_and_cap(
         with pytest.raises(ValueError, match="invalid predictions"):
             metric([1.0], [np.nan], None, None)
 
-    monkeypatch.setattr(forecast_tuning, "LightGBMCV", FakeCV)
-    monkeypatch.setattr(forecast_tuning, "_setup_lightgbm_cv", setup)
-    result = forecast_tuning.tune_forecast(
+    monkeypatch.setattr(tuning, "LightGBMCV", FakeCV)
+    monkeypatch.setattr(tuning, "_setup_lightgbm_cv", setup)
+    result = tuning.tune_forecast(
         replace(forecast_case, target_type="count"),
         history_df,
         model_alias="lgbm",
@@ -240,7 +240,7 @@ def test_forecast_lightgbm_rejects_conflicting_stopping_parameters(
     params: dict[str, Any],
 ) -> None:
     with pytest.raises(ValueError, match="LightGBM"):
-        forecast_tuning.tune_forecast(
+        tuning.tune_forecast(
             forecast_case,
             history_df,
             model_alias="lgbm",

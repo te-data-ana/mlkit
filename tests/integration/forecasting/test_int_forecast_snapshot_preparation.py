@@ -15,18 +15,10 @@ from mlkit.forecasting.preparation_pipeline import (
     prepare_uci_forecasting_snapshot,
 )
 from mlkit.use_cases import ForecastingUseCase
-from tests.support.forecasting import (
-    forecast_preparation as _forecast_preparation,
-)
-from tests.support.forecasting import (
-    forecast_preparation_case as _case,
-)
-from tests.support.forecasting import (
-    forecast_preparation_encoded_spec as _encoded_spec,
-)
-from tests.support.forecasting import (
-    forecast_preparation_spec as _spec,
-)
+from tests.support.forecasting import forecast_preparation
+from tests.support.forecasting import forecast_preparation_case as _case
+from tests.support.forecasting import forecast_preparation_encoded_spec as _encoded_spec
+from tests.support.forecasting import forecast_preparation_spec as _spec
 
 
 class Rain(BaseModel):
@@ -377,7 +369,7 @@ def test_prepare_uci_forecast_broadcasts_dynamic_features(
         snapshot_dir=tmp_path,
         dataset_name="prepared",
         use_case=replace(forecast_case, dynamic_features=WeatherFeatures),
-        preparation=_forecast_preparation(dynamic=True),
+        preparation=forecast_preparation(dynamic=True),
         settings=RuntimeSettings(project_root=tmp_path),
     )
     result = pd.read_parquet(tmp_path / "data/prepared")
@@ -397,7 +389,7 @@ def test_prepare_uci_forecast_broadcasts_dynamic_features(
             snapshot_dir=tmp_path,
             dataset_name="prepared",
             use_case=replace(forecast_case, dynamic_features=WeatherFeatures),
-            preparation=_forecast_preparation(dynamic=True),
+            preparation=forecast_preparation(dynamic=True),
             settings=RuntimeSettings(project_root=tmp_path),
         )
 
@@ -418,7 +410,7 @@ def test_prepare_uci_forecast_supports_explicit_time_formats(
         snapshot_dir=tmp_path,
         dataset_name="prepared",
         use_case=forecast_case,
-        preparation=_forecast_preparation(time_format=time_format),
+        preparation=forecast_preparation(time_format=time_format),
         settings=settings,
     )
     result = pd.read_parquet(tmp_path / "data" / "prepared")
@@ -435,7 +427,7 @@ def test_prepare_uci_forecast_supports_explicit_time_formats(
             snapshot_dir=tmp_path,
             dataset_name="prepared",
             use_case=forecast_case,
-            preparation=_forecast_preparation(time_format="%Y"),
+            preparation=forecast_preparation(time_format="%Y"),
             settings=settings,
         )
 
@@ -453,7 +445,7 @@ def test_prepare_uci_forecast_preserves_gaps(
         snapshot_dir=tmp_path,
         dataset_name="out",
         use_case=forecast_case,
-        preparation=_forecast_preparation(),
+        preparation=forecast_preparation(),
         settings=RuntimeSettings(project_root=tmp_path),
     )
     audit = json.loads((tmp_path / "data/out.audit.json").read_text())

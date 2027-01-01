@@ -5,10 +5,10 @@ import pandas as pd
 import pytest
 import yaml
 
-import mlkit.forecasting.window_plot as windows
 from mlkit import cli
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data.storage import write_parquet_dataset
+from mlkit.forecasting import window_plot
 from mlkit.forecasting.config import ForecastConfig
 from mlkit.use_cases import ForecastingUseCase
 
@@ -42,7 +42,7 @@ def test_plot_windows_uses_actual_grid_and_overlaps(
     window_config: ForecastConfig,
     prepared: RuntimeSettings,
 ) -> None:
-    result = windows.plot_validation_windows(
+    result = window_plot.plot_validation_windows(
         "history", forecast_case, window_config, series="b", settings=prepared
     )
     try:
@@ -71,7 +71,7 @@ def test_plot_insufficient_history_and_tuning(
             )
         }
     )
-    result = windows.plot_validation_windows(
+    result = window_plot.plot_validation_windows(
         "history",
         forecast_case,
         config,
@@ -96,7 +96,7 @@ def test_plot_insufficient_history_and_tuning(
         assert result.required_tuning_history == 19
         assert len(result.issues) == 3
         assert len(result.figure.axes[0].patches) == 1
-        assert "hypothetical" in windows.format_window_report(result)
+        assert "hypothetical" in window_plot.format_window_report(result)
     finally:
         plt.close(result.figure)
 
@@ -113,7 +113,7 @@ def test_plot_respects_config_date_range_and_exact_history_guard(
             )
         }
     )
-    result = windows.plot_validation_windows(
+    result = window_plot.plot_validation_windows(
         "history",
         forecast_case,
         config,
@@ -128,7 +128,7 @@ def test_plot_respects_config_date_range_and_exact_history_guard(
         assert not result.issues
     finally:
         plt.close(result.figure)
-    exact = windows.plot_validation_windows(
+    exact = window_plot.plot_validation_windows(
         "history",
         forecast_case,
         config,
@@ -153,7 +153,7 @@ def test_plot_rejects_missing_series_and_mismatched_grid(
     history_df: pd.DataFrame,
 ) -> None:
     with pytest.raises(ValueError, match="Unknown forecast series"):
-        windows.plot_validation_windows(
+        window_plot.plot_validation_windows(
             "history", forecast_case, window_config, series="z", settings=prepared
         )
     shorter = history_df.loc[
@@ -165,7 +165,7 @@ def test_plot_rejects_missing_series_and_mismatched_grid(
     other = RuntimeSettings(project_root=tmp_path / "other")
     write_parquet_dataset(shorter, "history", "time", settings=other)
     with pytest.raises(ValueError, match="common series timestamp grid"):
-        windows.plot_validation_windows(
+        window_plot.plot_validation_windows(
             "history", forecast_case, window_config, settings=other
         )
 
@@ -193,10 +193,12 @@ def test_cli_plots_and_reports_insufficient_history(
         )
     )
     monkeypatch.setattr(cli, "RuntimeSettings", lambda: prepared)
-    monkeypatch.setattr(windows, "get_forecasting_use_case", lambda _: forecast_case)
+    monkeypatch.setattr(
+        window_plot, "get_forecasting_use_case", lambda _: forecast_case
+    )
     shown = []
     monkeypatch.setattr(
-        windows, "show_validation_windows", lambda result: shown.append(result)
+        window_plot, "show_validation_windows", lambda result: shown.append(result)
     )
     with pytest.raises(SystemExit) as exc:
         cli.main(

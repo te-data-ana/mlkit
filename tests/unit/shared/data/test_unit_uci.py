@@ -11,17 +11,15 @@ from mlkit.data import uci
 from mlkit.data.uci import fetch_uci_snapshot, prepare_uci_snapshot
 from mlkit.models import IdentityFeatureBuilder
 from mlkit.use_cases import ForecastingUseCase, UseCase
-from tests.support.data import write_snapshot as _write_snapshot
-from tests.support.forecasting import (
-    forecast_preparation as _forecast_preparation,
-)
+from tests.support.data import write_snapshot
+from tests.support.forecasting import forecast_preparation
 
 
 def test_prepare_uci_forecast_rejects_empty_format(
     tmp_path: Path, forecast_case: ForecastingUseCase
 ) -> None:
     with pytest.raises(ValueError, match="nonempty"):
-        _forecast_preparation(time_format=" ")
+        forecast_preparation(time_format=" ")
 
 
 def test_uci_snapshot_preserves_dataframes_and_metadata(
@@ -160,7 +158,7 @@ def test_uci_snapshot_rejects_invalid_other_columns(
 def test_prepare_uci_rejects_invalid_selection_and_renames(
     tmp_path: Path, options: dict[str, object]
 ) -> None:
-    _write_snapshot(
+    write_snapshot(
         directory=tmp_path,
         features=pd.DataFrame({"value": [1]}),
         targets=pd.DataFrame({"label": [1]}),
@@ -181,7 +179,7 @@ def test_prepare_uci_rejects_invalid_selection_and_renames(
 def test_prepare_uci_rejects_invalid_ids(
     tmp_path: Path, ids: dict[str, list[int]], error: str
 ) -> None:
-    _write_snapshot(
+    write_snapshot(
         tmp_path, pd.DataFrame({"Value": [5, 6]}), pd.DataFrame({"Label": [0, 1]})
     )
     pd.DataFrame(ids).to_parquet(tmp_path / "ids.parquet")
@@ -217,7 +215,7 @@ def test_prepare_uci_rejects_invalid_classification_snapshot_with_use_case(
         feature_schema=Features,
         feature_builder_factory=IdentityFeatureBuilder,
     )
-    _write_snapshot(tmp_path, pd.DataFrame(features), pd.DataFrame(targets))
+    write_snapshot(tmp_path, pd.DataFrame(features), pd.DataFrame(targets))
     output = tmp_path / "prepared.parquet"
     with pytest.raises(ValueError, match=error):
         prepare_uci_snapshot(
@@ -246,7 +244,7 @@ def test_prepare_uci_rejects_invalid_snapshots_and_mappings(
     mapping: dict | None,
     error: str,
 ) -> None:
-    _write_snapshot(tmp_path, pd.DataFrame(features), pd.DataFrame(targets))
+    write_snapshot(tmp_path, pd.DataFrame(features), pd.DataFrame(targets))
     with pytest.raises(ValueError, match=error):
         prepare_uci_snapshot(
             tmp_path, tmp_path / "prepared.parquet", target_mappings=mapping

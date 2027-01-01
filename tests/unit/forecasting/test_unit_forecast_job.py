@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from mlkit.forecasting.jobs import training as forecast_training
+from mlkit.forecasting.jobs import training
 from mlkit.forecasting.jobs.training import train_forecasting_job
 from mlkit.use_cases import ForecastingUseCase
 
@@ -46,7 +46,7 @@ def test_default_forecast_manifest_rejects_path_separators(
 ) -> None:
     monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
     monkeypatch.setattr(
-        forecast_training,
+        training,
         "get_forecasting_use_case",
         lambda name: replace(forecast_case, name=name),
     )

@@ -9,7 +9,7 @@ import pytest
 
 from mlkit.config.settings import RuntimeSettings
 from mlkit.data.storage import write_parquet_dataset
-from mlkit.forecasting import oracle as forecast_oracle
+from mlkit.forecasting import oracle
 from mlkit.use_cases import ForecastingUseCase
 
 
@@ -21,7 +21,7 @@ def test_oracle_writes_complete_feature_only_horizon(
         oracle_history, "prepared", timestamp_column="time", settings=settings
     )
     output = tmp_path / "output" / "future.parquet"
-    forecast_oracle.prepare_oracle_future(
+    oracle.prepare_oracle_future(
         dataset_name="prepared",
         output_path=output,
         cutoff="2020-01-01 00:20",
@@ -54,7 +54,7 @@ def test_generic_cli_resolves_use_case_and_writes_future(
         assert name == oracle_case.name
         return oracle_case
 
-    monkeypatch.setattr(forecast_oracle, "get_forecasting_use_case", get_case)
+    monkeypatch.setattr(oracle, "get_forecasting_use_case", get_case)
     output = tmp_path / "future.parquet"
     monkeypatch.setattr(
         sys,
@@ -71,7 +71,7 @@ def test_generic_cli_resolves_use_case_and_writes_future(
             "2020-01-01 00:20",
         ],
     )
-    forecast_oracle.main()
+    oracle.main()
     assert len(pd.read_parquet(output)) == 3 * oracle_case.horizon
 
 
@@ -123,11 +123,9 @@ def test_oracle_rejects_invalid_future(
                 & (oracle_history["time"] == pd.Timestamp("2020-01-01 00:20"))
             )
         ]
-    monkeypatch.setattr(
-        forecast_oracle, "read_forecast_history", lambda **_: oracle_history
-    )
+    monkeypatch.setattr(oracle, "read_forecast_history", lambda **_: oracle_history)
     with pytest.raises(ValueError, match=message):
-        forecast_oracle.prepare_oracle_future(
+        oracle.prepare_oracle_future(
             "prepared",
             tmp_path / "future.parquet",
             "2020-01-01 00:20",

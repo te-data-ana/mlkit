@@ -10,8 +10,7 @@ import pytest
 import yaml
 
 from mlkit.data.storage import write_parquet_dataset
-from mlkit.forecasting.jobs import batch as forecast_batch
-from mlkit.forecasting.jobs import training as forecast_training
+from mlkit.forecasting.jobs import batch, training
 from mlkit.forecasting.jobs.batch import predict_forecasting_job
 from mlkit.forecasting.jobs.training import train_forecasting_job
 from mlkit.forecasting.model_loader import load_forecast_model
@@ -38,12 +37,10 @@ def test_forecast_job_passes_lightgbm_stopping_config(
     monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
     monkeypatch.setattr(
-        forecast_training, "get_forecasting_use_case", lambda name: forecast_case
+        training, "get_forecasting_use_case", lambda name: forecast_case
     )
-    monkeypatch.setattr(
-        forecast_training, "read_forecast_history", lambda **kwargs: history_df
-    )
-    monkeypatch.setattr(forecast_training, "log_forecast", lambda **kwargs: None)
+    monkeypatch.setattr(training, "read_forecast_history", lambda **kwargs: history_df)
+    monkeypatch.setattr(training, "log_forecast", lambda **kwargs: None)
     config = tmp_path / "config.yaml"
     config.write_text(
         yaml.safe_dump(
@@ -89,7 +86,7 @@ def test_forecast_job_logs_failure_and_preserves_exception(
     monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
     monkeypatch.setattr(
-        forecast_training, "get_forecasting_use_case", lambda name: forecast_case
+        training, "get_forecasting_use_case", lambda name: forecast_case
     )
     failure = ValueError("history unavailable")
 
@@ -98,8 +95,8 @@ def test_forecast_job_logs_failure_and_preserves_exception(
             raise failure
         return history_df
 
-    monkeypatch.setattr(forecast_training, "read_forecast_history", read_history)
-    monkeypatch.setattr(forecast_training, "log_forecast", lambda **kwargs: None)
+    monkeypatch.setattr(training, "read_forecast_history", read_history)
+    monkeypatch.setattr(training, "log_forecast", lambda **kwargs: None)
     config = tmp_path / "config.yaml"
     config.write_text(
         yaml.safe_dump(
@@ -142,7 +139,7 @@ def test_tuned_forecast_job_tracks_and_loads_final_model(
     history_df: pd.DataFrame,
 ) -> None:
     monkeypatch.setattr(
-        forecast_training, "get_forecasting_use_case", lambda name: forecast_case
+        training, "get_forecasting_use_case", lambda name: forecast_case
     )
     monkeypatch.setattr(
         "mlkit.forecasting.tracking._log_forecast_shap", lambda *args: None
@@ -211,9 +208,7 @@ def test_tuned_forecast_job_tracks_and_loads_final_model(
     )
     model_dir.resolve().relative_to(tmp_path.resolve())
     (model_dir / "MLmodel").unlink()
-    monkeypatch.setattr(
-        forecast_batch, "get_forecasting_use_case", lambda name: forecast_case
-    )
+    monkeypatch.setattr(batch, "get_forecasting_use_case", lambda name: forecast_case)
     output = tmp_path / "missing-model-output" / "predictions.parquet"
     with pytest.raises(mlflow.exceptions.MlflowException, match="MLmodel"):
         predict_forecasting_job(
@@ -254,12 +249,10 @@ def test_forecast_job_seed_precedence(
     monkeypatch.setenv("MLKIT_PROJECT_ROOT", str(tmp_path))
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{tmp_path / 'mlflow.db'}")
     monkeypatch.setattr(
-        forecast_training, "get_forecasting_use_case", lambda name: forecast_case
+        training, "get_forecasting_use_case", lambda name: forecast_case
     )
-    monkeypatch.setattr(
-        forecast_training, "read_forecast_history", lambda **kwargs: history_df
-    )
-    monkeypatch.setattr(forecast_training, "log_forecast", lambda **kwargs: None)
+    monkeypatch.setattr(training, "read_forecast_history", lambda **kwargs: history_df)
+    monkeypatch.setattr(training, "log_forecast", lambda **kwargs: None)
     config = tmp_path / "config.yaml"
     config.write_text(
         yaml.safe_dump(

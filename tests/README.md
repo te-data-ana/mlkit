@@ -31,6 +31,10 @@ tests without the bundled package:
 uv run --isolated --no-group use-cases pytest tests
 ```
 
+The workspace-level pytest configuration disables MLflow telemetry during test
+runs. MLflow otherwise starts a background telemetry consumer that is not part
+of the test contract.
+
 The `use-cases` group remains enabled with `--no-dev`; exclude it explicitly
 when it is not needed. Install hooks with `uv run pre-commit install` and run
 them with `uv run pre-commit run --all-files`.

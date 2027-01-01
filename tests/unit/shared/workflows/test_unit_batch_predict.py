@@ -9,7 +9,7 @@ import pytest
 
 from mlkit import cli, data
 from mlkit.data import storage
-from mlkit.serving import batch as batch_predict
+from mlkit.serving import batch
 from mlkit.tracking.manifest import TrainingManifest
 from mlkit.use_cases import ClassTargetValues, UseCase
 
@@ -41,7 +41,7 @@ def test_batch_predict_cli_reads_csv_and_writes_predictions(
     predict = Mock(return_value=prediction_df)
     monkeypatch.setattr(cli, "ServingSettings", lambda: settings)
     monkeypatch.setattr(data, "load_raw_data", load_raw_data)
-    monkeypatch.setattr(batch_predict, "run_batch_prediction", predict)
+    monkeypatch.setattr(batch, "run_batch_prediction", predict)
 
     cli.main(
         [
@@ -99,12 +99,12 @@ def test_run_batch_prediction_validates_and_returns_prediction_dataframe(
     load_model = Mock(return_value=Mock())
     predictor = Mock()
     predictor.predict_batch.return_value = prediction_df
-    monkeypatch.setattr(batch_predict, "validate_data", validate_data)
-    monkeypatch.setattr(batch_predict, "load_model", load_model)
-    monkeypatch.setattr(batch_predict, "Predictor", Mock(return_value=predictor))
+    monkeypatch.setattr(batch, "validate_data", validate_data)
+    monkeypatch.setattr(batch, "load_model", load_model)
+    monkeypatch.setattr(batch, "Predictor", Mock(return_value=predictor))
 
-    with caplog.at_level(logging.INFO, logger=batch_predict.logger.name):
-        result = batch_predict.run_batch_prediction(df=input_df, use_case=use_case)
+    with caplog.at_level(logging.INFO, logger=batch.logger.name):
+        result = batch.run_batch_prediction(df=input_df, use_case=use_case)
 
     validate_data.assert_called_once_with(df=input_df, use_case=use_case)
     load_model.assert_called_once_with(
@@ -138,11 +138,11 @@ def test_run_batch_prediction_uses_exact_model_version(
         {"predicted_probability_0": [0.3], "predicted_probability_1": [0.7]}
     )
 
-    monkeypatch.setattr(batch_predict, "validate_data", lambda df, use_case: df)
-    monkeypatch.setattr(batch_predict, "load_model", load_model)
-    monkeypatch.setattr(batch_predict, "Predictor", Mock(return_value=predictor))
+    monkeypatch.setattr(batch, "validate_data", lambda df, use_case: df)
+    monkeypatch.setattr(batch, "load_model", load_model)
+    monkeypatch.setattr(batch, "Predictor", Mock(return_value=predictor))
 
-    batch_predict.run_batch_prediction(
+    batch.run_batch_prediction(
         df=pd.DataFrame({"age": [30]}),
         use_case=binary_use_case,
         model_name="churn-risk",
@@ -175,11 +175,11 @@ def test_run_batch_prediction_uses_manifest(
     predictor.predict_batch.return_value = pd.DataFrame(
         {"predicted_probability_0": [0.3], "predicted_probability_1": [0.7]}
     )
-    monkeypatch.setattr(batch_predict, "validate_data", lambda df, use_case: df)
-    monkeypatch.setattr(batch_predict, "load_model", load_model)
-    monkeypatch.setattr(batch_predict, "Predictor", Mock(return_value=predictor))
+    monkeypatch.setattr(batch, "validate_data", lambda df, use_case: df)
+    monkeypatch.setattr(batch, "load_model", load_model)
+    monkeypatch.setattr(batch, "Predictor", Mock(return_value=predictor))
 
-    batch_predict.run_batch_prediction(
+    batch.run_batch_prediction(
         df=pd.DataFrame({"age": [30]}),
         use_case=binary_use_case,
         manifest=manifest,
@@ -219,7 +219,7 @@ def test_batch_predict_cli_reads_model_manifest(
     monkeypatch.setattr(cli, "ServingSettings", lambda: settings)
     monkeypatch.setattr(data, "load_raw_data", Mock(return_value=input_df))
     monkeypatch.setattr(tracking.TrainingManifest, "read", Mock(return_value=manifest))
-    monkeypatch.setattr(batch_predict, "run_batch_prediction", predict)
+    monkeypatch.setattr(batch, "run_batch_prediction", predict)
 
     cli.main(
         [
@@ -274,7 +274,7 @@ def test_batch_predict_cli_reads_unregistered_model_manifest(
     monkeypatch.setattr(cli, "ServingSettings", lambda: settings)
     monkeypatch.setattr(data, "load_raw_data", Mock(return_value=input_df))
     monkeypatch.setattr(tracking.TrainingManifest, "read", Mock(return_value=manifest))
-    monkeypatch.setattr(batch_predict, "run_batch_prediction", predict)
+    monkeypatch.setattr(batch, "run_batch_prediction", predict)
 
     cli.main(
         [
@@ -306,15 +306,15 @@ def test_batch_prediction_logs_and_reraises_on_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        batch_predict,
+        batch,
         "validate_data",
         Mock(side_effect=RuntimeError("boom")),
     )
     log_exception = Mock()
-    monkeypatch.setattr(batch_predict.logger, "exception", log_exception)
+    monkeypatch.setattr(batch.logger, "exception", log_exception)
 
     with pytest.raises(RuntimeError, match="boom"):
-        batch_predict.run_batch_prediction(
+        batch.run_batch_prediction(
             df=pd.DataFrame({"age": [45]}),
             use_case=binary_use_case,
         )
@@ -344,7 +344,7 @@ def test_batch_predict_cli_reads_and_writes_partitioned_data(
         ),
     )
     monkeypatch.setattr(storage, "read_parquet_dataset", read_dataset)
-    monkeypatch.setattr(batch_predict, "run_batch_prediction", predict)
+    monkeypatch.setattr(batch, "run_batch_prediction", predict)
     monkeypatch.setattr(storage, "write_parquet_dataset", write_dataset)
 
     cli.main(

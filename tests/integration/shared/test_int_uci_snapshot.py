@@ -10,7 +10,7 @@ from mlkit import cli
 from mlkit.data.uci import prepare_uci_snapshot
 from mlkit.models import IdentityFeatureBuilder
 from mlkit.use_cases import UseCase
-from tests.support.data import write_snapshot as _write_snapshot
+from tests.support.data import write_snapshot
 
 
 @pytest.mark.usefixtures("isolated_cli_environment")
@@ -47,7 +47,7 @@ def test_uci_cli_includes_other_column(
 
 
 def test_prepare_uci_preserves_multiple_arbitrary_targets(tmp_path: Path) -> None:
-    _write_snapshot(
+    write_snapshot(
         directory=tmp_path,
         features=pd.DataFrame({"PetalLength": [1.1, 2.2], "ExtraValue": ["a", "b"]}),
         targets=pd.DataFrame(
@@ -69,7 +69,7 @@ def test_prepare_uci_preserves_multiple_arbitrary_targets(tmp_path: Path) -> Non
 
 
 def test_prepare_uci_selects_target_renames_and_parses_dates(tmp_path: Path) -> None:
-    _write_snapshot(
+    write_snapshot(
         directory=tmp_path,
         features=pd.DataFrame({"Jitter(%)": [0.2], "date": ["1/3/2015"]}),
         targets=pd.DataFrame({"motor_UPDRS": [1.0], "total_UPDRS": [2.0]}),
@@ -109,7 +109,7 @@ def test_prepare_uci_deduplicates_using_ids(
         feature_schema=Features,
         feature_builder_factory=IdentityFeatureBuilder,
     )
-    _write_snapshot(
+    write_snapshot(
         tmp_path, pd.DataFrame({"Value": [5, 5, 5]}), pd.DataFrame({"Label": [1, 1, 1]})
     )
     pd.DataFrame({"ID": [10, 11, 10]}).to_parquet(tmp_path / "ids.parquet")
@@ -137,7 +137,7 @@ def test_prepare_uci_maps_labels_and_validates_use_case(tmp_path: Path) -> None:
         feature_schema=Features,
         feature_builder_factory=IdentityFeatureBuilder,
     )
-    _write_snapshot(
+    write_snapshot(
         directory=tmp_path,
         features=pd.DataFrame({"PetalLength": [1.1, 2.2], "Ignored": [5, 6]}),
         targets=pd.DataFrame({"Species": ["setosa", "versicolor"]}),
@@ -153,7 +153,7 @@ def test_prepare_uci_maps_labels_and_validates_use_case(tmp_path: Path) -> None:
     assert result.columns.tolist() == ["petal_length", "species"]
     assert result["species"].tolist() == [0, 1]
 
-    _write_snapshot(
+    write_snapshot(
         directory=tmp_path,
         features=pd.DataFrame({"PetalLength": [1.1, 2.2]}),
         targets=pd.DataFrame({"Species": [0, 1], "Score": [2, 3]}),
@@ -184,7 +184,7 @@ def test_prepare_uci_deduplicates_source_before_mapping_and_filtering(
     )
     features = pd.DataFrame({"Value": [1] * 5, "Ignored": ["a", "a", "b", "a", "a"]})
     targets = pd.DataFrame({"Label": ["a", "a", "a", "b", "c"]})
-    _write_snapshot(tmp_path, features, targets)
+    write_snapshot(tmp_path, features, targets)
     output = tmp_path / "prepared.parquet"
     prepare_uci_snapshot(
         tmp_path,
@@ -231,7 +231,7 @@ def test_prepare_uci_validates_all_rows_before_deduplicating(tmp_path: Path) -> 
         feature_schema=Features,
         feature_builder_factory=IdentityFeatureBuilder,
     )
-    _write_snapshot(
+    write_snapshot(
         tmp_path, pd.DataFrame({"Value": [1, 1]}), pd.DataFrame({"Label": [0, 0]})
     )
     with pytest.raises(ValidationError, match="second row rejected"):
@@ -255,7 +255,7 @@ def test_prepare_uci_deduplicates_across_validation_chunks(tmp_path: Path) -> No
         feature_schema=Features,
         feature_builder_factory=IdentityFeatureBuilder,
     )
-    _write_snapshot(
+    write_snapshot(
         tmp_path,
         pd.DataFrame({"Value": [*range(10_000), 0]}),
         pd.DataFrame({"Label": [0] * 10_001}),

@@ -10,8 +10,7 @@ from pydantic import ValidationError
 
 from mlkit.data import splitting, storage
 from mlkit.use_cases import UseCase
-from tests.support.splitting import SPLITTING_NAMES as NAMES
-from tests.support.splitting import splitting_parts as _parts
+from tests.support.splitting import SPLITTING_NAMES, splitting_parts
 
 
 def test_group_split_preserves_subjects_and_is_independent_of_row_order(
@@ -29,8 +28,10 @@ def test_group_split_preserves_subjects_and_is_independent_of_row_order(
     frame["subject_id"] = [index // 2 for index in range(len(frame))]
     for name, data in (("one", frame), ("two", frame.sample(frac=1, random_state=5))):
         splitting.create_data_splits(use_case, data, split_name=name, random_state=7)
-    groups = [set(part["subject_id"]) for part in _parts(data_dir, "one")]
-    assert groups == [set(part["subject_id"]) for part in _parts(data_dir, "two")]
+    groups = [set(part["subject_id"]) for part in splitting_parts(data_dir, "one")]
+    assert groups == [
+        set(part["subject_id"]) for part in splitting_parts(data_dir, "two")
+    ]
     assert sum(map(len, groups)) == len(set.union(*groups)) == 20
     metadata = splitting.load_split_metadata(data_dir / "splits/one.json")
     assert metadata.strategy == "group_random"
@@ -53,7 +54,7 @@ def test_group_split_assigns_every_active_cohort_when_feasible(
     frame = regression_data_factory(group_count * 2)
     frame["subject_id"] = [index // 2 for index in range(len(frame))]
     splitting.create_data_splits(use_case, frame, split_name="small")
-    groups = [set(part["subject_id"]) for part in _parts(data_dir, "small")]
+    groups = [set(part["subject_id"]) for part in splitting_parts(data_dir, "small")]
     assert all(groups)
     assert sum(map(len, groups)) == len(set.union(*groups)) == group_count
 
@@ -68,8 +69,8 @@ def test_regression_random_split_is_reproducible_and_disjoint(
         splitting.create_data_splits(
             regression_use_case, frame, split_name=name, random_state=12
         )
-    parts = _parts(data_dir, "one")
-    for part, again in zip(parts, _parts(data_dir, "two")):
+    parts = splitting_parts(data_dir, "one")
+    for part, again in zip(parts, splitting_parts(data_dir, "two")):
         pd.testing.assert_frame_equal(part, again)
     cohorts = [set(part["amount"]) for part in parts]
     assert set.union(*cohorts) == set(frame["amount"])
@@ -84,7 +85,7 @@ def test_random_split_persists_all_disjoint_cohorts_and_metadata(
     metadata = splitting.create_data_splits(
         random_use_case, df, split_name="s", random_state=7
     )
-    parts = _parts(data_dir)
+    parts = splitting_parts(data_dir)
     assert [len(part) for part in parts] == [70, 10, 10, 10]
     ids = [set(part["id"]) for part in parts]
     assert set.union(*ids) == set(df["id"])
@@ -100,7 +101,7 @@ def test_random_split_persists_all_disjoint_cohorts_and_metadata(
     splitting.create_data_splits(
         random_use_case, df, split_name="again", random_state=7
     )
-    for part, again in zip(parts, _parts(data_dir, "again")):
+    for part, again in zip(parts, splitting_parts(data_dir, "again")):
         pd.testing.assert_frame_equal(part, again)
 
 
@@ -128,7 +129,7 @@ def test_temporal_uses_nearest_group_boundaries_and_breaks_ties_earlier(
         test_fraction=0.2,
         monitoring_fraction=0.2,
     )
-    parts = _parts(data_dir)
+    parts = splitting_parts(data_dir)
     assert [len(part) for part in parts] == [6, 4, 2, 4]
     assert metadata.fit_fraction == 0.5
     assert metadata.fit_actual_fraction == 6 / 16
@@ -160,7 +161,7 @@ def test_temporal_optional_inclusive_window(
         end_date="2026-01-09",
         split_name="s",
     )
-    assert sum(getattr(metadata, f"{name}_rows") for name in NAMES) == 16
+    assert sum(getattr(metadata, f"{name}_rows") for name in SPLITTING_NAMES) == 16
     assert metadata.monitoring_end.startswith("2026-01-09")
     with pytest.raises(ValueError, match="both be provided"):
         splitting.create_split(
@@ -210,7 +211,7 @@ def test_temporal_zero_monitoring_preserves_nanosecond_boundaries(
         test_fraction=0.25,
         monitoring_fraction=0,
     )
-    assert [len(part) for part in _parts(data_dir)] == [2, 2, 2, 0]
+    assert [len(part) for part in splitting_parts(data_dir)] == [2, 2, 2, 0]
     assert metadata.monitoring_start is None
     assert splitting.load_split_metadata(data_dir / "splits/s.json") == metadata
 
@@ -244,6 +245,6 @@ def test_random_largest_remainders_and_zero_monitoring(
     metadata = splitting.create_data_splits(
         random_use_case, df, split_name="s", monitoring_fraction=0
     )
-    assert [len(part) for part in _parts(data_dir)] == [81, 10, 10, 0]
+    assert [len(part) for part in splitting_parts(data_dir)] == [81, 10, 10, 0]
     assert metadata.monitoring_rows == metadata.monitoring_actual_fraction == 0
-    assert list(_parts(data_dir)[3].columns) == list(df.columns)
+    assert list(splitting_parts(data_dir)[3].columns) == list(df.columns)

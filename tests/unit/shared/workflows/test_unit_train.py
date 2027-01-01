@@ -13,8 +13,7 @@ from mlkit import cli
 from mlkit.config.schemas import TrainingConfig, TrainingSeedOverrides
 from mlkit.config.tuning import TuningConfig
 from mlkit.data.splitting import create_data_splits, load_split_metadata
-from mlkit.training import TuningResult
-from mlkit.training import jobs as train
+from mlkit.training import TuningResult, jobs
 from mlkit.use_cases import UseCase
 
 pytestmark = pytest.mark.usefixtures("synthetic_use_case_registry")
@@ -71,7 +70,7 @@ def test_training_cli_passes_run_time_options(
             metrics={"roc_auc": 0.8},
         )
     )
-    monkeypatch.setattr(train, "run_training_job", training_job)
+    monkeypatch.setattr(jobs, "run_training_job", training_job)
 
     cli.main(
         [
@@ -120,7 +119,7 @@ def test_run_training_job_rejects_invalid_run_time_options(
     message: str,
 ) -> None:
     with pytest.raises(error, match=message):
-        train.run_training_job(
+        jobs.run_training_job(
             config_file=sample_config_yaml,
             **options,
         )
@@ -143,14 +142,14 @@ def test_training_requires_valid_selection_and_shap_holdout(
 ) -> None:
     write_temporal_metadata(tmp_path / "splits")
     config = config_factory()
-    monkeypatch.setattr(train, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
+    monkeypatch.setattr(jobs, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
     monkeypatch.setattr(
-        train,
+        jobs,
         "load_and_validate_training_splits",
         lambda **_: (pd.DataFrame(), validation, pd.DataFrame()),
     )
     with pytest.raises(ValueError, match=message):
-        train.run_training_job(
+        jobs.run_training_job(
             "c.yaml",
             select_features=selection,
             settings=SimpleNamespace(
@@ -175,16 +174,16 @@ def test_run_training_job_resolves_required_use_case_before_training(
         mlflow_experiment_name="test",
     )
     registry_lookup = MagicMock(side_effect=ValueError("stop after use_case lookup"))
-    monkeypatch.setattr(train, "RuntimeSettings", lambda: settings)
+    monkeypatch.setattr(jobs, "RuntimeSettings", lambda: settings)
     monkeypatch.setattr(
-        train,
+        jobs,
         "load_config",
         lambda **_: (config, tmp_path / "config.yaml"),
     )
-    monkeypatch.setattr(train, "get_use_case", registry_lookup)
+    monkeypatch.setattr(jobs, "get_use_case", registry_lookup)
 
     with pytest.raises(ValueError, match="stop after use_case lookup"):
-        train.run_training_job(
+        jobs.run_training_job(
             config_file="lr.yaml",
         )
 
@@ -226,15 +225,15 @@ def test_run_training_job_derives_experiment_from_use_case_and_split(
     run = MagicMock()
     run.return_value.__enter__.return_value = tracker
 
-    monkeypatch.setattr(train, "RuntimeSettings", lambda: settings)
-    monkeypatch.setattr(train, "load_config", lambda **_: (config, Path(config_file)))
-    monkeypatch.setattr(train, "load_and_validate_training_splits", load_splits)
-    monkeypatch.setattr(train, "train_model", train_model_mock)
-    monkeypatch.setattr(train, "log_shap_plots", MagicMock())
-    monkeypatch.setattr(train, "training_run", run)
-    monkeypatch.setattr(train, "log_experiment_result", MagicMock())
+    monkeypatch.setattr(jobs, "RuntimeSettings", lambda: settings)
+    monkeypatch.setattr(jobs, "load_config", lambda **_: (config, Path(config_file)))
+    monkeypatch.setattr(jobs, "load_and_validate_training_splits", load_splits)
+    monkeypatch.setattr(jobs, "train_model", train_model_mock)
+    monkeypatch.setattr(jobs, "log_shap_plots", MagicMock())
+    monkeypatch.setattr(jobs, "training_run", run)
+    monkeypatch.setattr(jobs, "log_experiment_result", MagicMock())
 
-    train.run_training_job(
+    jobs.run_training_job(
         config_file=config_file,
         register_model=False,
         write_manifest=False,
@@ -315,36 +314,36 @@ def test_run_training_job_uses_run_time_options_and_writes_unregistered_manifest
     tracker = MagicMock(run_id="run-123")
     run = MagicMock()
     run.return_value.__enter__.return_value = tracker
-    monkeypatch.setattr(train, "RuntimeSettings", lambda: settings)
+    monkeypatch.setattr(jobs, "RuntimeSettings", lambda: settings)
     monkeypatch.setattr(
-        train,
+        jobs,
         "load_config",
         lambda **_: (config, tmp_path / "lr.yaml"),
     )
     monkeypatch.setattr(
-        train,
+        jobs,
         "load_and_validate_training_splits",
         MagicMock(
             return_value=(pd.DataFrame(), pd.DataFrame({"value": [1]}), pd.DataFrame())
         ),
     )
-    monkeypatch.setattr(train, "log_shap_plots", MagicMock())
-    monkeypatch.setattr(train, "train_model", train_model_mock)
-    monkeypatch.setattr(train, "training_run", run)
+    monkeypatch.setattr(jobs, "log_shap_plots", MagicMock())
+    monkeypatch.setattr(jobs, "train_model", train_model_mock)
+    monkeypatch.setattr(jobs, "training_run", run)
     monkeypatch.setattr(
-        train,
+        jobs,
         "log_experiment_result",
         MagicMock(return_value=model_info),
     )
     model_registry = MagicMock()
-    monkeypatch.setattr(train, "ModelRegistry", model_registry)
+    monkeypatch.setattr(jobs, "ModelRegistry", model_registry)
 
     config_file = "lr.yaml"
     split_name = "temporal"
     classifier_alias = config.model.model_alias
     run_name = f"{use_case}-{classifier_alias}-{split_name}"
 
-    train.run_training_job(
+    jobs.run_training_job(
         config_file=config_file,
         register_model=False,
         calibration_method="isotonic",
@@ -433,16 +432,16 @@ def test_run_training_job_logs_tuning_result_and_fits_final_model(
     run.return_value.__enter__.return_value = tracker
     log_experiment_result = MagicMock()
 
-    monkeypatch.setattr(train, "RuntimeSettings", lambda: settings)
-    monkeypatch.setattr(train, "load_config", lambda **_: (config, Path(config_file)))
-    monkeypatch.setattr(train, "load_and_validate_training_splits", load_splits)
-    monkeypatch.setattr(train, "optimize_hyperparameters", optimizer)
-    monkeypatch.setattr(train, "train_model", train_model)
-    monkeypatch.setattr(train, "log_shap_plots", MagicMock())
-    monkeypatch.setattr(train, "training_run", run)
-    monkeypatch.setattr(train, "log_experiment_result", log_experiment_result)
+    monkeypatch.setattr(jobs, "RuntimeSettings", lambda: settings)
+    monkeypatch.setattr(jobs, "load_config", lambda **_: (config, Path(config_file)))
+    monkeypatch.setattr(jobs, "load_and_validate_training_splits", load_splits)
+    monkeypatch.setattr(jobs, "optimize_hyperparameters", optimizer)
+    monkeypatch.setattr(jobs, "train_model", train_model)
+    monkeypatch.setattr(jobs, "log_shap_plots", MagicMock())
+    monkeypatch.setattr(jobs, "training_run", run)
+    monkeypatch.setattr(jobs, "log_experiment_result", log_experiment_result)
 
-    result = train.run_training_job(
+    result = jobs.run_training_job(
         config_file=config_file,
         tune_model=True,
         register_model=False,
@@ -527,27 +526,27 @@ def test_tuning_excludes_threshold_validation(
         "brier_score": 0.2,
         "calibration_error": 0.1,
     }
-    monkeypatch.setattr(train, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
+    monkeypatch.setattr(jobs, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
     monkeypatch.setattr(
-        train,
+        jobs,
         "get_use_case",
         lambda _: random_use_case,
     )
     monkeypatch.setattr(
-        train,
+        jobs,
         "load_and_validate_training_splits",
         lambda **_: (fit_df, validation_df, test_df),
     )
-    monkeypatch.setattr(train, "optimize_hyperparameters", optimizer)
-    monkeypatch.setattr(train, "train_model", MagicMock(return_value=model))
-    monkeypatch.setattr(train, "log_shap_plots", MagicMock())
+    monkeypatch.setattr(jobs, "optimize_hyperparameters", optimizer)
+    monkeypatch.setattr(jobs, "train_model", MagicMock(return_value=model))
+    monkeypatch.setattr(jobs, "log_shap_plots", MagicMock())
     tracker = MagicMock(run_id="r")
     run = MagicMock()
     run.return_value.__enter__.return_value = tracker
-    monkeypatch.setattr(train, "training_run", run)
-    monkeypatch.setattr(train, "log_experiment_result", MagicMock())
+    monkeypatch.setattr(jobs, "training_run", run)
+    monkeypatch.setattr(jobs, "log_experiment_result", MagicMock())
 
-    train.run_training_job(
+    jobs.run_training_job(
         config_file="c.yaml",
         tune_model=True,
         write_manifest=False,
@@ -555,8 +554,8 @@ def test_tuning_excludes_threshold_validation(
     )
     tuned = optimizer.call_args.kwargs["train_df"]
     assert set(tuned.index) == set(fit_df.index)
-    assert train.train_model.call_args.kwargs["fit_df"].equals(tuned)
-    assert train.train_model.call_args.kwargs["validation_df"].equals(validation_df)
+    assert jobs.train_model.call_args.kwargs["fit_df"].equals(tuned)
+    assert jobs.train_model.call_args.kwargs["validation_df"].equals(validation_df)
     assert set(tuned.index).isdisjoint(validation_df.index)
     split_params = tracker.log_context.call_args.kwargs["split_metadata"]
     assert split_params == {
@@ -573,11 +572,11 @@ def test_training_requires_split_metadata_before_experiment_setup(
     tmp_path: Path,
 ) -> None:
     config = replace(config_factory(), split_name="missing")
-    monkeypatch.setattr(train, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
+    monkeypatch.setattr(jobs, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
     setup = MagicMock()
-    monkeypatch.setattr(train, "training_run", setup)
+    monkeypatch.setattr(jobs, "training_run", setup)
     with pytest.raises(FileNotFoundError, match="missing.json"):
-        train.run_training_job(
+        jobs.run_training_job(
             config_file="c.yaml",
             split_dir=tmp_path,
         )
@@ -599,9 +598,9 @@ def test_training_rejects_split_strategy_mismatch(
         settings=SimpleNamespace(data_dir=tmp_path),
     )
     config = replace(config_factory(), split_name="s")
-    monkeypatch.setattr(train, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
+    monkeypatch.setattr(jobs, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
     with pytest.raises(ValueError, match="requires 'temporal'"):
-        train.run_training_job(
+        jobs.run_training_job(
             config_file="c.yaml",
             split_dir=tmp_path / "splits",
         )
@@ -674,28 +673,28 @@ def test_registration_uses_derived_name_and_only_promotion_aliases(
     run_name = f"{use_case}-{classifier_alias}-{split_name}"
     model_name = f"{use_case}-model"
 
-    monkeypatch.setattr(train, "RuntimeSettings", lambda: settings)
+    monkeypatch.setattr(jobs, "RuntimeSettings", lambda: settings)
     monkeypatch.setattr(
-        train, "load_config", lambda **_: (config, tmp_path / config_file)
+        jobs, "load_config", lambda **_: (config, tmp_path / config_file)
     )
     monkeypatch.setattr(
-        train,
+        jobs,
         "load_and_validate_training_splits",
         MagicMock(
             return_value=(pd.DataFrame(), pd.DataFrame({"value": [1]}), pd.DataFrame())
         ),
     )
-    monkeypatch.setattr(train, "log_shap_plots", MagicMock())
-    monkeypatch.setattr(train, "train_model", MagicMock(return_value=training_result))
-    monkeypatch.setattr(train, "training_run", run)
+    monkeypatch.setattr(jobs, "log_shap_plots", MagicMock())
+    monkeypatch.setattr(jobs, "train_model", MagicMock(return_value=training_result))
+    monkeypatch.setattr(jobs, "training_run", run)
     monkeypatch.setattr(
-        train,
+        jobs,
         "log_experiment_result",
         MagicMock(return_value=model_info),
     )
-    monkeypatch.setattr(train, "ModelRegistry", lambda: registry)
+    monkeypatch.setattr(jobs, "ModelRegistry", lambda: registry)
 
-    result = train.run_training_job(
+    result = jobs.run_training_job(
         config_file=config_file,
         promote_model=promote_model,
         write_manifest=True,
@@ -784,25 +783,25 @@ def test_training_compares_existing_champion_for_every_task(
     registry.get_comparable_metrics.return_value = candidate_metrics.copy()
     result = MagicMock()
     result.metrics = candidate_metrics
-    monkeypatch.setattr(train, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
-    monkeypatch.setattr(train, "get_use_case", lambda _: use_case)
+    monkeypatch.setattr(jobs, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
+    monkeypatch.setattr(jobs, "get_use_case", lambda _: use_case)
     monkeypatch.setattr(
-        train,
+        jobs,
         "load_and_validate_training_splits",
         lambda **_: (pd.DataFrame(), pd.DataFrame({"value": [1]}), pd.DataFrame()),
     )
-    monkeypatch.setattr(train, "training_run", run)
-    monkeypatch.setattr(train, "train_model", MagicMock(return_value=result))
-    monkeypatch.setattr(train, "log_shap_plots", MagicMock())
-    monkeypatch.setattr(train, "log_experiment_result", MagicMock())
-    monkeypatch.setattr(train, "ModelRegistry", lambda: registry)
+    monkeypatch.setattr(jobs, "training_run", run)
+    monkeypatch.setattr(jobs, "train_model", MagicMock(return_value=result))
+    monkeypatch.setattr(jobs, "log_shap_plots", MagicMock())
+    monkeypatch.setattr(jobs, "log_experiment_result", MagicMock())
+    monkeypatch.setattr(jobs, "ModelRegistry", lambda: registry)
     manifest = MagicMock()
     manifest.serialize.return_value = "{}"
-    monkeypatch.setattr(train, "TrainingManifest", lambda **_: manifest)
+    monkeypatch.setattr(jobs, "TrainingManifest", lambda **_: manifest)
     settings = SimpleNamespace(
         data_dir=tmp_path, artifact_dir=tmp_path, mlflow_tracking_uri="sqlite:///unused"
     )
-    train.run_training_job("c.yaml", promote_model=True, settings=settings)
+    jobs.run_training_job("c.yaml", promote_model=True, settings=settings)
     kwargs = registry.get_comparable_metrics.call_args.kwargs
     assert kwargs["run_id"] == "champion-run"
     assert kwargs["expected_use_case"] == use_case
@@ -836,22 +835,22 @@ def test_incompatible_champion_does_not_change_alias(
         "brier_score": 0.2,
         "calibration_error": 0.1,
     }
-    monkeypatch.setattr(train, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
+    monkeypatch.setattr(jobs, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
     monkeypatch.setattr(
-        train,
+        jobs,
         "load_and_validate_training_splits",
         lambda **_: (pd.DataFrame(), pd.DataFrame({"label": [0, 1]}), pd.DataFrame()),
     )
-    monkeypatch.setattr(train, "training_run", run)
-    monkeypatch.setattr(train, "train_model", MagicMock(return_value=result))
-    monkeypatch.setattr(train, "log_shap_plots", MagicMock())
-    monkeypatch.setattr(train, "log_experiment_result", MagicMock())
-    monkeypatch.setattr(train, "ModelRegistry", lambda: registry)
+    monkeypatch.setattr(jobs, "training_run", run)
+    monkeypatch.setattr(jobs, "train_model", MagicMock(return_value=result))
+    monkeypatch.setattr(jobs, "log_shap_plots", MagicMock())
+    monkeypatch.setattr(jobs, "log_experiment_result", MagicMock())
+    monkeypatch.setattr(jobs, "ModelRegistry", lambda: registry)
     settings = SimpleNamespace(
         data_dir=tmp_path, artifact_dir=tmp_path, mlflow_tracking_uri="sqlite:///unused"
     )
     with pytest.raises(ValueError, match="metadata does not match"):
-        train.run_training_job("c.yaml", promote_model=True, settings=settings)
+        jobs.run_training_job("c.yaml", promote_model=True, settings=settings)
     assert registry.get_comparable_metrics.call_args.kwargs["run_id"] == "champion-run"
     registry.set_alias.assert_not_called()
 
@@ -880,22 +879,22 @@ def test_failure_after_promotion_reports_registry_side_effects(
         "brier_score": 0.2,
         "calibration_error": 0.1,
     }
-    monkeypatch.setattr(train, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
+    monkeypatch.setattr(jobs, "load_config", lambda **_: (config, tmp_path / "c.yaml"))
     monkeypatch.setattr(
-        train,
+        jobs,
         "load_and_validate_training_splits",
         lambda **_: (pd.DataFrame(), pd.DataFrame({"label": [0, 1]}), pd.DataFrame()),
     )
-    monkeypatch.setattr(train, "training_run", run)
-    monkeypatch.setattr(train, "train_model", MagicMock(return_value=result))
-    monkeypatch.setattr(train, "log_shap_plots", MagicMock())
-    monkeypatch.setattr(train, "log_experiment_result", MagicMock())
-    monkeypatch.setattr(train, "ModelRegistry", lambda: registry)
+    monkeypatch.setattr(jobs, "training_run", run)
+    monkeypatch.setattr(jobs, "train_model", MagicMock(return_value=result))
+    monkeypatch.setattr(jobs, "log_shap_plots", MagicMock())
+    monkeypatch.setattr(jobs, "log_experiment_result", MagicMock())
+    monkeypatch.setattr(jobs, "ModelRegistry", lambda: registry)
     settings = SimpleNamespace(
         data_dir=tmp_path, artifact_dir=tmp_path, mlflow_tracking_uri="sqlite:///unused"
     )
     with pytest.raises(RuntimeError, match="artifact failed"):
-        train.run_training_job("c.yaml", promote_model=True, settings=settings)
+        jobs.run_training_job("c.yaml", promote_model=True, settings=settings)
     registry.set_alias.assert_called_once_with(
         model_name=f"{binary_use_case.name}-model",
         model_alias="champion",

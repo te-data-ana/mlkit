@@ -75,7 +75,7 @@ def registered_model(
 ) -> RegisteredModel:
     """Train and promote a model using real cohorts and a local registry."""
     from mlkit.data import splitting, storage
-    from mlkit.training import jobs as train
+    from mlkit.training import jobs
 
     settings = RuntimeSettings(
         project_root=tmp_path,
@@ -98,7 +98,7 @@ def registered_model(
         split_name="integration",
         settings=settings,
     )
-    result = train.run_training_job(
+    result = jobs.run_training_job(
         config_file=sample_config_yaml,
         register_model=True,
         promote_model=True,

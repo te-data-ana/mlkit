@@ -1,6 +1,10 @@
 """Pytest policies shared by both test roots."""
 
+import os
+
 import pytest
+
+os.environ["MLFLOW_DISABLE_TELEMETRY"] = "true"
 
 TEST_LEVELS = ("unit", "integration", "e2e")
 

@@ -11,7 +11,7 @@ from mlkit.data.splitting import create_data_splits
 from mlkit.serving.model_loader import LoadedModel, ModelMetadata, load_model
 from mlkit.serving.predictor import Predictor
 from mlkit.tracking import TrainingManifest
-from mlkit.training import jobs as train
+from mlkit.training import jobs
 from mlkit.use_cases import UseCase
 
 pytestmark = pytest.mark.usefixtures("synthetic_use_case_registry")
@@ -43,7 +43,7 @@ def test_multiclass_registered_model_and_manifest_use_argmax(
         split_name="s",
         settings=settings,
     )
-    result = train.run_training_job(
+    result = jobs.run_training_job(
         config_file=sample_config_yaml, register_model=True, settings=settings
     )
     manifest = TrainingManifest.read(tmp_path / "manifests/multi_uc-dt-s.json")

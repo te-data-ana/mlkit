@@ -12,8 +12,7 @@ from mlkit.config import RuntimeSettings
 from mlkit.config.schemas import TrainingConfig
 from mlkit.data.splitting import create_data_splits
 from mlkit.monitoring import core
-from mlkit.serving import api
-from mlkit.serving import batch as batch_predict
+from mlkit.serving import api, batch
 from mlkit.serving.model_loader import LoadedModel, ModelMetadata
 from mlkit.serving.predictor import Predictor
 from mlkit.training import train_model
@@ -128,9 +127,9 @@ def test_alternate_use_case_runs_training_batch_api_and_monitoring(
         ),
         use_case=ALTERNATE_USE_CASE,
     )
-    monkeypatch.setattr(batch_predict, "load_model", lambda **_: loaded_model)
+    monkeypatch.setattr(batch, "load_model", lambda **_: loaded_model)
 
-    scored = batch_predict.run_batch_prediction(
+    scored = batch.run_batch_prediction(
         df=df.drop(columns="label"),
         use_case=ALTERNATE_USE_CASE,
     )
