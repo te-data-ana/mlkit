@@ -58,6 +58,19 @@ class EarlyStoppingPipeline(Pipeline):
         stopping_rounds: int,
         n_estimators_cap: int,
     ) -> None:
+        """Configure the pipeline and its internal early-stopping split.
+
+        Args:
+            steps: Scikit-learn pipeline steps ending in a LightGBM model.
+            strategy: Split strategy for selecting stopping rows.
+            task: Prediction task.
+            target_classes: Expected class labels for classification.
+            time_column: Timestamp column used by temporal splitting, if any.
+            group_column: Group column used by group splitting, if any.
+            random_state: Seed used by the split.
+            stopping_rounds: Number of rounds without improvement before stopping.
+            n_estimators_cap: Maximum number of boosting iterations to try.
+        """
         super().__init__(steps)
         self.strategy = strategy
         self.task = task
@@ -76,7 +89,21 @@ class EarlyStoppingPipeline(Pipeline):
         split_metadata: pd.DataFrame | None = None,
         **params: Any,
     ) -> Self:
-        """Select iterations without fitting preprocessing on the stopping rows."""
+        """Select iterations without fitting preprocessing on the stopping rows.
+
+        Args:
+            X: Training features.
+            y: Training targets.
+            split_metadata: DataFrame aligned with X containing split columns.
+            **params: Extra fit parameters; nonempty values are rejected.
+
+        Returns:
+            The fitted pipeline.
+
+        Raises:
+            ValueError: If fit parameters, input data, or split metadata are invalid.
+            TypeError: If the pipeline model is not a LightGBM estimator.
+        """
         if params:
             raise ValueError(
                 "LightGBM early stopping does not support extra fit parameters."

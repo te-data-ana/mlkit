@@ -89,7 +89,14 @@ def _forecast_mae(targets: Any, predictions: Any, *, clip_predictions: bool) -> 
 def _forecast_mae_metric(
     use_case: ForecastingUseCase,
 ) -> Callable[..., float]:
-    """Create the MAE metric used to select forecast LightGBM iterations."""
+    """Create the MAE metric used to select forecast LightGBM iterations.
+
+    Args:
+        use_case: Forecast contract determining whether predictions are clipped.
+
+    Returns:
+        Metric callable accepting targets, predictions, series IDs, and dates.
+    """
 
     def metric(targets: Any, predictions: Any, ids: Any, dates: Any) -> float:
         del ids, dates
@@ -265,6 +272,14 @@ def _lightgbm_study(
     metric = _forecast_mae_metric(use_case)
 
     def objective(trial: optuna.Trial) -> float:
+        """Evaluate sampled parameters by rolling LightGBM cross-validation.
+
+        Args:
+            trial: Optuna trial used to sample and report parameters.
+
+        Returns:
+            Best rolling validation MAE for the trial.
+        """
         sampled = suggest_parameters(trial, search_space=search_space)
         cv = LightGBMCV(freq=use_case.frequency, num_threads=1, **features.compile()[0])
         # LightGBMCV otherwise assigns every host CPU to each trial's booster.

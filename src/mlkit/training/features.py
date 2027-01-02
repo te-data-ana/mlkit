@@ -149,11 +149,31 @@ class _SelectedPreprocessor(TransformerMixin, BaseEstimator):
         feature_names: tuple[str, ...],
         allow_missing: bool = False,
     ) -> None:
+        """Configure transformed-feature selection.
+
+        Args:
+            preprocessor: Preprocessor to fit before selecting features.
+            feature_names: Transformed feature names to retain, in output order.
+            allow_missing: Fill absent selected features with zeros if true.
+        """
         self.preprocessor = preprocessor
         self.feature_names = feature_names
         self.allow_missing = allow_missing
 
     def fit(self, X: pd.DataFrame, y: object = None) -> Self:
+        """Fit preprocessing and resolve selected feature positions.
+
+        Args:
+            X: Training features.
+            y: Optional training targets forwarded to the preprocessor.
+
+        Returns:
+            This fitted transformer.
+
+        Raises:
+            ValueError: If transformed names are duplicated or required names
+                are missing.
+        """
         self.preprocessor_ = clone(self.preprocessor).fit(X, y)
         names = list(self.preprocessor_.get_feature_names_out())
         if len(set(names)) != len(names):
@@ -169,6 +189,14 @@ class _SelectedPreprocessor(TransformerMixin, BaseEstimator):
         return self
 
     def transform(self, X: pd.DataFrame) -> np.ndarray:
+        """Transform inputs and retain the configured output features.
+
+        Args:
+            X: Input features.
+
+        Returns:
+            Selected transformed columns, with zeros for allowed missing features.
+        """
         check_is_fitted(self, "indices_")
         transformed = self.preprocessor_.transform(X)
         if not self.allow_missing:
@@ -180,6 +208,14 @@ class _SelectedPreprocessor(TransformerMixin, BaseEstimator):
         return result
 
     def get_feature_names_out(self, input_features: object = None) -> np.ndarray:
+        """Return the selected transformed feature names.
+
+        Args:
+            input_features: Unused; accepted for scikit-learn compatibility.
+
+        Returns:
+            Selected names in output order.
+        """
         check_is_fitted(self, "indices_")
         return np.asarray(self.feature_names, dtype=object)
 

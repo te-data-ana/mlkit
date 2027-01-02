@@ -28,12 +28,27 @@ logger = logging.getLogger(__name__)
 
 
 def create_app(use_case: UseCase) -> FastAPI:
-    """Create an API application for an explicitly selected use case."""
+    """Create an API application for an explicitly selected use case.
+
+    Args:
+        use_case: Contract defining request and prediction response schemas.
+
+    Returns:
+        Configured FastAPI application.
+    """
     request_model = use_case.feature_schema
     response_model = prediction_response_schema(use_case=use_case)
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncGenerator[None]:
+        """Initialize serving state and attempt to load the predictor.
+
+        Args:
+            application: FastAPI application whose state is initialized.
+
+        Yields:
+            Control to the running application after initialization.
+        """
         settings = ServingSettings()
         application.state.predictor = None
         application.state.settings = settings
@@ -64,6 +79,15 @@ def create_app(use_case: UseCase) -> FastAPI:
 
     @application.middleware("http")
     async def add_request_id(request: Request, call_next):
+        """Attach a request ID to application state and the response.
+
+        Args:
+            request: Incoming HTTP request.
+            call_next: Middleware callable that processes the request.
+
+        Returns:
+            Response with the configured request ID header.
+        """
         request_id_header = request.app.state.settings.request_id_header
         request_id = request.headers.get(
             key=request_id_header,
@@ -81,7 +105,14 @@ def create_app(use_case: UseCase) -> FastAPI:
 
     @application.get("/ready")
     def ready(request: Request) -> JSONResponse:
-        """Return whether the serving predictor is ready."""
+        """Return whether the serving predictor is ready.
+
+        Args:
+            request: Request providing access to application state.
+
+        Returns:
+            A 200 response when ready, or 503 if the predictor is unavailable.
+        """
         if request.app.state.predictor is None:
             return JSONResponse(status_code=503, content={"status": "not_ready"})
         return JSONResponse(status_code=200, content={"status": "ready"})
@@ -91,7 +122,20 @@ def create_app(use_case: UseCase) -> FastAPI:
         features: BaseModel,
         timestamp: datetime | None = None,
     ) -> dict[str, Any]:
-        """Predict the target class for one validated use-case input."""
+        """Predict a target value for one validated use-case input.
+
+        Args:
+            request: Request providing application state and request ID.
+            features: Validated features for the selected use case.
+            timestamp: Optional timestamp associated with the prediction.
+
+        Returns:
+            Prediction value, timestamp, model metadata, and class
+            probabilities when available.
+
+        Raises:
+            HTTPException: If the serving predictor is unavailable.
+        """
         predictor = request.app.state.predictor
         if predictor is None:
             raise HTTPException(status_code=503, detail="Service is not ready.")
@@ -144,7 +188,14 @@ def create_app(use_case: UseCase) -> FastAPI:
 
 
 def create_app_from_environment() -> FastAPI:
-    """Create the API using the required ``USE_CASE`` environment setting."""
+    """Create the API using the required ``USE_CASE`` environment setting.
+
+    Returns:
+        Configured FastAPI application.
+
+    Raises:
+        ValueError: If USE_CASE is missing or does not identify a use case.
+    """
     use_case_name = os.environ.get("USE_CASE")
     if not use_case_name:
         raise ValueError("USE_CASE must name a registered use case before serving.")

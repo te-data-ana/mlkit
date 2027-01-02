@@ -15,6 +15,12 @@ class ForecastPythonModel(mlflow.pyfunc.PythonModel):
     def __init__(
         self, use_case: ForecastingUseCase, result: ForecastingTrainingResult
     ) -> None:
+        """Initialize the model from a forecasting contract and training result.
+
+        Args:
+            use_case: Forecasting contract used for prediction.
+            result: Fitted model and associated feature and history metadata.
+        """
         self.use_case = use_case
         self.model = result.model
         self.features = result.features
@@ -28,7 +34,21 @@ class ForecastPythonModel(mlflow.pyfunc.PythonModel):
         model_input: pd.DataFrame,
         params: dict[str, Any] | None = None,
     ) -> pd.DataFrame:
-        """Return predictions from observed historical targets."""
+        """Return predictions from observed historical targets.
+
+        Args:
+            context: MLflow prediction context.
+            model_input: History and, for dynamic features, future rows with
+                missing targets.
+            params: Optional MLflow parameters; nonempty mappings are rejected.
+
+        Returns:
+            Forecast predictions as a DataFrame.
+
+        Raises:
+            ValueError: If parameters are supplied or dynamic-feature input
+                lacks the target column.
+        """
         if params:
             raise ValueError("Forecast model does not accept prediction parameters.")
         future_df = None

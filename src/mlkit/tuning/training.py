@@ -46,7 +46,19 @@ def _align_decision_scores(
     model_classes: ArrayLike,
     target_classes: tuple[int, ...],
 ) -> np.ndarray:
-    """Align multiclass decision scores to the declared class order."""
+    """Align multiclass decision scores to the declared class order.
+
+    Args:
+        scores: Decision score matrix, with one column per model class.
+        model_classes: Class labels corresponding to score columns.
+        target_classes: Desired class ordering.
+
+    Returns:
+        Score matrix with columns ordered by target_classes.
+
+    Raises:
+        ValueError: If the score shape or model classes do not match the targets.
+    """
     scores_array = np.asarray(scores)
     classes = np.asarray(model_classes)
     if (
@@ -141,6 +153,19 @@ def optimize_hyperparameters(
     def score_classification(
         pipeline: Pipeline, features: pd.DataFrame, targets: pd.Series
     ) -> float:
+        """Score classification probabilities or decision scores for one fold.
+
+        Args:
+            pipeline: Fitted classification pipeline.
+            features: Validation features.
+            targets: Validation class labels.
+
+        Returns:
+            Configured ranking metric.
+
+        Raises:
+            ValueError: If the classifier cannot produce supported ranking scores.
+        """
         if hasattr(pipeline, "predict_proba"):
             probabilities = pipeline.predict_proba(features)
             ranking_scores = (
@@ -188,6 +213,14 @@ def optimize_hyperparameters(
     score_fold = scoring_options[use_case.task]
 
     def objective(trial: optuna.Trial) -> float:
+        """Evaluate sampled model parameters over the configured folds.
+
+        Args:
+            trial: Optuna trial used to sample parameters and store results.
+
+        Returns:
+            Mean validation score across folds.
+        """
         trial_params = suggest_parameters(trial, search_space)
         fold_scores: list[float] = []
         best_iterations: list[int] = []

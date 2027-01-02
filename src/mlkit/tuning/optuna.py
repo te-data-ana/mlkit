@@ -9,7 +9,19 @@ def suggest_parameters(
     trial: optuna.Trial,
     search_space: dict[str, dict[str, Any]],
 ) -> dict[str, Any]:
-    """Sample one catalog-defined parameter set for an Optuna trial."""
+    """Sample one catalog-defined parameter set for an Optuna trial.
+
+    Args:
+        trial: Optuna trial used to suggest parameter values.
+        search_space: Parameter names mapped to their type and sampling
+            definitions, including bounds or categorical choices.
+
+    Returns:
+        Mapping of parameter names to sampled values.
+
+    Raises:
+        ValueError: If a parameter has an unsupported search-space type.
+    """
     suggestions: dict[str, Any] = {}
     for name, definition in search_space.items():
         kind = definition["type"]

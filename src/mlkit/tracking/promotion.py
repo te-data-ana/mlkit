@@ -52,6 +52,14 @@ class PromotionService:
 
     @staticmethod
     def _validate_weights(metric_weights: dict[str, float]) -> None:
+        """Validate promotion weights.
+
+        Args:
+            metric_weights: Metric names mapped to their weights.
+
+        Raises:
+            ValueError: If weights are empty, invalid, or have no positive total.
+        """
         if not metric_weights or any(
             not isfinite(weight) or weight < 0 for weight in metric_weights.values()
         ):
@@ -129,6 +137,18 @@ class PromotionService:
         self.validate_configuration(task, metric_weights, min_delta)
 
         def score(metrics: dict[str, float], name: str) -> float:
+            """Score one model using the configured task and metric weights.
+
+            Args:
+                metrics: Logged evaluation metrics.
+                name: Model name used in error messages.
+
+            Returns:
+                Weighted classification score or regression MAE.
+
+            Raises:
+                ValueError: If required metrics are missing or invalid.
+            """
             if task == "classification":
                 return self.calculate_weighted_score(metrics, metric_weights)
             if "mae" not in metrics:

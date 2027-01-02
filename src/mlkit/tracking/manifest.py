@@ -33,7 +33,14 @@ class LoggedModelReference:
 
     @classmethod
     def from_model_info(cls, model_info: ModelInfo) -> LoggedModelReference:
-        """Create a reference from the logged model metadata."""
+        """Create a reference from the logged model metadata.
+
+        Args:
+            model_info: MLflow information containing the model URI and ID.
+
+        Returns:
+            A reference to the logged model.
+        """
         return cls(model_uri=model_info.model_uri, model_uuid=model_info.model_uuid)
 
 
@@ -55,7 +62,17 @@ class ManifestModel:
 
 
 def target_values_snapshot(use_case: UseCase) -> dict[str, Any]:
-    """Return a JSON-compatible snapshot of the use-case target values."""
+    """Return a JSON-compatible snapshot of the use-case target values.
+
+    Args:
+        use_case: Contract defining classification or continuous target values.
+
+    Returns:
+        Target kind and class labels or a JSON schema.
+
+    Raises:
+        ValueError: If the target value specification is unsupported.
+    """
     if isinstance(use_case.target_values, ClassTargetValues):
         return {"kind": "classes", "classes": list(use_case.target_values.classes)}
     if isinstance(use_case.target_values, ContinuousTargetValues):
@@ -80,7 +97,15 @@ class ManifestTraining:
     def from_use_case(
         cls, use_case: UseCase, threshold: float | None
     ) -> ManifestTraining:
-        """Snapshot a use-case contract and the trained decision threshold."""
+        """Snapshot a use-case contract and the trained decision threshold.
+
+        Args:
+            use_case: Contract defining the prediction task and target.
+            threshold: Trained classification threshold, if applicable.
+
+        Returns:
+            Serializable training contract.
+        """
         return cls(
             task=use_case.task,
             target_column=use_case.target_column,
@@ -134,17 +159,40 @@ class TrainingManifest:
         return json.dumps(self.to_dict(), indent=2, allow_nan=False) + "\n"
 
     def write(self, path: Path) -> None:
-        """Write the manifest to a JSON file."""
+        """Write the manifest to a JSON file.
+
+        Args:
+            path: Destination file; parent directories are created as needed.
+        """
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(self.serialize(), encoding="utf-8")
 
     @classmethod
     def read(cls, path: Path) -> TrainingManifest:
-        """Read and validate a manifest from JSON."""
+        """Read and validate a manifest from JSON.
+
+        Args:
+            path: JSON manifest file.
+
+        Returns:
+            Validated training manifest.
+        """
         return cls._from_dict(json.loads(path.read_text(encoding="utf-8")))
 
     @classmethod
     def _from_dict(cls, payload: Any) -> TrainingManifest:
+        """Validate a decoded training manifest and construct its contract.
+
+        Args:
+            payload: Decoded JSON value.
+
+        Returns:
+            Validated training manifest.
+
+        Raises:
+            TypeError: If required objects have invalid types.
+            ValueError: If identity or prediction metadata is invalid.
+        """
         if not isinstance(payload, dict):
             raise TypeError("Training manifest must be a JSON object.")
         model = payload.get("model")
@@ -264,7 +312,22 @@ class ManifestForecast:
         cutoff: str,
         features: ForecastFeatures | None = None,
     ) -> ManifestForecast:
-        """Snapshot a forecasting use case and its fitted feature configuration."""
+        """Snapshot a forecasting use case and its fitted feature configuration.
+
+        Args:
+            use_case: Forecasting contract.
+            min_history: Minimum number of observations required for prediction.
+            series_ids: Series included in the fitted model.
+            cutoff: Training cutoff timestamp.
+            features: Fitted feature configuration, or defaults if omitted.
+
+        Returns:
+            Validated forecasting contract snapshot.
+
+        Raises:
+            ValueError: If Fourier feature names collide with input columns or
+                the resulting snapshot is invalid.
+        """
         if features is None:
             features = ForecastFeatures()
         if set(features.fourier_feature_columns).intersection(
@@ -321,6 +384,19 @@ class ManifestForecast:
     def _from_dict(
         cls, prediction: dict[str, Any], *, use_case_name: str
     ) -> ManifestForecast:
+        """Validate and construct a forecasting prediction contract.
+
+        Args:
+            prediction: Decoded prediction metadata.
+            use_case_name: Use-case name for validating the contract.
+
+        Returns:
+            Validated forecasting contract snapshot.
+
+        Raises:
+            TypeError: If fields have invalid types.
+            ValueError: If required fields or prediction metadata are invalid.
+        """
         required = {
             "task",
             "series_column",
@@ -459,17 +535,40 @@ class ForecastingManifest:
         return json.dumps(self.to_dict(), indent=2, allow_nan=False) + "\n"
 
     def write(self, path: Path) -> None:
-        """Write the manifest to a JSON file."""
+        """Write the manifest to a JSON file.
+
+        Args:
+            path: Destination file; parent directories are created as needed.
+        """
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(self.serialize(), encoding="utf-8")
 
     @classmethod
     def read(cls, path: Path) -> ForecastingManifest:
-        """Read and validate a manifest from JSON."""
+        """Read and validate a manifest from JSON.
+
+        Args:
+            path: JSON manifest file.
+
+        Returns:
+            Validated forecasting manifest.
+        """
         return cls._from_dict(json.loads(path.read_text(encoding="utf-8")))
 
     @classmethod
     def _from_dict(cls, payload: Any) -> ForecastingManifest:
+        """Validate a decoded forecasting manifest and construct its contract.
+
+        Args:
+            payload: Decoded JSON value.
+
+        Returns:
+            Validated forecasting manifest.
+
+        Raises:
+            TypeError: If required objects have invalid types.
+            ValueError: If identity or prediction metadata is invalid.
+        """
         if not isinstance(payload, dict):
             raise TypeError("Forecast manifest must be a JSON object.")
         model = payload.get("model")

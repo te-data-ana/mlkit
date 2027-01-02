@@ -71,9 +71,17 @@ class _TransformedRegressor(RegressorMixin, BaseEstimator):
 
 
 def _folds(model: BaseEstimator) -> list[tuple[int | None, Pipeline, Any]]:
-    """Return list of (index, pipeline, fold) for each fold in the model.
-    For non-calibrated models, returns [(None, model, model)].
-    Raises ValueError if pipeline is not as expected.
+    """Extract fitted pipelines and their corresponding prediction objects.
+
+    Args:
+        model: Fitted pipeline or calibrated classifier containing pipelines.
+
+    Returns:
+        Tuples of fold index, pipeline, and predictor. For a non-calibrated
+        model the sole index is None and the predictor is the model itself.
+
+    Raises:
+        ValueError: If a pipeline does not have the expected steps.
     """
     check_is_fitted(model)
     if isinstance(model, CalibratedClassifierCV):
@@ -96,8 +104,19 @@ def _folds(model: BaseEstimator) -> list[tuple[int | None, Pipeline, Any]]:
 def _transformed(
     pipeline: Pipeline, predictor: Any, X: pd.DataFrame
 ) -> tuple[pd.DataFrame, _TransformedClassifier | _TransformedRegressor]:
-    """Transform features and wrap the predictor.
-    Returns transformed frame and adapter.
+    """Transform features and wrap the fitted predictor.
+
+    Args:
+        pipeline: Fitted feature and model pipeline.
+        predictor: Pipeline or calibrated fold to reproduce.
+        X: Nonempty input features with unique columns.
+
+    Returns:
+        Transformed feature frame and a predictor operating on that frame.
+
+    Raises:
+        ValueError: If inputs or transformed features are invalid, or the
+            adapter does not reproduce the original predictor.
     """
     if not isinstance(X, pd.DataFrame) or X.empty or not X.columns.is_unique:
         raise ValueError("Input must be a nonempty DataFrame with unique columns.")
@@ -153,7 +172,24 @@ def _prepare_shap_inputs(
     require_matching_columns: bool = False,
     require_numeric_values: bool = False,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Validate shared SHAP inputs, apply optional frame checks, then sample."""
+    """Validate shared SHAP inputs, apply optional frame checks, then sample.
+
+    Args:
+        background: Background feature rows.
+        X: Feature rows to explain.
+        max_background: Maximum number of sampled background rows.
+        max_samples: Maximum number of sampled explanation rows.
+        max_display: Maximum number of features to display; must be positive.
+        random_state: Seed used to sample both frames.
+        require_matching_columns: Require identical feature names and order.
+        require_numeric_values: Require finite numeric values in both frames.
+
+    Returns:
+        Sampled background and explanation frames, respectively.
+
+    Raises:
+        ValueError: If limits or input frames fail validation.
+    """
     for name, value in (
         ("max_background", max_background),
         ("max_samples", max_samples),

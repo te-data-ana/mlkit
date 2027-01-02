@@ -139,7 +139,11 @@ class UseCase:
 
     @property
     def class_labels(self) -> tuple[int, ...]:
-        """Return ordered class labels for a classification use case."""
+        """Return ordered class labels for a classification use case.
+
+        Raises:
+            TypeError: If the use case has continuous target values.
+        """
         if not isinstance(self.target_values, ClassTargetValues):
             raise TypeError("Regression use cases do not have class labels.")
         return self.target_values.classes
@@ -165,6 +169,17 @@ class UseCase:
 
         Pydantic error locations identify the zero-based DataFrame row position.
         The original index and recognized column order are preserved.
+
+        Args:
+            df: Records containing features and optional recognized metadata.
+
+        Returns:
+            Validated records with unknown columns removed and missing optional
+            features populated from their schema defaults.
+
+        Raises:
+            ValueError: If columns are duplicated or required features are absent.
+            pydantic.ValidationError: If a feature or metadata value is invalid.
         """
         if not df.columns.is_unique:
             raise ValueError("DataFrame columns must be unique.")
@@ -206,7 +221,14 @@ class UseCase:
         return pd.concat(chunks)
 
     def _metadata_schema(self, columns: pd.Index) -> type[BaseModel]:
-        """Create a schema for the metadata columns present in a DataFrame."""
+        """Create a schema for the metadata columns present in a DataFrame.
+
+        Args:
+            columns: DataFrame column names to consider.
+
+        Returns:
+            A Pydantic model containing the recognized metadata fields.
+        """
         metadata_types = {
             self.target_column: (
                 self.target_values.annotation
@@ -233,7 +255,18 @@ class UseCase:
         feature_adapter: TypeAdapter[list[BaseModel]],
         metadata_adapter: TypeAdapter[list[BaseModel]],
     ) -> pd.DataFrame:
-        """Validate one chunk and reconstruct it with its original index."""
+        """Validate one chunk and reconstruct it with its original index.
+
+        Args:
+            chunk: Normalized input records.
+            start: Zero-based position of the chunk in the original frame.
+            columns: Desired output column order.
+            feature_adapter: Validator for feature records.
+            metadata_adapter: Validator for metadata records.
+
+        Returns:
+            Validated records with the original chunk index.
+        """
         records = chunk.to_dict("records")
         feature_columns = [
             name for name in self.feature_columns if name in chunk.columns

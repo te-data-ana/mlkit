@@ -22,6 +22,14 @@ class PredictionLogger:
         log_features: bool,
         use_case: UseCase,
     ) -> None:
+        """Configure event destinations and create their parent directories.
+
+        Args:
+            prediction_log_path: JSONL destination for successful predictions.
+            error_log_path: JSONL destination for prediction errors.
+            log_features: Whether to include request features in events.
+            use_case: Contract defining the event timestamp field.
+        """
         self.prediction_log_path = prediction_log_path
         self.error_log_path = error_log_path
         self.log_features = log_features
@@ -77,6 +85,16 @@ class PredictionLogger:
         traceback_text: str,
         features: BaseModel | Mapping[str, Any] | None = None,
     ) -> None:
+        """Persist a validated prediction error event.
+
+        Args:
+            request_id: Identifier for the failed request.
+            latency_ms: Prediction latency in milliseconds.
+            predictor: Predictor supplying model metadata and timestamp.
+            exception: Exception raised while predicting.
+            traceback_text: Formatted exception traceback.
+            features: Optional request features to persist when enabled.
+        """
 
         flag_features = self.log_features and features is not None
 
@@ -101,6 +119,14 @@ class PredictionLogger:
     def _event_record(
         self, event: PredictionEvent | PredictionErrorEvent
     ) -> dict[str, Any]:
+        """Serialize an event using the use case's timestamp field.
+
+        Args:
+            event: Validated prediction or error event.
+
+        Returns:
+            JSON-compatible event record.
+        """
         record = event.model_dump(mode="json", exclude_none=True)
         record[self.use_case.event_time_column] = record.pop("timestamp")
         return record
@@ -115,6 +141,14 @@ class PredictionLogger:
     def _feature_mapping(
         features: BaseModel | Mapping[str, Any] | None,
     ) -> dict[str, Any] | None:
+        """Convert optional features into a dictionary.
+
+        Args:
+            features: Pydantic feature model, mapping, or None.
+
+        Returns:
+            Feature mapping, or None when features are absent.
+        """
         if features is None:
             return None
         if isinstance(features, BaseModel):

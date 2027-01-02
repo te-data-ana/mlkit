@@ -12,6 +12,17 @@ from mlkit.config.schemas import TargetTransformConfig
 
 
 def _function(path: str) -> Any:
+    """Resolve a custom transformation callable.
+
+    Args:
+        path: Callable path in ``module:name`` form.
+
+    Returns:
+        The imported callable.
+
+    Raises:
+        TypeError: If the resolved object is not callable.
+    """
     module, name = path.split(":", 1)
     function = getattr(import_module(module), name)
     if not callable(function):
@@ -31,6 +42,16 @@ class TargetTransformer(TransformerMixin, BaseEstimator):
         forward: str | None = None,
         inverse: str | None = None,
     ) -> None:
+        """Configure a target transformation.
+
+        Args:
+            name: Transformation name: log, log1p, logit, or custom.
+            lower: Lower bound used by logit.
+            upper: Upper bound used by logit.
+            epsilon: Clipping margin used by logit.
+            forward: Import path for a custom forward callable.
+            inverse: Import path for a custom inverse callable.
+        """
         self.name = name
         self.lower = lower
         self.upper = upper
@@ -39,12 +60,30 @@ class TargetTransformer(TransformerMixin, BaseEstimator):
         self.inverse = inverse
 
     def fit(self, X: Any, y: Any = None) -> Self:
-        """Validate target values before fitting."""
+        """Validate target values before fitting.
+
+        Args:
+            X: Single-column target values.
+            y: Unused; accepted for scikit-learn compatibility.
+
+        Returns:
+            This transformer.
+        """
         self.transform(X)
         return self
 
     def transform(self, X: Any) -> np.ndarray:
-        """Transform finite target values."""
+        """Transform finite target values.
+
+        Args:
+            X: Finite single-column target values.
+
+        Returns:
+            Transformed values with the same shape.
+
+        Raises:
+            ValueError: If values, transform configuration, or output are invalid.
+        """
         values = np.asarray(X, dtype=float)
         if values.ndim != 2 or values.shape[1] != 1 or not np.isfinite(values).all():
             raise ValueError("Target values must be a finite single-column array.")
@@ -70,7 +109,17 @@ class TargetTransformer(TransformerMixin, BaseEstimator):
         return self._validate_output(values=result, shape=values.shape)
 
     def inverse_transform(self, X: Any) -> np.ndarray:
-        """Invert predictions to the original target scale."""
+        """Invert predictions to the original target scale.
+
+        Args:
+            X: Transformed predictions.
+
+        Returns:
+            Finite predictions on the original scale, with the same shape.
+
+        Raises:
+            ValueError: If the transform or its output is invalid.
+        """
         values = np.asarray(X, dtype=float)
         if self.name == "log":
             with np.errstate(over="ignore", under="ignore", invalid="ignore"):
@@ -91,6 +140,18 @@ class TargetTransformer(TransformerMixin, BaseEstimator):
 
     @staticmethod
     def _validate_output(values: Any, shape: tuple[int, ...]) -> np.ndarray:
+        """Require finite transformed values with the expected shape.
+
+        Args:
+            values: Values produced by a transform.
+            shape: Expected output shape.
+
+        Returns:
+            Validated floating-point array.
+
+        Raises:
+            ValueError: If the output is nonfinite or changes shape.
+        """
         result = np.asarray(values, dtype=float)
         if result.shape != shape or not np.isfinite(result).all():
             raise ValueError(
@@ -102,7 +163,18 @@ class TargetTransformer(TransformerMixin, BaseEstimator):
 def wrap_target_transform(
     model: BaseEstimator, config: TargetTransformConfig
 ) -> BaseEstimator:
-    """Wrap a regressor while preserving the original estimator when disabled."""
+    """Wrap a regressor while preserving the original estimator when disabled.
+
+    Args:
+        model: Estimator to wrap when target transformation is enabled.
+        config: Transformation name and parameters.
+
+    Returns:
+        The original estimator if disabled, otherwise a transformed-target regressor.
+
+    Raises:
+        ValueError: If transformation is enabled for a non-regressor.
+    """
     if config.name == "none":
         return model
     if not is_regressor(model):

@@ -520,7 +520,17 @@ def _actual_metrics(
 def _regression_summary(
     reference: pd.DataFrame, analysis: pd.DataFrame, target_column: str
 ) -> pd.DataFrame:
-    """Summarize continuous predictions and available realized losses."""
+    """Summarize continuous predictions and available realized losses.
+
+    Args:
+        reference: Reference predictions and any realized targets.
+        analysis: Analysis predictions and any realized targets.
+        target_column: Name of the realized target column.
+
+    Returns:
+        Aggregated prediction counts and means, with realized metrics where
+        labeled observations are available.
+    """
     df = pd.concat([reference, analysis], ignore_index=True)
     summary = (
         df.groupby(["source", *AGGREGATION_COLUMNS], dropna=False)

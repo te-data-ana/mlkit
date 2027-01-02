@@ -40,7 +40,14 @@ class RuntimeSettings(BaseSettings):
     )
     @classmethod
     def resolve_directory(cls, value: Path) -> Path:
-        """Resolve relative directories against the current working directory."""
+        """Resolve relative directories against the current working directory.
+
+        Args:
+            value: Directory path to expand and resolve.
+
+        Returns:
+            Expanded absolute path.
+        """
         return value.expanduser().resolve()
 
     @field_validator("mlflow_tracking_uri")
@@ -48,17 +55,28 @@ class RuntimeSettings(BaseSettings):
     def default_tracking_uri(
         cls, value: str | None, info: ValidationInfo
     ) -> str | None:
-        """Use a SQLite database in the effective tracking directory by default."""
+        """Use a SQLite database in the effective tracking directory by default.
+
+        Args:
+            value: Explicit tracking URI, if provided.
+            info: Pydantic context containing previously validated settings.
+
+        Returns:
+            The supplied URI, a default SQLite URI, or None if the tracking
+            directory is unavailable.
+        """
         if value is not None or "tracking_dir" not in info.data:
             return value
         return f"sqlite:///{info.data['tracking_dir'] / 'mlflow.db'}"
 
     @property
     def prediction_log_path(self) -> Path:
+        """Return the configured JSONL path for prediction events."""
         return self.logging_dir / "predictions.jsonl"
 
     @property
     def error_log_path(self) -> Path:
+        """Return the configured JSONL path for prediction errors."""
         return self.logging_dir / "prediction_errors.jsonl"
 
 

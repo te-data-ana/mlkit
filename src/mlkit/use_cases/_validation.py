@@ -9,7 +9,14 @@ from pydantic_core import PydanticCustomError
 
 
 def normalized_chunks(frame: pd.DataFrame) -> Iterator[tuple[int, pd.DataFrame]]:
-    """Yield normalized records in bounded chunks with their row offsets."""
+    """Yield normalized records in bounded chunks with their row offsets.
+
+    Args:
+        frame: Input records to divide into chunks.
+
+    Yields:
+        Zero-based row offset and object-typed chunk with missing values as None.
+    """
     for start in range(0, len(frame), 10_000):
         chunk = frame.iloc[start : start + 10_000].astype(object)
         yield start, chunk.where(chunk.notna(), None)
@@ -42,7 +49,20 @@ def validate_records(
     *,
     allow_missing: bool = False,
 ) -> list[BaseModel] | None:
-    """Validate records and report errors at their original DataFrame positions."""
+    """Validate records and report errors at their original DataFrame positions.
+
+    Args:
+        adapter: Pydantic adapter for a list of records.
+        records: Records to validate.
+        start: Zero-based position of the first record in the source frame.
+        allow_missing: Suppress numeric type errors caused by missing values.
+
+    Returns:
+        Validated models, or None if all validation errors are suppressed.
+
+    Raises:
+        pydantic.ValidationError: If any unsuppressed validation errors remain.
+    """
     missing = (
         {
             (row, column)

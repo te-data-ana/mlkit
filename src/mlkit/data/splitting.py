@@ -24,7 +24,7 @@ from mlkit.data.validation import validate_data
 from mlkit.use_cases import UseCase
 
 
-def round_5(v: float) -> float:
+def _round_5(v: float) -> float:
     return round(v, 5)
 
 
@@ -39,7 +39,7 @@ RoundedFraction = Annotated[
         le=1,
         allow_inf_nan=False,
     ),
-    AfterValidator(round_5),
+    AfterValidator(_round_5),
 ]
 Count = Annotated[int, Field(strict=True, ge=0)]
 
@@ -74,7 +74,14 @@ class SplitMetadata(BaseModel):
 
     @model_validator(mode="after")
     def validate_metadata(self) -> Self:
-        """Check consistency of the requested and realized split."""
+        """Check consistency of the requested and realized split.
+
+        Returns:
+            The validated metadata.
+
+        Raises:
+            ValueError: If fractions, counts, or temporal bounds are inconsistent.
+        """
         requested_fractions = [getattr(self, f"{name}_fraction") for name in COHORTS]
         requested_counts = [getattr(self, f"{name}_rows") for name in COHORTS]
         if (
@@ -183,6 +190,19 @@ def load_and_validate_training_splits(
 def _fractions(
     validation_fraction: float, test_fraction: float, monitoring_fraction: float
 ) -> dict[str, Decimal]:
+    """Validate requested fractions and calculate the remaining fit fraction.
+
+    Args:
+        validation_fraction: Fraction reserved for validation.
+        test_fraction: Positive fraction reserved for testing.
+        monitoring_fraction: Fraction reserved for monitoring.
+
+    Returns:
+        Decimal fractions for all four cohorts.
+
+    Raises:
+        ValueError: If fractions are nonnumeric, nonfinite, or out of range.
+    """
     values = (validation_fraction, test_fraction, monitoring_fraction)
     if any(
         isinstance(value, bool) or not isinstance(value, (int, float))
@@ -218,6 +238,22 @@ def _random_parts(
     stratified: bool = True,
     group_column: str | None = None,
 ) -> dict[str, pd.DataFrame]:
+    """Allocate rows or whole groups to randomized cohorts.
+
+    Args:
+        df: Input records.
+        target: Target column used when stratifying.
+        fractions: Requested fraction for each cohort.
+        random_state: Seed used for splitting.
+        stratified: Whether to stratify row splits by target.
+        group_column: Optional column identifying groups kept together.
+
+    Returns:
+        Mapping of cohort names to their selected records.
+
+    Raises:
+        ValueError: If the requested groups, stratification, or sizes are invalid.
+    """
     data = df
     if group_column is not None:
         if stratified:
@@ -276,6 +312,19 @@ def _random_parts(
 def _temporal_parts(
     df: pd.DataFrame, time_column: str, fractions: dict[str, Decimal]
 ) -> dict[str, pd.DataFrame]:
+    """Allocate chronologically ordered timestamp groups to cohorts.
+
+    Args:
+        df: Input records.
+        time_column: Column containing observation timestamps.
+        fractions: Requested fraction for each cohort.
+
+    Returns:
+        Mapping of cohort names to their selected records.
+
+    Raises:
+        ValueError: If timestamps or the requested cohort sizes are invalid.
+    """
     if time_column not in df:
         raise ValueError("Temporal splitting requires the use-case time column.")
     data = df.copy()

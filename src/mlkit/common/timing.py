@@ -23,5 +23,11 @@ class Timer:
         exc_value: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        """Store elapsed monotonic time when leaving the context."""
+        """Store elapsed monotonic time when leaving the context.
+
+        Args:
+            exc_type: Type of an exception raised inside the context, if any.
+            exc_value: Exception raised inside the context, if any.
+            traceback: Traceback for the exception, if any.
+        """
         self.duration = perf_counter() - self._start

@@ -23,7 +23,14 @@ class FourierSpec(BaseModel):
 
     @model_validator(mode="after")
     def validate_spec(self) -> "FourierSpec":
-        """Require enough observations for the configured harmonic order."""
+        """Require enough observations for the configured harmonic order.
+
+        Returns:
+            The validated specification.
+
+        Raises:
+            ValueError: If twice the harmonic order is not below the season length.
+        """
         if 2 * self.k >= self.season_length:
             raise ValueError(
                 "Fourier requires positive integers and 2*k < season_length."
@@ -93,7 +100,14 @@ class ForecastFeatures(BaseModel):
 
     @model_validator(mode="after")
     def validate_features(self) -> "ForecastFeatures":
-        """Check semantic constraints and constructor arguments."""
+        """Check semantic constraints and constructor arguments.
+
+        Returns:
+            The validated feature configuration.
+
+        Raises:
+            ValueError: If features are duplicated, conflicting, or invalid.
+        """
         if len(set(self.lags)) != len(self.lags):
             raise ValueError("lags must not contain duplicates.")
         if any(not feature.strip() for feature in self.date_features) or len(
@@ -123,7 +137,15 @@ class ForecastFeatures(BaseModel):
         )
 
     def compile(self) -> tuple[dict[str, Any], dict[str, Any]]:
-        """Construct independent transforms and their serializable specification."""
+        """Construct independent transforms and their serializable specification.
+
+        Returns:
+            A pair containing MLForecast constructor arguments and the expanded,
+            JSON-compatible feature specification.
+
+        Raises:
+            ValueError: If transform definitions or their JSON values are invalid.
+        """
         transforms: dict[int, list[Any]] = {}
         expanded: list[dict[str, Any]] = []
         seen: set[str] = set()
@@ -204,7 +226,14 @@ class ForecastFeatures(BaseModel):
         )
 
     def validate_history(self, min_history: int) -> None:
-        """Check the minimum covers the explicitly configured lag offsets."""
+        """Check the minimum covers the explicitly configured lag offsets.
+
+        Args:
+            min_history: Number of historical observations available for features.
+
+        Raises:
+            ValueError: If the minimum does not cover a configured lag.
+        """
         lags = self.lags + [
             lag
             for groups in self.lag_transforms.values()
@@ -216,6 +245,19 @@ class ForecastFeatures(BaseModel):
 
 
 def _construct(cls: type, params: dict[str, Any], path: str) -> Any:
+    """Validate transform parameters and construct the requested transform.
+
+    Args:
+        cls: Transform class to instantiate.
+        params: Constructor parameters from the feature configuration.
+        path: Configuration path used in validation errors.
+
+    Returns:
+        Constructed transform instance.
+
+    Raises:
+        ValueError: If constructor parameters or their values are invalid.
+    """
     try:
         inspect.signature(cls).bind(**params)
     except TypeError as exc:

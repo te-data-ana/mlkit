@@ -178,6 +178,12 @@ def _evaluate_multiclass_model(
             expected calibration error.
         fit_time_sec: Optional time spent fitting the model, in seconds.
         pred_time_sec: Optional time spent generating predictions, in seconds.
+
+    Returns:
+        Multiclass evaluation metrics and the supplied timing values.
+
+    Raises:
+        ValueError: If calibration bins, probabilities, or class labels are invalid.
     """
     if calibration_bins < 1:
         raise ValueError("calibration_bins must be a positive integer.")

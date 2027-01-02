@@ -129,7 +129,19 @@ def _target_gaps(
     frequency: pd.Timedelta,
     horizon: int,
 ) -> tuple[list[dict[str, str | int]], dict[str, int | dict[str, int]]]:
-    """Summarize target gaps and describe windows longer than the horizon."""
+    """Summarize target gaps and describe windows longer than the horizon.
+
+    Args:
+        group: Observations for one series.
+        time_col: Timestamp column.
+        target_col: Target column.
+        frequency: Interval between expected observations.
+        horizon: Forecast horizon used to classify gap lengths.
+
+    Returns:
+        Details of gaps longer than the horizon and counts, total steps, and
+        maximum length for short and long gaps.
+    """
     short = {"count": 0, "total_steps": 0, "max_length": 0}
     long = {"count": 0, "total_steps": 0, "max_length": 0}
     summary: dict[str, int | dict[str, int]] = {

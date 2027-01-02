@@ -223,7 +223,14 @@ def plot_forecast_windows_job(
 
 
 def format_window_report(result: ValidationWindowPlot) -> str:
-    """Format the result for a human-readable CLI report."""
+    """Format the result for a human-readable CLI report.
+
+    Args:
+        result: Computed window layout and history diagnostics.
+
+    Returns:
+        A multiline report describing the windows and any history issues.
+    """
     history = result.feature_history
     lines = [f"Series: {result.series}"]
     if result.hypothetical_horizon:
@@ -264,7 +271,14 @@ def format_window_report(result: ValidationWindowPlot) -> str:
 
 
 def show_validation_windows(result: ValidationWindowPlot) -> None:
-    """Display a window plot or report that an interactive backend is missing."""
+    """Display a window plot or report that an interactive backend is missing.
+
+    Args:
+        result: Window plot containing the figure to display.
+
+    Raises:
+        RuntimeError: If the figure does not use an interactive backend.
+    """
     if result.figure.canvas.required_interactive_framework is None:
         raise RuntimeError(
             "An interactive Matplotlib backend is required to show validation windows."

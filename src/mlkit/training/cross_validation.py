@@ -141,6 +141,8 @@ def make_temporal_cv_splits(
         target_column: Column containing the target labels.
         time_column: Column defining chronological order.
         n_splits: Number of expanding-window folds.
+        target_classes: Expected labels in each fold, or an empty tuple to
+            disable class coverage checks.
 
     Returns:
         Scikit-learn-compatible train/calibration index pairs.
@@ -204,6 +206,7 @@ def make_stratified_random_cv_splits(
         target_column: Binary target column.
         n_splits: Number of folds.
         random_state: Seed for shuffled folds.
+        target_classes: Expected labels that must appear in every fold.
 
     Returns:
         Positional train and validation indices for each fold.

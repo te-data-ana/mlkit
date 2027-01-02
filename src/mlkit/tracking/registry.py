@@ -169,7 +169,7 @@ class ModelRegistry:
 
         Args:
             model_name: Registered model name.
-            alias: Alias identifying the model version and run.
+            model_alias: Alias identifying the model version and run.
 
         Returns:
             The metric names and values logged by the model's training run.
@@ -219,6 +219,18 @@ class ModelRegistry:
         target_column: str,
         target_values: dict[str, Any],
     ) -> None:
+        """Check that the run's recorded prediction contract matches expectations.
+
+        Args:
+            run: MLflow run to inspect.
+            use_case: Expected use-case name.
+            task: Expected prediction task.
+            target_column: Expected target column.
+            target_values: Expected target value specification.
+
+        Raises:
+            ValueError: If required tags are missing or do not match.
+        """
         run_id = run.info.run_id
         recorded_use_case = run.data.tags.get("use_case_name")
         if not recorded_use_case:
@@ -240,6 +252,15 @@ class ModelRegistry:
 
     @staticmethod
     def _validate_class_count(run: Run, expected_count: int) -> None:
+        """Check the class count recorded on an MLflow run.
+
+        Args:
+            run: Run containing classification metadata.
+            expected_count: Required number of target classes.
+
+        Raises:
+            ValueError: If the recorded count is missing, invalid, or different.
+        """
         try:
             count = int(run.data.tags["num_classes"])
         except (KeyError, TypeError, ValueError) as exc:
@@ -248,13 +269,32 @@ class ModelRegistry:
             raise ValueError("Run has incompatible class count metadata.")
 
     def validate_manifest_identity(self, manifest: TrainingManifest) -> None:
-        """Verify that the logged model, run, and prediction contract agree."""
+        """Verify that the logged model, run, and prediction contract agree.
+
+        Args:
+            manifest: Manifest identifying the model, run, and contract.
+
+        Raises:
+            ValueError: If the logged model or run conflicts with the manifest.
+        """
         run = self.client.get_run(manifest.run.run_id)
         self._validate_manifest_identity(manifest, run)
 
     def _validate_manifest_identity(
         self, manifest: TrainingManifest, run: Run
     ) -> float | None:
+        """Check logged model identity and run metadata against a manifest.
+
+        Args:
+            manifest: Expected model and prediction contract.
+            run: MLflow run associated with the manifest.
+
+        Returns:
+            Classification threshold, or None when no threshold applies.
+
+        Raises:
+            ValueError: If logged model or run metadata does not match.
+        """
         reference = manifest.model.model_reference
         logged_model = self.client.get_logged_model(reference.model_uuid)
         if (

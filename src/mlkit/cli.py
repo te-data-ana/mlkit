@@ -14,7 +14,17 @@ logger = logging.getLogger("mlkit")
 
 
 def _parse_boolean(value: str) -> bool:
-    """Parse a boolean command-line value."""
+    """Parse a boolean command-line value.
+
+    Args:
+        value: Case-insensitive boolean spelling or 0/1.
+
+    Returns:
+        The parsed boolean.
+
+    Raises:
+        argparse.ArgumentTypeError: If the value is not a recognized boolean.
+    """
     normalized = value.lower()
     if normalized in {"true", "1", "yes", "on"}:
         return True
@@ -24,7 +34,17 @@ def _parse_boolean(value: str) -> bool:
 
 
 def _parse_port(value: str) -> int:
-    """Parse a TCP port in the range accepted by the server."""
+    """Parse a TCP port in the range accepted by the server.
+
+    Args:
+        value: String representation of the port.
+
+    Returns:
+        The parsed port from 0 through 65535.
+
+    Raises:
+        argparse.ArgumentTypeError: If the value is not a valid port.
+    """
     try:
         port = int(value)
     except ValueError as exc:

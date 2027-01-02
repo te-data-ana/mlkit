@@ -256,7 +256,15 @@ def serve_samples(
 
 
 def start_api_server(host: str, port: int) -> subprocess.Popen:
-    """Start the FastAPI server in a subprocess."""
+    """Start the FastAPI server in a subprocess.
+
+    Args:
+        host: Interface on which the server listens.
+        port: TCP port on which the server listens.
+
+    Returns:
+        Handle to the server subprocess.
+    """
     return subprocess.Popen(
         [
             "uv",
@@ -281,7 +289,16 @@ def wait_for_api(
     port: int,
     timeout_seconds: int = API_STARTUP_TIMEOUT_SECONDS,
 ) -> None:
-    """Wait until the API responds successfully."""
+    """Wait until the API responds successfully.
+
+    Args:
+        host: API hostname.
+        port: API port.
+        timeout_seconds: Maximum time to wait for a healthy response.
+
+    Raises:
+        TimeoutError: If the health endpoint does not respond in time.
+    """
 
     health_url = f"http://{host}:{port}/health"
 
@@ -306,7 +323,11 @@ def wait_for_api(
 
 
 def stop_api_server(process: subprocess.Popen) -> None:
-    """Stop the API subprocess."""
+    """Stop the API subprocess.
+
+    Args:
+        process: Server subprocess to terminate.
+    """
 
     process.terminate()
 
@@ -319,7 +340,14 @@ def stop_api_server(process: subprocess.Popen) -> None:
 
 
 def custom_parser(settings: ServingSettings | None = None) -> argparse.ArgumentParser:
-    """Parse command line arguments."""
+    """Build the command-line parser for sample serving.
+
+    Args:
+        settings: Optional serving settings used for parser defaults.
+
+    Returns:
+        Configured argument parser.
+    """
 
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -409,7 +437,12 @@ def configure_model_environment(
     args: argparse.Namespace,
     settings: ServingSettings | None = None,
 ) -> None:
-    """Configure model-related environment variables."""
+    """Configure model-related environment variables.
+
+    Args:
+        args: Parsed command-line arguments selecting the model or manifest.
+        settings: Runtime settings used to resolve the manifest path.
+    """
 
     if args.model_manifest is not None:
         settings = settings or ServingSettings()

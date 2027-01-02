@@ -21,14 +21,10 @@ def assign_split_values(
     a split-specific value to each row.
 
     Args:
-        df : pd.DataFrame
-            Input DataFrame.
-        values : list
-            List of values to assign, one per split. Length determines n.
-        column_name : str
-            Name of the new column.
-        random_state: int
-            Random seed value can be set for reproducibility.
+        df: Input DataFrame.
+        values: Values to assign, one per split. Length determines n.
+        column_name: Name of the new column.
+        random_state: Random seed for reproducibility.
 
     Returns:
         Copy of the input DataFrame with the new column added.

@@ -153,6 +153,12 @@ def ingest_prediction_logs(
     """Ingest API prediction logs into a partitioned dataset.
 
     Uses the configured prediction log path when ``jsonl_path`` is not provided.
+
+    Args:
+        dataset_name: Name of the destination dataset.
+        timestamp_column: Timestamp field used to partition the dataset.
+        jsonl_path: Optional source path; defaults to the prediction log path.
+        settings: Runtime settings used for source and destination paths.
     """
     settings = settings or RuntimeSettings()
 
@@ -174,6 +180,12 @@ def ingest_error_logs(
     """Ingest API error logs into a partitioned dataset.
 
     Uses the configured error log path when ``jsonl_path`` is not provided.
+
+    Args:
+        dataset_name: Name of the destination dataset.
+        timestamp_column: Timestamp field used to partition the dataset.
+        jsonl_path: Optional source path; defaults to the error log path.
+        settings: Runtime settings used for source and destination paths.
     """
     settings = settings or RuntimeSettings()
 

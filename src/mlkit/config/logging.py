@@ -14,6 +14,11 @@ def configure_logging(
     The log level can be overridden with an explicit value or the LOG_LEVEL
     environment variable. Repeated calls reset the root logger so the app keeps
     a single, consistent configuration during local runs and tests.
+
+    Args:
+        level: Logging level name or numeric level. Defaults to LOG_LEVEL,
+            or INFO if the environment variable is absent.
+        log_file: Optional file to receive log messages in addition to stderr.
     """
 
     requested_level = level if level is not None else os.getenv("LOG_LEVEL", "INFO")

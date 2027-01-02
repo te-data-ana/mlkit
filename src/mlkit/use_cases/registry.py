@@ -14,7 +14,15 @@ _FORECAST_DISCOVERED = False
 
 
 def register_use_case(use_case: UseCase) -> None:
-    """Register one use-case contract."""
+    """Register one use-case contract.
+
+    Args:
+        use_case: Contract to register under its name.
+
+    Raises:
+        TypeError: If the contract is not a UseCase.
+        ValueError: If the name is already registered.
+    """
     if not isinstance(use_case, UseCase):
         raise TypeError(
             "Registered use cases must be mlkit.use_cases.UseCase instances."
@@ -37,7 +45,17 @@ def discover_use_cases() -> None:
 
 
 def get_use_case(name: str) -> UseCase:
-    """Return a registered use case by its explicit name."""
+    """Return a registered use case by its explicit name.
+
+    Args:
+        name: Registered use-case name.
+
+    Returns:
+        The registered use-case contract.
+
+    Raises:
+        ValueError: If no use case is registered under the name.
+    """
     discover_use_cases()
     try:
         return USE_CASES[name]
@@ -49,7 +67,15 @@ def get_use_case(name: str) -> UseCase:
 
 
 def register_forecasting_use_case(use_case: ForecastingUseCase) -> None:
-    """Register a forecasting use case under its unique name."""
+    """Register a forecasting use case under its unique name.
+
+    Args:
+        use_case: Forecasting contract to register.
+
+    Raises:
+        TypeError: If the contract is not a ForecastingUseCase.
+        ValueError: If the name is already registered.
+    """
     if not isinstance(use_case, ForecastingUseCase):
         raise TypeError("Expected a ForecastingUseCase.")
     if use_case.name in _FORECAST_CASES:
@@ -60,7 +86,17 @@ def register_forecasting_use_case(use_case: ForecastingUseCase) -> None:
 
 
 def get_forecasting_use_case(name: str) -> ForecastingUseCase:
-    """Discover and retrieve a registered forecasting use case."""
+    """Discover and retrieve a registered forecasting use case.
+
+    Args:
+        name: Registered forecasting use-case name.
+
+    Returns:
+        The registered forecasting contract.
+
+    Raises:
+        ValueError: If no forecasting use case has the name.
+    """
     global _FORECAST_DISCOVERED
     if not _FORECAST_DISCOVERED:
         for entry_point in entry_points(group=FORECAST_ENTRY_POINT_GROUP):

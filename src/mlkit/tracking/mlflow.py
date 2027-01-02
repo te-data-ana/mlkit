@@ -110,6 +110,13 @@ class TrainingTracker:
     """Track one training run and publish its optional scoring manifest."""
 
     def __init__(self, run_id: str, run_name: str, start_time: int) -> None:
+        """Initialize tracking metadata for a training run.
+
+        Args:
+            run_id: MLflow run identifier.
+            run_name: Human-readable run name.
+            start_time: Run start time in milliseconds since the Unix epoch.
+        """
         self.run_id = run_id
         self.run_name = run_name
         self.run_start = datetime.fromtimestamp(start_time / 1000, tz=UTC).isoformat(
@@ -126,7 +133,14 @@ class TrainingTracker:
         split_name: str,
         split_metadata: dict[str, Any],
     ) -> None:
-        """Log invocation, version-control provenance, and split metadata."""
+        """Log invocation, version-control provenance, and split metadata.
+
+        Args:
+            config_file: Configuration file used for training.
+            model_alias: Model catalog alias.
+            split_name: Name of the selected data split.
+            split_metadata: Split parameters to log.
+        """
         mlflow.set_tags(
             {
                 "config_file": str(config_file),
@@ -157,7 +171,12 @@ class TrainingTracker:
         logger.info("Logged split metadata to MLflow: %s.", split_metadata)
 
     def log_tuning(self, result: TuningResult, n_jobs: int) -> None:
-        """Log the outcome of hyperparameter tuning."""
+        """Log the outcome of hyperparameter tuning.
+
+        Args:
+            result: Tuning metrics, selected parameters, and trial metadata.
+            n_jobs: Number of workers used for tuning.
+        """
         mlflow.log_params(
             {
                 "tuning_n_trials": result.n_trials,
@@ -187,7 +206,21 @@ class TrainingTracker:
         promotion_decision: dict[str, Any],
         # manifest_path: Path | None,
     ) -> str:
-        """Log the model card, its source facts, and optional scoring manifest."""
+        """Log the model card and its source facts.
+
+        Args:
+            use_case: Training use-case contract.
+            config: Training configuration.
+            result: Fitted model and evaluation results.
+            split_metadata: Metadata describing the training split.
+            model_info: MLflow information for the logged model.
+            model_name: Registered model name.
+            model_version: Registered version, if one was created.
+            promotion_decision: Model promotion outcome and supporting facts.
+
+        Returns:
+            The rendered model card.
+        """
         context = ModelCardContext(
             use_case=use_case,
             result=result,
@@ -299,7 +332,12 @@ class TrainingTracker:
                 temporary_path.unlink(missing_ok=True)
 
     def stage_manifest(self, text: str, path: Path) -> None:
-        """Log a manifest and publish it locally only after the run succeeds."""
+        """Log a manifest and publish it locally only after the run succeeds.
+
+        Args:
+            text: Serialized manifest.
+            path: Local destination after successful run finalization.
+        """
         mlflow.log_text(text, artifact_file=f"manifest/{path.name}")
         self._manifest_path = path
         self._manifest_text = text
@@ -312,7 +350,17 @@ def training_run(
     tracking_uri: str,
     artifact_dir: Path,
 ) -> Generator[TrainingTracker, None, None]:
-    """Manage a training run and publish its manifest only after it finishes."""
+    """Manage a training run and publish its manifest only after it finishes.
+
+    Args:
+        experiment_name: MLflow experiment name.
+        run_name: Name for the new run.
+        tracking_uri: MLflow tracking server or database URI.
+        artifact_dir: Local artifact directory for the experiment.
+
+    Yields:
+        Tracker for logging run metadata and staging a manifest.
+    """
     experiment_id = setup_local_experiment(
         experiment_name=experiment_name,
         tracking_uri=tracking_uri,

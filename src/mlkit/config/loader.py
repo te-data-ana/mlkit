@@ -22,6 +22,18 @@ from mlkit.config.tuning import TuningConfig
 
 
 def _section(raw: dict[str, Any], name: str) -> dict[str, Any]:
+    """Read an optional configuration section as a mapping.
+
+    Args:
+        raw: Parsed configuration.
+        name: Section name.
+
+    Returns:
+        The section mapping, or an empty mapping when absent.
+
+    Raises:
+        TypeError: If the section is not a mapping.
+    """
     value = raw.get(name, {})
     if not isinstance(value, dict):
         raise TypeError(f"Configuration section '{name}' must be a mapping.")
@@ -29,6 +41,18 @@ def _section(raw: dict[str, Any], name: str) -> dict[str, Any]:
 
 
 def _seed(value: Any, name: str) -> int | None:
+    """Parse a seed override and identify invalid values by configuration name.
+
+    Args:
+        value: Integer seed or the literal ``inherit``.
+        name: Configuration name to include in errors.
+
+    Returns:
+        Validated seed, or None when the root seed is inherited.
+
+    Raises:
+        ValueError: If the value is not a valid override.
+    """
     if value == "inherit":
         return None
     try:

@@ -24,7 +24,15 @@ class PredictionResult:
     predicted_probabilities: dict[str, float] | None = None
 
     def to_response(self, time_column: str) -> dict[str, Any]:
-        """Serialize the result using the selected use case's timestamp name."""
+        """Serialize the result using the selected use case's timestamp name.
+
+        Args:
+            time_column: Key to use for the prediction timestamp.
+
+        Returns:
+            Response fields including the timestamp, prediction, metadata, and
+            probabilities when available.
+        """
         response = {
             time_column: self.timestamp,
             "predicted_value": self.predicted_value,
@@ -158,6 +166,17 @@ class Predictor:
             raise
 
     def _values(self, df: pd.DataFrame) -> np.ndarray:
+        """Predict and validate one finite regression value per row.
+
+        Args:
+            df: Feature rows.
+
+        Returns:
+            One-dimensional prediction array.
+
+        Raises:
+            ValueError: If predictions are nonfinite or have the wrong shape.
+        """
         values = np.asarray(self.model.predict(df), dtype=float)
         if values.shape != (len(df),) or not np.isfinite(values).all():
             raise ValueError(
@@ -166,6 +185,17 @@ class Predictor:
         return values
 
     def _probabilities(self, df: pd.DataFrame) -> np.ndarray:
+        """Predict probabilities aligned to the use-case class order.
+
+        Args:
+            df: Feature rows.
+
+        Returns:
+            Probability matrix with one row per input.
+
+        Raises:
+            ValueError: If probabilities or their row count are invalid.
+        """
         probabilities = validate_and_align_probabilities(
             probabilities=self.model.predict_proba(df),
             model_classes=self.model.classes_,
