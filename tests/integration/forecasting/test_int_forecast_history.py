@@ -1,3 +1,5 @@
+"""Test forecasting history validation and preparation."""
+
 from pathlib import Path
 
 import pandas as pd

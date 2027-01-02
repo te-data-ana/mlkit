@@ -1,3 +1,5 @@
+"""Test core model monitoring behavior."""
+
 import warnings
 from dataclasses import replace
 from pathlib import Path

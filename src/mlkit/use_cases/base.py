@@ -1,3 +1,5 @@
+"""Define data, target, and adapter contracts for model use cases."""
+
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime

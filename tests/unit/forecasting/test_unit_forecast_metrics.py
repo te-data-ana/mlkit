@@ -1,3 +1,5 @@
+"""Test forecasting metric calculations."""
+
 import pytest
 
 from mlkit.forecasting.metrics import evaluate_forecast

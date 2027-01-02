@@ -1,3 +1,5 @@
+"""Test configuration schema validation."""
+
 import pytest
 
 from mlkit.config.schemas import PromotionConfig, TargetTransformConfig

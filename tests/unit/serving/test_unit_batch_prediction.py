@@ -1,3 +1,5 @@
+"""Test serving batch prediction behavior."""
+
 import logging
 from dataclasses import replace
 from unittest.mock import Mock

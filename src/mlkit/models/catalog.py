@@ -1,3 +1,5 @@
+"""Define the catalog of supported estimators and their task metadata."""
+
 from typing import Any, NotRequired, TypedDict
 
 from lightgbm import LGBMClassifier, LGBMRegressor

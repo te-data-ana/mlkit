@@ -1,3 +1,5 @@
+"""Test model card generation."""
+
 from dataclasses import replace
 from types import SimpleNamespace
 

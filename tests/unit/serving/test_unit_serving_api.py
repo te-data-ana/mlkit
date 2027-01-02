@@ -1,3 +1,5 @@
+"""Test the model serving API."""
+
 from collections.abc import Callable
 
 import pytest

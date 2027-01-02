@@ -1,3 +1,5 @@
+"""Test Optuna tuning integration behavior."""
+
 from collections.abc import Callable
 from dataclasses import replace
 from typing import Any

@@ -1,3 +1,5 @@
+"""Test model registry behavior."""
+
 import json
 from dataclasses import replace
 from unittest.mock import Mock

@@ -1,3 +1,5 @@
+"""Load raw datasets and ingest structured prediction and error logs."""
+
 import logging
 import re
 from collections.abc import Sequence

@@ -1,3 +1,5 @@
+"""Load YAML configuration into validated training settings."""
+
 from pathlib import Path
 from typing import Any
 

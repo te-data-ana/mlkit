@@ -1,3 +1,5 @@
+"""Test Parquet storage integration behavior."""
+
 from pathlib import Path
 from types import SimpleNamespace
 

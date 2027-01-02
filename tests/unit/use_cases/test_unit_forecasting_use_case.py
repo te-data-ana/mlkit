@@ -1,3 +1,5 @@
+"""Test forecasting use-case behavior."""
+
 from dataclasses import replace
 from typing import Annotated, Any
 

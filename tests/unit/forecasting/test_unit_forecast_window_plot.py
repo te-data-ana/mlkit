@@ -1,3 +1,5 @@
+"""Test forecasting window plots."""
+
 import matplotlib.pyplot as plt
 import pandas as pd
 import pytest

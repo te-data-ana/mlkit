@@ -1,3 +1,5 @@
+"""Test early stopping utilities."""
+
 from dataclasses import replace
 from typing import Any
 

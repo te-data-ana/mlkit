@@ -1,3 +1,5 @@
+"""Test loading models for serving."""
+
 from collections.abc import Callable
 from dataclasses import replace
 from types import SimpleNamespace

@@ -1,3 +1,5 @@
+"""Test JSON Lines data logging."""
+
 import json
 from pathlib import Path
 

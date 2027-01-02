@@ -1,3 +1,5 @@
+"""Test data splitting integration behavior."""
+
 import json
 from collections.abc import Callable
 from dataclasses import replace

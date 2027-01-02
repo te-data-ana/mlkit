@@ -1,3 +1,5 @@
+"""Test model promotion behavior."""
+
 from types import SimpleNamespace
 from unittest.mock import Mock, call
 

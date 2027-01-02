@@ -1,3 +1,5 @@
+"""Test sample generation for model serving."""
+
 import os
 import subprocess
 from argparse import Namespace

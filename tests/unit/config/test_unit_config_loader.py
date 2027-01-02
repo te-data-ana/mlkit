@@ -1,3 +1,5 @@
+"""Test configuration file loading."""
+
 import subprocess
 import sys
 from pathlib import Path

@@ -1,3 +1,5 @@
+"""Test forecasting batch job behavior."""
+
 from pathlib import Path
 
 import pandas as pd

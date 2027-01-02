@@ -1,3 +1,5 @@
+"""Test loading forecasting models."""
+
 from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock

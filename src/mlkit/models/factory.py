@@ -1,3 +1,5 @@
+"""Construct configured estimators from the model catalog."""
+
 from __future__ import annotations
 
 import logging

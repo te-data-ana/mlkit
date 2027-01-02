@@ -1,3 +1,5 @@
+"""Test configured calibration methods in classification workflows."""
+
 import numpy as np
 import pandas as pd
 import pytest

@@ -1,3 +1,5 @@
+"""Test integration behavior for the phishing classification use case."""
+
 from pathlib import Path
 
 import numpy as np

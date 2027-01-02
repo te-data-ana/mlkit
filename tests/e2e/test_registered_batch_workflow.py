@@ -1,3 +1,5 @@
+"""Test batch prediction with a registered model end to end."""
+
 from pathlib import Path
 
 import pandas as pd

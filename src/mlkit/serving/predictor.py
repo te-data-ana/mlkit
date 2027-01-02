@@ -1,3 +1,5 @@
+"""Run validated inference and produce structured prediction results."""
+
 import logging
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime

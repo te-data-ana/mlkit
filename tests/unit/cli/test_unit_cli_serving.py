@@ -1,3 +1,5 @@
+"""Test serving command-line behavior."""
+
 import importlib
 import os
 from pathlib import Path

@@ -1,3 +1,5 @@
+"""Track training runs and publish their MLflow artifacts and manifests."""
+
 from __future__ import annotations
 
 import json

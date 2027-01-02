@@ -1,3 +1,5 @@
+"""Test classification probability handling."""
+
 import pytest
 
 from mlkit.classification.probabilities import validate_and_align_probabilities

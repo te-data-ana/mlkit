@@ -1,3 +1,5 @@
+"""Test fitting and prediction behavior of classification pipelines."""
+
 from typing import Any
 
 import pytest

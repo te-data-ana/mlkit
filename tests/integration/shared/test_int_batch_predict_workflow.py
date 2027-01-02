@@ -1,3 +1,5 @@
+"""Test manifest-backed batch prediction workflows."""
+
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace

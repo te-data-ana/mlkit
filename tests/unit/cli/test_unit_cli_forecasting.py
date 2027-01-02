@@ -1,3 +1,5 @@
+"""Test forecasting command-line behavior."""
+
 import importlib
 from pathlib import Path
 from unittest.mock import Mock

@@ -1,3 +1,5 @@
+"""Test package import boundaries."""
+
 import subprocess
 import sys
 

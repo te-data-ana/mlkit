@@ -1,3 +1,5 @@
+"""Compare candidate models and update registry champion aliases."""
+
 from math import isfinite
 from typing import Literal
 

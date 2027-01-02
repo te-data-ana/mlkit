@@ -1,3 +1,5 @@
+"""Test feature importance evaluation utilities."""
+
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 

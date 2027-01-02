@@ -1,3 +1,5 @@
+"""Test forecasting configuration."""
+
 import pytest
 from pydantic import ValidationError
 

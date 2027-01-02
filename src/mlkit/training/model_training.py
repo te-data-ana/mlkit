@@ -1,3 +1,5 @@
+"""Fit and evaluate configured model pipelines."""
+
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass

@@ -1,3 +1,5 @@
+"""Test checks for internal dependency boundaries."""
+
 import runpy
 from itertools import combinations
 from math import hypot

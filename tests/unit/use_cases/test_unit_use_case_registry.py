@@ -1,3 +1,5 @@
+"""Test use-case registry behavior."""
+
 from types import SimpleNamespace
 
 import pytest

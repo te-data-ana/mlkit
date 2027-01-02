@@ -1,3 +1,5 @@
+"""Load registered models and their associated metadata."""
+
 from dataclasses import dataclass
 
 import mlflow

@@ -1,3 +1,5 @@
+"""Split and preprocess raw datasets for model workflows."""
+
 import argparse
 from pathlib import Path
 

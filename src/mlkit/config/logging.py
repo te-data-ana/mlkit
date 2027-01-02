@@ -1,3 +1,5 @@
+"""Configure consistent application logging."""
+
 import logging
 import os
 

@@ -1,3 +1,5 @@
+"""Test loading models in integration workflows."""
+
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path

@@ -1,3 +1,5 @@
+"""Test the forecasting PyFunc model interface."""
+
 from types import SimpleNamespace
 
 import pandas as pd

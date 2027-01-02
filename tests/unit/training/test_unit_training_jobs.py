@@ -1,3 +1,5 @@
+"""Test model training job behavior."""
+
 import json
 import logging
 from collections.abc import Callable

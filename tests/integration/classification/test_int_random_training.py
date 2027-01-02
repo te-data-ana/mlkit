@@ -1,3 +1,5 @@
+"""Test randomized classification training workflows."""
+
 from collections.abc import Callable
 from dataclasses import replace
 from typing import Any

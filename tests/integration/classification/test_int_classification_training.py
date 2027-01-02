@@ -1,3 +1,5 @@
+"""Test end-to-end classification model training."""
+
 import logging
 from collections.abc import Callable
 from dataclasses import replace

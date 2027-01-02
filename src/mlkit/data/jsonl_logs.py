@@ -1,3 +1,5 @@
+"""Read JSONL prediction logs into tabular data."""
+
 from pathlib import Path
 
 import pandas as pd

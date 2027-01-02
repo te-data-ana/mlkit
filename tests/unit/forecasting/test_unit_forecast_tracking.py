@@ -1,3 +1,5 @@
+"""Test forecasting model tracking behavior."""
+
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path

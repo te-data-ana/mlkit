@@ -1,3 +1,5 @@
+"""Define validated runtime and serving environment settings."""
+
 from pathlib import Path
 
 from pydantic import Field, ValidationInfo, field_validator

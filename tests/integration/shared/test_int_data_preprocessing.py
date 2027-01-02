@@ -1,3 +1,5 @@
+"""Test data preprocessing integration behavior."""
+
 from pathlib import Path
 from types import SimpleNamespace
 

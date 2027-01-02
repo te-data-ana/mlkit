@@ -1,3 +1,5 @@
+"""Test configuration of random seeds."""
+
 import argparse
 from dataclasses import replace
 from pathlib import Path

@@ -1,3 +1,5 @@
+"""Test forecasting model training."""
+
 from dataclasses import replace
 from typing import ClassVar
 

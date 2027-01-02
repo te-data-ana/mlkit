@@ -1,3 +1,5 @@
+"""Public exports for use-case contracts and target value annotations."""
+
 from .base import ClassTargetValues, ContinuousTargetValues, UseCase
 from .forecasting import ForecastingUseCase
 from .registry import (

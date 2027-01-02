@@ -1,3 +1,5 @@
+"""Test multiclass registry inference and manifest behavior end to end."""
+
 from collections.abc import Callable
 from pathlib import Path
 

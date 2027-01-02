@@ -1,3 +1,5 @@
+"""Test UCI dataset command-line behavior."""
+
 from pathlib import Path
 from types import SimpleNamespace
 

@@ -1,3 +1,5 @@
+"""Validate batch inputs and generate model predictions."""
+
 import logging
 
 import pandas as pd

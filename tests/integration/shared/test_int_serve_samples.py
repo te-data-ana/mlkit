@@ -1,3 +1,5 @@
+"""Test serving sample integration behavior."""
+
 from dataclasses import replace
 from pathlib import Path
 

@@ -1,3 +1,5 @@
+"""Test evaluation metric calculations."""
+
 import numpy as np
 import pytest
 

@@ -1,3 +1,5 @@
+"""Create prediction API applications for selected use cases."""
+
 import logging
 import os
 import traceback

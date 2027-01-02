@@ -1,3 +1,5 @@
+"""Test forecasting data preparation."""
+
 from dataclasses import replace
 from types import SimpleNamespace
 

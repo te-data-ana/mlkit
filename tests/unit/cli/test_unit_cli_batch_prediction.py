@@ -1,3 +1,5 @@
+"""Test command-line batch prediction behavior."""
+
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace

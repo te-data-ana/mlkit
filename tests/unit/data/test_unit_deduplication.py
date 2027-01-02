@@ -1,3 +1,5 @@
+"""Test data deduplication behavior."""
+
 import pandas as pd
 import pytest
 

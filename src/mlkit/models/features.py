@@ -1,3 +1,5 @@
+"""Provide feature builders for model input columns."""
+
 from typing import Self
 
 import pandas as pd

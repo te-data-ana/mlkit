@@ -1,3 +1,5 @@
+"""Test model factory behavior."""
+
 import pytest
 from sklearn.svm import SVC, LinearSVC
 

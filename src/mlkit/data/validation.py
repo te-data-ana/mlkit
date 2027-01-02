@@ -1,3 +1,5 @@
+"""Validate datasets against explicitly selected use-case contracts."""
+
 import logging
 
 import pandas as pd

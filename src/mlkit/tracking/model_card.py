@@ -1,3 +1,5 @@
+"""Build model cards from recorded training-run facts."""
+
 from dataclasses import dataclass
 from html import escape
 from textwrap import dedent

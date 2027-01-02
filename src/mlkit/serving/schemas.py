@@ -1,3 +1,5 @@
+"""Define request and response schemas for model inference events."""
+
 from datetime import datetime
 from typing import Annotated, Any, Literal
 

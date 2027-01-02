@@ -1,3 +1,5 @@
+"""Register and discover use-case contracts exposed by installed packages."""
+
 from importlib.metadata import entry_points
 
 from mlkit.use_cases.base import UseCase

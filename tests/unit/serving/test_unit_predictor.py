@@ -1,3 +1,5 @@
+"""Test model predictor behavior."""
+
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime

@@ -1,3 +1,5 @@
+"""Test forecasting window generation and handling."""
+
 import pytest
 
 from mlkit.config.forecasting import ForecastFeatures

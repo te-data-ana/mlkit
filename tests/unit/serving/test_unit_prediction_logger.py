@@ -1,3 +1,5 @@
+"""Test prediction logging behavior."""
+
 import json
 from dataclasses import replace
 from datetime import UTC, datetime

@@ -1,3 +1,5 @@
+"""Test complete classification workflows."""
+
 import json
 from collections.abc import Callable
 from pathlib import Path

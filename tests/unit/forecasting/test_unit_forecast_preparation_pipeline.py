@@ -1,3 +1,5 @@
+"""Test forecasting preparation pipeline behavior."""
+
 from dataclasses import replace
 from pathlib import Path
 

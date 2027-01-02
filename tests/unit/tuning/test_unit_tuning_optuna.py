@@ -1,3 +1,5 @@
+"""Test Optuna tuning utilities."""
+
 import optuna
 import pytest
 

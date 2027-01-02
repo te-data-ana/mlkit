@@ -1,3 +1,5 @@
+"""Test classification threshold behavior."""
+
 import numpy as np
 import pytest
 

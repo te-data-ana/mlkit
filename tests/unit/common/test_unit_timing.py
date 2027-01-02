@@ -1,3 +1,5 @@
+"""Test common timing utilities."""
+
 import pytest
 
 from mlkit.common import timing

@@ -1,3 +1,5 @@
+"""Run configured training, tracking, registration, and promotion jobs."""
+
 import logging
 import warnings
 from dataclasses import replace

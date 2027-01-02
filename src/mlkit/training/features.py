@@ -1,3 +1,5 @@
+"""Select and evaluate transformed features in fitted model pipelines."""
+
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Self

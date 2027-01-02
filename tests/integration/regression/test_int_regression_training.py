@@ -1,3 +1,5 @@
+"""Test end-to-end regression model training."""
+
 from collections.abc import Callable
 
 import pandas as pd

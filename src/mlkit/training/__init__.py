@@ -1,3 +1,5 @@
+"""Public exports for training, feature selection, and training jobs."""
+
 from .cross_validation import (
     make_cv_splits,
     make_stratified_random_cv_splits,

@@ -1,3 +1,5 @@
+"""Public exports for model catalogs, factories, and feature builders."""
+
 from .catalog import MODEL_CATALOG
 from .factory import create_model
 from .features import IdentityFeatureBuilder

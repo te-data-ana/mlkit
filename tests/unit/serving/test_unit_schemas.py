@@ -1,3 +1,5 @@
+"""Test serving schema validation."""
+
 from collections.abc import Callable
 
 import pytest

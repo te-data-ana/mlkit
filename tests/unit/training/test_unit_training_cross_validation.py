@@ -1,3 +1,5 @@
+"""Test cross-validation during model training."""
+
 from collections.abc import Callable
 from dataclasses import replace
 

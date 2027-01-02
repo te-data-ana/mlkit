@@ -1,3 +1,5 @@
+"""Test model-training command-line behavior."""
+
 import importlib
 from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock

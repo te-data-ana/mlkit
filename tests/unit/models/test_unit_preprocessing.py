@@ -1,3 +1,5 @@
+"""Test model preprocessing behavior."""
+
 import numpy as np
 import pandas as pd
 

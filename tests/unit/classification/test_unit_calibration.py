@@ -1,3 +1,5 @@
+"""Test classification calibration utilities."""
+
 from typing import Literal, cast
 
 import numpy as np

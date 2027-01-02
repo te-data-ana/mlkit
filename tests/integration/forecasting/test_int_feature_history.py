@@ -1,3 +1,5 @@
+"""Test forecasting feature history handling."""
+
 import warnings
 
 import numpy as np

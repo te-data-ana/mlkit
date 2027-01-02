@@ -1,3 +1,5 @@
+"""Test forecasting model behavior."""
+
 import pytest
 from mlforecast.lag_transforms import RollingMean
 from mlforecast.target_transforms import LocalStandardScaler

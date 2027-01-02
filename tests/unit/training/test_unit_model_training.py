@@ -1,3 +1,5 @@
+"""Test model training utilities."""
+
 from collections.abc import Callable
 from dataclasses import replace
 from types import SimpleNamespace

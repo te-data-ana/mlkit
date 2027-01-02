@@ -1,3 +1,5 @@
+"""Test the base use-case interface."""
+
 from dataclasses import replace
 
 import pandas as pd

@@ -1,3 +1,5 @@
+"""Test the shared prediction API."""
+
 import json
 from collections.abc import Callable, Iterator
 from dataclasses import replace

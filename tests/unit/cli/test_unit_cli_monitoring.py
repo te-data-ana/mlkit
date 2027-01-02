@@ -1,3 +1,5 @@
+"""Test monitoring command-line behavior."""
+
 import importlib
 from pathlib import Path
 from types import SimpleNamespace

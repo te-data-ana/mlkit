@@ -1,3 +1,5 @@
+"""Test the data-splitting command-line integration."""
+
 from pathlib import Path
 from types import SimpleNamespace
 

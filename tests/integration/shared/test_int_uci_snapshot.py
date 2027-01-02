@@ -1,3 +1,5 @@
+"""Test UCI dataset snapshot integration behavior."""
+
 import sys
 from pathlib import Path
 from types import SimpleNamespace

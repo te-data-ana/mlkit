@@ -1,3 +1,5 @@
+"""Test shared MLflow integration behavior."""
+
 import json
 from collections.abc import Callable
 from dataclasses import asdict, replace

@@ -1,3 +1,5 @@
+"""Test model pipeline behavior."""
+
 import pytest
 from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import (

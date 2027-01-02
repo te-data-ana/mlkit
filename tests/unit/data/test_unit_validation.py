@@ -1,3 +1,5 @@
+"""Test data validation behavior."""
+
 import pandas as pd
 import pytest
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator

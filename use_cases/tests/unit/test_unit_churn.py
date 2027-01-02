@@ -1,3 +1,5 @@
+"""Test the churn classification use case."""
+
 from collections.abc import Callable
 from typing import Any
 

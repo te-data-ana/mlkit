@@ -1,3 +1,5 @@
+"""Test the phishing classification use case."""
+
 import pytest
 from pydantic import ValidationError
 from use_cases.phishing import PhishingInputFeatures

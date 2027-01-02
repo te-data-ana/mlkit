@@ -1,3 +1,5 @@
+"""Test forecasting model tuning."""
+
 from dataclasses import replace
 from typing import Any
 

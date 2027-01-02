@@ -1,3 +1,5 @@
+"""Test data storage behavior."""
+
 from pathlib import Path
 
 import pandas as pd

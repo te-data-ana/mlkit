@@ -1,3 +1,5 @@
+"""Test repository license policy checks."""
+
 import json
 import subprocess
 import sys
